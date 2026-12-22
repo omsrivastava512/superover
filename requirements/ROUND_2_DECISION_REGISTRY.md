@@ -99,11 +99,15 @@ Rules · Brief lines 5–28, 69–114, 130–162 · U01–U07. These questions r
 
 **Decision** — Pending.
 
+**Accepted entrant policy** — Private development; make public before submission only with separate authorization. Organizer permission for private development remains unverified. *(Entrant, 22 Dec 2026 IST)*
+
 **Discussion** — Public GitHub access at submission is explicit. Earlier visibility timing and boundaries on sharing before submission are unclear.
 
 ### R05 · OPEN · Can previously written personal code be reused?
 
 **Decision** — Pending.
+
+**Accepted entrant policy** — Fresh project-specific implementation; reuse knowledge, patterns and conventions, not previously written project-specific implementations. Organizer treatment of personal-code reuse remains unverified. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Fresh in-window work is required. The organizer prohibits copied or shared code. A new commit date alone cannot establish eligibility. Keep prior code out pending a supported interpretation.
 
@@ -111,17 +115,23 @@ Rules · Brief lines 5–28, 69–114, 130–162 · U01–U07. These questions r
 
 **Decision** — Pending.
 
+**Accepted entrant policy** — Allow standard licensed dependencies and licensed UI assets, checking provenance and licensing. Avoid complete cricket-app templates, copied implementations and unlicensed assets. Specific contest eligibility remains unverified. *(Entrant, 22 Dec 2026 IST)*
+
 **Discussion** — Distinguish normal published dependencies from imported implementations. Check provenance, license obligations and contest compatibility per item before adoption.
 
 ### R07 · OPEN · Which preparation materials may carry over?
 
 **Decision** — Pending.
 
+**Accepted entrant policy** — Reuse and revalidate planning artifacts, concepts, designs and contracts; distinguish them from executable implementation. Organizer boundaries remain unverified. *(Entrant, 22 Dec 2026 IST)*
+
 **Discussion** — Procedural learning is the conservative option. Decide separately about prompts, instructions, tests, generated scaffolds and reference projects.
 
 ### R08 · OPEN · What may be shared with AI services or others?
 
 **Decision** — Pending.
+
+**Accepted entrant policy** — Extensive AI-assisted research, architecture, implementation, testing, debugging and review; understand and defend code. Do not share credentials, secrets or personal data. Disclose only explicitly required AI usage; attached brief line 112 requires a README AI usage log, so use a concise factual tool/task summary rather than an exhaustive prompt history or contribution percentage. Remaining organizer/provider boundaries unverified. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Any AI tool is allowed for building. Solo work still applies. Define permitted inputs, retention, agent access and disclosure boundaries for the brief, source, private files and user content.
 
@@ -147,33 +157,35 @@ Rules · Brief lines 5–28, 69–114, 130–162 · U01–U07. These questions r
 
 **Decision** — Pending.
 
+**Accepted entrant policy** — Freeze implementation after submission; retain operational recovery, no new features. Exact organizer post-submission change permissions unverified. *(Entrant, 22 Dec 2026 IST)*
+
 **Discussion** — Links lock. One inaccessible-link correction is stated. No general edit window is established for code, deployments or fixes.
 
 ## Product decisions
 
 Step 2 D01–D15 in original order. Every default below awaits approval. Check D04, D12 and D14 against the competing research proposals.
 
-### D01 · OPEN · What match format should the demo use?
+### D01 · RESOLVED · What match format should the demo use?
 
-**Decision** — Pending.
+**Decision** — Use a short synthetic match: one innings per team, maximum five overs (30 legal balls) per innings, with 11 players per side. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Two innings of five overs each offer a short viewing cycle. At 2.5 seconds per delivery, 60 legal balls take about 150 seconds without extras.
 
-### D02 · OPEN · Which cricket rules should we simulate?
+### D02 · RESOLVED · Which cricket rules should we simulate?
 
-**Decision** — Pending.
+**Decision** — Document the limited supported cricket ruleset: six legal balls per over; bat runs 0/1/2/3/4/6; wides, no-balls; legal bowled, caught and LBW wickets. Byes and leg-byes are scorer/validation fixtures only. Exclude run-outs, stumping, other dismissal types, free hits (including flag-only support), Super Overs, DLS and other tournament-specific mechanics. Do not claim full cricket simulation. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Six legal balls per over, wickets, wides, no-balls, extras and individual batter records. Define the supported subset in S01–S05.
 
-### D03 · OPEN · When does an innings finish?
+### D03 · RESOLVED · When does an innings finish?
 
-**Decision** — Pending.
+**Decision** — Finish an innings at 30 legal balls, ten wickets, or (chase only) the target being reached. Declare a tie for equal completed totals; no Super Over. Incomplete-over prediction settlement remains D09. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — At the over limit, all out or a successful chase. Define ties and incomplete overs separately.
 
-### D04 · OPEN · How often should deliveries be generated?
+### D04 · RESOLVED · How often should deliveries be generated?
 
-**Decision** — Pending.
+**Decision** — Target 2.7 seconds per delivery (32,000 deliveries/day). The brief explicitly requires at least one ball every three seconds: three seconds is the maximum gap, not the timer target. Reduce to 2.5 seconds if necessary for measured compliance. This design choice is not evidence of compliant live intervals. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Step 2 proposes 2.5 seconds, 34,560 deliveries/day. Research models 2.7 seconds, 32,000/day. More scheduling margin costs more AI and storage. Maximum gap remains three seconds.
 
@@ -293,39 +305,39 @@ Brief M7 and architecture · Step 2 AC50–AC54 · Research E2.
 
 Brief M2 · AC07–AC14 · Research S1–S3. See D01–D05.
 
-### S01 · OPEN · Who plays and who bats first?
+### S01 · RESOLVED · Who plays and who bats first?
 
-**Decision** — Pending.
+**Decision** — Two fictional teams, 11 players each, fixed batting order/opening pair and five designated bowlers rotating by over, with no consecutive overs by one bowler. Randomize the toss winner and independently randomize the winner's decision to bat or field. Persist the toss winner, decision and resulting batting order once per game; never redraw on restart. Ten wickets means all out. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Choose synthetic teams, player names, roster size, batting order, opening strike, bowling rotation and all-out threshold.
 
-### S02 · OPEN · Which deliveries can occur?
+### S02 · RESOLVED · Which deliveries can occur?
 
-**Decision** — Pending.
+**Decision** — Generate legal bat runs 0/1/2/3/4/6, wides, no-balls (including no-ball plus bat runs), legal bowled, clean caught and LBW dismissals without completed runs. K31 and K34 now live. Byes/leg-byes and complex extra combinations remain fixtures. Reject unsupported or inconsistent outcomes before persistence. No free-hit state. Document scope. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Define valid combinations of bat runs, extras, boundaries, byes, wides, no-balls, dismissals and any free-hit rules. Exclude unsupported events from generation.
 
-### S03 · OPEN · How are strike and player totals updated?
+### S03 · RESOLVED · How are strike and player totals updated?
 
-**Decision** — Pending.
+**Decision** — Maintain team runs, batter runs, extras and completed physical running runs separately. Rotate strike on odd completed physical runs and at the end of each six-legal-ball over. Replace a dismissed striker with the next batter, then rotate if the over ends and the innings continues: the surviving non-striker faces next over and the incoming batter is non-striker. Penalties alone never rotate strike. Every accepted delivery is distinct; invalid outcomes change no state. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Separate completed running runs from penalties. Consider odd runs, end changes, dismissal replacement and extras excluded from batter totals.
 
-### S04 · OPEN · How do we present overs and run rate?
+### S04 · RESOLVED · How do we present overs and run rate?
 
-**Decision** — Pending.
+**Decision** — Store integer legal-ball counts; display overs by quotient and remainder of division by six. Run rate = 6 × team runs / legal balls; round to two decimal places for display only and show unavailable until the first legal ball. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Propose quotient and remainder for overs, six times runs divided by legal balls for rate, unavailable at zero. Choose rounding and display precision.
 
-### S05 · OPEN · How do we handle the chase and a tie?
+### S05 · RESOLVED · How do we handle the chase and a tie?
 
-**Decision** — Pending.
+**Decision** — Target = first innings total + 1. End immediately on winning runs or extras; credit the full winning boundary where applicable, and do not process later action after the result. Equal completed totals tie without a tie-break; otherwise show winning team and correct margin. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Define target, winning extras, last-ball finish, equal scores and whether a tie ends the game without an extra innings.
 
-### S06 · OPEN · How should simulated outcomes be distributed?
+### S06 · RESOLVED · How should simulated outcomes be distributed?
 
-**Decision** — Pending.
+**Decision** — Simple weighted live randomness, deterministic injectable seeds for testing. Initial weights: dot 25%, single 30%, two 10%, three 2%, four 15%, six 8%, wicket 5%, wide 3%, no-ball 2%. Use simple sampling for supported variants; these are illustrative defaults, not empirical cricket statistics. No player-specific, pressure or calibration engine. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Choose random versus deterministic generation, reproducible test seeds and enough boundary, wicket and illegal-ball coverage for demonstration.
 
@@ -733,6 +745,8 @@ Step 2 AC01–AC58 · Brief lines 78–114 and FAQ · Research E1–E3 · Runboo
 
 **Decision** — Pending.
 
+**Accepted entrant policy** — Use feature branches and PRs, never commit directly to main, squash-merge only after authorization. Further workflow, independent review and evidence-retention decisions remain open. *(Entrant, 22 Dec 2026 IST)*
+
 **Discussion** — Choose workspace, competition instructions, file boundaries, branch and PR flow, independent review, squash implications, dependency approvals and evidence retention. Each Git mutation needs its own grant.
 
 ### V06 · OPEN · What time is actually available?
@@ -741,9 +755,9 @@ Step 2 AC01–AC58 · Brief lines 78–114 and FAQ · Research E1–E3 · Runboo
 
 **Discussion** — Confirm work blocks, freeze date, verification, repair and interview reserve. The proposed 8:30 PM IST submission on 26 December is a target only. U01 is the planning cutoff.
 
-### V07 · OPEN · What stays private when publishing?
+### V07 · RESOLVED · What stays private when publishing?
 
-**Decision** — Pending.
+**Decision** — Audit public materials and the entire Git history before publication. Include required README, ARCHITECTURE, environment example, approved safe evaluator access and feature documentation; exclude private working records, secrets and privileged credentials. Review the already-tracked private registry and its history before any publication. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Review the untracked requirements folder, saved personal dashboard, reference materials, working notes, environment data and entire history. Decide exclusions before staging anything.
 
@@ -765,9 +779,9 @@ Step 2 AC01–AC58 · Brief lines 78–114 and FAQ · Research E1–E3 · Runboo
 
 **Discussion** — Plan solo practice, equipment check and evidence for replay, grounded statistics, a real failure, AI judgment and likely first bottleneck at 100,000 fans. That discussion does not establish a 100,000-client load requirement.
 
-### V11 · OPEN · Which actions have been separately authorized?
+### V11 · RESOLVED · Which actions have been separately authorized?
 
-**Decision** — Pending.
+**Decision** — Require separately scoped authorization for consequential actions, including Git mutations, dependency adoption, provider calls, spending, deploying, publishing and submitting. Decision approval is not implementation authorization. Retain the exact target and limits of each grant. The 22 Dec grant authorizes a PR recording agreed decisions in private superover, not merging or publication. *(Entrant, 22 Dec 2026 IST)*
 
 **Discussion** — Track exact target, date and limits when permission is given for code, dependencies, Git, accounts, external inference, spending, deployment, publication or submission. The current grant covers this private registry only.
 
@@ -834,7 +848,7 @@ Each AC appears once in the first column. Research IDs describe proposed experim
 
 ## Cricket edge-case matrix
 
-**Proposed scope, awaiting the entrant.** The [brief](India_AI_Open_Round_2_Krikbuzz_Live.md#L61) requires correct scores and legal-ball overs. It does not select a tournament ruleset. The cricket baseline below uses the [MCC 2017 Code, fourth edition 2026](https://www.lords.org/getattachment/8c96a135-beff-4a46-b5c6-2a02a7245386/Laws-of-Cricket-2017-Code-4th-Edition-%282026%29.pdf). Numbers in parentheses identify Laws. The [Cricsheet JSON examples](https://cricsheet.org/format/json/) inform research S1. Each excerpt stands alone. The simulation format, prediction locks, points, voids and resets are **product proposals**.
+**Scope update (22 Dec 2026):** D01–D04 and S01–S06 resolved above. K31 and K34 are now live; prediction-specific settlement remains proposed. The [brief](India_AI_Open_Round_2_Krikbuzz_Live.md#L61) requires correct scores and legal-ball overs. It does not select a tournament ruleset. The cricket baseline below uses the [MCC 2017 Code, fourth edition 2026](https://www.lords.org/getattachment/8c96a135-beff-4a46-b5c6-2a02a7245386/Laws-of-Cricket-2017-Code-4th-Edition-%282026%29.pdf). Numbers in parentheses identify Laws. The [Cricsheet JSON examples](https://cricsheet.org/format/json/) inform research S1. Each excerpt stands alone. The simulation format, prediction locks, points, voids and resets are **product proposals**.
 
 - **Live** means generate and score in the demo, including the indicated transitions. **Fixture** means support scoring or validation in controlled tests only. **Defer** means exclude the event from generation and reject unsupported input before persistence. The deferred rows give the cricket result for comparison. They do not promise a scorer for those cases.
 - Scores use runs/wickets. The next column gives cumulative legal balls and displayed overs, so 7 means 1.1 overs. Start at 0/0 after zero legal balls unless the row states a different score and count. Each row is independent. Assume 11 batters available per side. A and B open, A facing unless specified. Rate = 6 × team runs ÷ legal balls, unavailable at zero. Round for display only.
@@ -879,22 +893,22 @@ Each AC appears once in the first column. Research IDs describe proposed experim
 | K28 · Live | Target 11, 10/0 after 5, legal single | Chase and over complete together (16.6 and D09). | 11/0 | 6 · 1.0 | Result, points | Award completed over once despite match end. Replay must not award again. |
 | K29 · Live | Target 31, 30/3 after 29, final dot | Equal completed totals give a tie (16.5.1). | 30/3 | 30 · 5.0 | Result, loop | Settle last over, record tie and start next cycle without a tie-break. |
 | K30 · Live | Target 31, 29/3 after 29, final dot | Chasing team finishes one run short of parity (16.2). | 29/3 | 30 · 5.0 | Result, loop | Show first side won by one run. Preserve final sequence through restart. |
-| K31 · Defer | Legal LBW, no runs | Valid dismissal if adjudged (36). Research S1 cites a separate example. | 0/1 | 1 · 0.1 | Wickets, feed | Assert generator excludes LBW. Do not claim the reference excerpt as live support. |
+| K31 · Live | Legal LBW, no runs | Valid dismissal if adjudged (36). | 0/1 | 1 · 0.1 | Wickets, feed | New batter faces unless the over or innings ends. |
 | K32 · Defer | No-ball, valid run-out during first attempted run, none completed | Run-out can stand despite no-ball (21.17, 38). | 1/1 | 0 · 0.0 | Wickets, extras | Exclude this combination. Avoid a universal rule that illegals can never take wickets. |
 | K33 · Defer | Wide, striker validly stumped, no attempted run | Stumping can stand on a wide (22.9, 39). | 1/1 | 0 · 0.0 | Wickets, commentary | Reject unsupported stumping input without silently counting it as bowled. |
-| K34 · Defer | Clean legal catch, no other runs | Caught dismissal (33). | 0/1 | 1 · 0.1 | Wickets, strike | Exclude catches until dismissal and end-change logic are covered. |
+| K34 · Live | Clean legal catch, no other runs | Caught dismissal (33). | 0/1 | 1 · 0.1 | Wickets, strike | New batter faces unless over or innings ends. Repeat on sixth legal ball: surviving batter faces next over. |
 | K35 · Defer | Dead before striker has an opportunity, no runs or penalties | Does not count in this circumstance (17.3.2.1, 20). | 0/0 | 0 · 0.0 | Sequence, window | Keep interruptions outside generated outcomes. Do not classify all dead balls as invalid. |
 
-**Other exclusions proposed under D02.** No tournament-specific free hit, Super Over, rain adjustment, fielding restrictions, overthrows, exceptional penalty runs or other dismissal types. A no-ball in this demo creates no special next-delivery state. This is a limited synthetic format. No general claim of complete cricket simulation is intended.
+**Other exclusions resolved under D02.** No tournament-specific free hit, Super Over, rain adjustment, fielding restrictions, overthrows, exceptional penalty runs or other dismissal types. A no-ball in this demo creates no special next-delivery state. This is a limited synthetic format. No general claim of complete cricket simulation is intended.
 
 ## Decision batch
 
-**Awaiting choices.** The labels below group existing questions for this review. They do not create a second decision log. Record each approved choice under its registry ID, including any exceptions. Preserve any unresolved part. No choice in this batch authorizes construction, a new dependency, Git changes, provider calls, spending, publication or deployment.
+**Status (22 Dec 2026):** Choice 1 resolved, and D04 approved within choice 2; other choices remain open. The labels below group existing questions for this review. They do not create a second decision log. Record each approved choice under its registry ID, including any exceptions. Preserve any unresolved part. No choice in this batch authorizes construction, a new dependency, Git changes, provider calls, spending, publication or deployment.
 
 | Choice | Recommended position | Trade-off or alternative |
 | --- | --- | --- |
-| 1 · Cricket · D01–D03, S02–S05 | One five-over innings per side, 11 batters each. Use the matrix scope, six legal balls, conventional run rate, bowled as the live dismissal. Finish at limit, all out or successful chase. Keep a tie. | More dismissal types and live byes add realism and more scorer states. Fixtures retain arithmetic coverage. |
-| 2 · Timing and recovery · D04–D05, W01–W02, W07 | Target 2.7 seconds. Keep seq increasing through restarts and cycles. Bootstrap fresh screens from a matched score and cursor. Replay every requested later ball from the last applied cursor before live ones. Test all 5,000 receipts strictly below one second. | 2.5 seconds gives 200 ms more margin per interval. Switch only by explicit decision if measurements warrant it. Neither target guarantees compliance. |
+| 1 · Cricket · D01–D03, S01–S06 | RESOLVED: five overs per innings, 11 players per team, randomized persisted toss and batting choice, legal bowled/caught/LBW, conventional run rate, limit/all out/chase/tie rules, simple weighted randomness. | Document restricted scope; byes/leg-byes fixtures only; run-outs excluded. |
+| 2 · Timing and recovery · D04–D05, W01–W02, W07 | D04 RESOLVED: target 2.7 seconds; reduce to 2.5 seconds if needed. Remaining timing/recovery choices open. Keep seq increasing through restarts and cycles. Bootstrap fresh screens from a matched score and cursor. Replay every requested later ball from the last applied cursor before live ones. Test all 5,000 receipts strictly below one second. | 2.5 seconds gives 200 ms more margin per interval. Switch if measurements warrant it. Neither target guarantees compliance. |
 | 3 · Predictions · D06–D10, P03–P06 | Offer only the next over, including the upcoming innings opener when known. First accepted pick stands. Lock on first delivery even if illegal. Serialize the race, count team runs including extras, award 10/3/0 symmetrically, void unfinished and unused windows. Settle complete overs once, archive results and reset the board per game. | Higher-only scoring and scoring partial overs change payouts. A short opening window must remain usable at the selected cadence. |
 | 4 · Prediction identity · P01–P02 | Keep the three required fields. Publish a continuing one-based innings number for API requests and separate 1/2 labels for each game on screen. Reset over numbers to 1 per innings. Reject stale identifiers. | Repeating 1/2 on the wire may fit judge assumptions better but cannot fully protect identical delayed raw requests. Continuous numbering needs judge-compatibility evidence. |
 | 5 · Access and simulation · D11, D14, I01–I02 | Public match, leaderboard and moderated chat reading. Require a fan account to predict, post and Ask. Use separate fan and admin accounts. Admin simulation ensures one running loop without forcing a delivery. | Manual advancement is easier to demonstrate but creates extra deliveries and retry risk. Never publish privileged credentials. |
