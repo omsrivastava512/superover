@@ -1,0 +1,905 @@
+# Krikbuzz Live decision registry
+
+Started 21 December 2026 IST · Private working record · Full Stack Developer, Build
+
+Use the ID in discussion, for example “D04 — choose 2.7 seconds.” Start with [the product decisions](#product-decisions). Search for `· OPEN ·` to find pending questions. Group headings link each question to its evidence and affected checks.
+
+## Sections
+
+- [Step 2 comparison](#step-2-comparison) · [Product comparison](#product-comparison) · [Acceptance comparison](#acceptance-comparison)
+- [Cricket edge-case matrix](#cricket-edge-case-matrix) · [Decision batch](#decision-batch)
+- [Entrant instructions](#entrant-instructions)
+- [Organizer questions and permissions](#organizer-questions-and-permissions)
+- [Product decisions](#product-decisions)
+- [Product scope and experience](#product-scope-and-experience)
+- [Cricket and simulation](#cricket-and-simulation)
+- [Predictions and ranking](#predictions-and-ranking)
+- [Accounts and interfaces](#accounts-and-interfaces)
+- [Realtime delivery and replay](#realtime-delivery-and-replay)
+- [Chat and moderation](#chat-and-moderation)
+- [AI behaviour and cost](#ai-behaviour-and-cost)
+- [Architecture and operations](#architecture-and-operations)
+- [Verification and delivery](#verification-and-delivery)
+
+## How to resolve a decision
+
+- Keep one entry per question. When the entrant makes a decision, update that entry in this file immediately. Change OPEN to RESOLVED and replace the pending line directly below the question with the exact choice, conditions, date and who decided. Include the reason if given.
+- A suggestion, an assumption and a research recommendation all remain OPEN. If only part is settled, split the remainder into a new ID. For a disputed external fact, record the evidence needed. Only an authoritative source can settle what the organizer requires.
+- If a decision changes, keep the earlier wording and date beneath the new decision as history. Reopen affected entries and identify affected acceptance checks. Keep IDs stable. Append newly discovered questions under the relevant heading.
+- RESOLVED records a decision within its stated scope. It does not prove implementation, compliance, test success or permission to perform a separate action. The initial resolved entries record the entrant’s instructions from this conversation on 21 December.
+- Keep this file and the participant archive out of public submission materials unless separately reviewed and approved. Do not record credentials, private links or tokens here.
+
+## Sources and navigation
+
+- **Brief** — [participant dashboard transcription](India_AI_Open_Round_2_Krikbuzz_Live.md), checked against the saved portal. Lines 36–67 define architecture, exact interfaces and M1–M7. Lines 69–114 and 130–162 cover scoring, submission and FAQ. Those explicit requirements stand without a vote.
+- **Step 2** — [two independent readings and AC01–AC58](ROUND_2_STEP_2_REQUIREMENTS.md). The checks are proposed. This registry tracks subsequent decisions. The historical analysis stays intact.
+- **Rules** — [public rules](https://acciojob.com/aiopen/rules) §§02, 04–06 and 08 and [event timeline](https://acciojob.com/aiopen), as reviewed on 21 December.
+- **Research** — [feasibility notes](<file:///C:/Users/HP/Documents/ChatGPT/AI%20Delivery%20Research/readiness/ROUND_2_RESEARCH_FINDINGS.md>) and [preparation runbook](<file:///C:/Users/HP/Documents/ChatGPT/AI%20Delivery%20Research/readiness/ROUND_2_ACTION_PLAN.md>). Local references only. Sizing examples and provider terms need verification before reliance.
+- **Discussion order** — settle product behaviour, then access and contracts, then feasibility and architecture, then test and release choices. Budget or eligibility can block a design earlier.
+
+## Entrant instructions
+
+Conversation · Scope of decisions already made. See the separate organizer questions below.
+
+### U01 · RESOLVED · Which deadline governs our planning?
+
+**Decision** — Plan for 26 December 2026 at 11:59 PM IST. This is the entrant’s final instruction after discussing both dates. *(Entrant, 21 Dec 2026 IST)*
+
+### U02 · RESOLVED · Should we contact the organizers?
+
+**Decision** — Do not contact the organizers for clarification. Preserve outstanding uncertainties. *(Entrant, 21 Dec 2026 IST)*
+
+### U03 · RESOLVED · When should the repository become public?
+
+**Decision** — Keep the repository private during development. Make it public for submission, before sending the links. Publication requires separate authorization. *(Entrant, 21 Dec 2026 IST)*
+
+### U04 · RESOLVED · How should commits be scheduled?
+
+**Decision** — Follow the actual work as it happens. The entrant will manage the timing. No fixed daily schedule was agreed. *(Entrant, 21 Dec 2026 IST)*
+
+### U05 · RESOLVED · How extensively may we use AI for development?
+
+**Decision** — The entrant wants extensive AI assistance and takes responsibility for understanding the work. A separate Codex review was approved for Step 2. Opus was an option, not a requirement. *(Entrant, 21 Dec 2026 IST)*
+
+### U06 · RESOLVED · What is the entrant’s position on reuse?
+
+**Decision** — The entrant is willing to reuse personal code and npm libraries and accepts responsibility. Eligibility of specific material remains open under R05–R07. *(Entrant, 21 Dec 2026 IST)*
+
+### U07 · RESOLVED · May development begin?
+
+**Decision** — No. Continue requirements and decision work only. Wait for approach approval and specific authorization before building, creating a repository or modifying Git. *(Entrant, 21 Dec 2026 IST)*
+
+### U08 · RESOLVED · Where should decisions live?
+
+**Decision** — Maintain this single registry in requirements/. Mark each decided question resolved and put its exact decision immediately beneath it. *(Entrant, 21 Dec 2026 IST)*
+
+## Organizer questions and permissions
+
+Rules · Brief lines 5–28, 69–114, 130–162 · U01–U07. These questions remain separate from entrant preferences.
+
+### R01 · OPEN · Which submission cutoff officially controls?
+
+**Decision** — Pending.
+
+**Discussion** — Rules give 26 December, dashboard and FAQ give 27 December at 11:59 PM IST. Event timeline also says 27 December. U01 governs planning.
+
+### R02 · OPEN · When does the interview start and close?
+
+**Decision** — Pending.
+
+**Discussion** — After submission, one attempt, camera and mic, allow 20 uninterrupted minutes. Immediate start, separate cutoff, recording and retention are unspecified. No separate video upload appears in the reviewed materials.
+
+### R03 · OPEN · What qualifies as commits across five days?
+
+**Decision** — Pending.
+
+**Discussion** — The portal also lists 21–27 December. Exact qualifying days, count and effect of squashing are unclear. Preserve genuine history.
+
+### R04 · OPEN · Is private development permitted throughout the build?
+
+**Decision** — Pending.
+
+**Discussion** — Public GitHub access at submission is explicit. Earlier visibility timing and boundaries on sharing before submission are unclear.
+
+### R05 · OPEN · Can previously written personal code be reused?
+
+**Decision** — Pending.
+
+**Discussion** — Fresh in-window work is required. The organizer prohibits copied or shared code. A new commit date alone cannot establish eligibility. Keep prior code out pending a supported interpretation.
+
+### R06 · OPEN · Which libraries, templates, snippets, assets and licenses are acceptable?
+
+**Decision** — Pending.
+
+**Discussion** — Distinguish normal published dependencies from imported implementations. Check provenance, license obligations and contest compatibility per item before adoption.
+
+### R07 · OPEN · Which preparation materials may carry over?
+
+**Decision** — Pending.
+
+**Discussion** — Procedural learning is the conservative option. Decide separately about prompts, instructions, tests, generated scaffolds and reference projects.
+
+### R08 · OPEN · What may be shared with AI services or others?
+
+**Decision** — Pending.
+
+**Discussion** — Any AI tool is allowed for building. Solo work still applies. Define permitted inputs, retention, agent access and disclosure boundaries for the brief, source, private files and user content.
+
+### R09 · OPEN · Which repository qualifies as fresh?
+
+**Decision** — Pending.
+
+**Discussion** — Existing local master had no commits or remote at preflight. Local creation metadata alone cannot establish GitHub eligibility. Decide whether to use it or a separate clean location and verify creation after unlock.
+
+### R10 · OPEN · May paid infrastructure be used?
+
+**Decision** — Pending.
+
+**Discussion** — The FAQ mentions free tiers. No authoritative host list or explicit paid-route ruling was supplied. Evaluate eligibility separately from affordability.
+
+### R11 · OPEN · How are optional points distributed?
+
+**Decision** — Pending.
+
+**Discussion** — Core totals 100. Bonus up to 30, project capped at 100. Individual awards, stacking, G1/G2 credit and any prize ranking differences are unclear.
+
+### R12 · OPEN · What changes are allowed after submission?
+
+**Decision** — Pending.
+
+**Discussion** — Links lock. One inaccessible-link correction is stated. No general edit window is established for code, deployments or fixes.
+
+## Product decisions
+
+Step 2 D01–D15 in original order. Every default below awaits approval. Check D04, D12 and D14 against the competing research proposals.
+
+### D01 · OPEN · What match format should the demo use?
+
+**Decision** — Pending.
+
+**Discussion** — Two innings of five overs each offer a short viewing cycle. At 2.5 seconds per delivery, 60 legal balls take about 150 seconds without extras.
+
+### D02 · OPEN · Which cricket rules should we simulate?
+
+**Decision** — Pending.
+
+**Discussion** — Six legal balls per over, wickets, wides, no-balls, extras and individual batter records. Define the supported subset in S01–S05.
+
+### D03 · OPEN · When does an innings finish?
+
+**Decision** — Pending.
+
+**Discussion** — At the over limit, all out or a successful chase. Define ties and incomplete overs separately.
+
+### D04 · OPEN · How often should deliveries be generated?
+
+**Decision** — Pending.
+
+**Discussion** — Step 2 proposes 2.5 seconds, 34,560 deliveries/day. Research models 2.7 seconds, 32,000/day. More scheduling margin costs more AI and storage. Maximum gap remains three seconds.
+
+### D05 · OPEN · What resets when demo loops?
+
+**Decision** — Pending.
+
+**Discussion** — Start the next game automatically under demo. Reset current score, keep history and continue increasing seq across loops and restarts.
+
+### D06 · OPEN · When may a fan predict or edit?
+
+**Decision** — Pending.
+
+**Discussion** — Offer only the next over. First accepted choice is final. Editing before lock is an alternative consistent with one stored prediction.
+
+### D07 · OPEN · What locks the prediction window?
+
+**Decision** — Pending.
+
+**Discussion** — First delivery including a wide or no-ball. Waiting for the first legal ball gives fans information about runs already scored.
+
+### D08 · OPEN · What counts toward the bucket and which misses earn three points?
+
+**Decision** — Pending.
+
+**Discussion** — Include extras. Propose 10 exact, 3 for either adjacent bucket, 0 otherwise. If actual is 11+ and prediction is 6–10, symmetric scoring gives 3. Only rewarding the bucket above the actual gives 0.
+
+### D09 · OPEN · What happens to an unfinished over?
+
+**Decision** — Pending.
+
+**Discussion** — Void it without points if the innings ends before six legal balls. Alternative is scoring actual runs at early closure.
+
+### D10 · OPEN · How long does the leaderboard last?
+
+**Decision** — Pending.
+
+**Discussion** — Reset points per game, retain previous results. A cumulative demo leaderboard changes the meaning of rank.
+
+### D11 · OPEN · Which actions require login?
+
+**Decision** — Pending.
+
+**Discussion** — Public match viewing, scores, commentary, history, subscription and leaderboard. Require fan login for predictions, chat posting and Ask. Anonymous Ask is unresolved.
+
+### D12 · OPEN · Which messages count toward five in ten seconds?
+
+**Decision** — Pending.
+
+**Discussion** — Step 2 counts accepted messages per fan per match in a rolling window. Research counts admitted attempts including abuse and timeouts to limit AI usage. Four accepted plus one blocked produces different sixth-send behaviour.
+
+### D13 · OPEN · What should happen during AI failure?
+
+**Decision** — Pending.
+
+**Discussion** — Keep balls flowing, recover missing lines, withhold unmoderated chat and show Ask unavailability. Distinguish an outage from an unsupported question.
+
+### D14 · OPEN · What does authorized simulation do?
+
+**Decision** — Pending.
+
+**Discussion** — Step 2 advances one delivery. Research proposes ensuring the simulator is running, with no extra ball on repeat. Neither should erase history or spawn another scheduler.
+
+### D15 · OPEN · When may optional features enter scope?
+
+**Decision** — Pending.
+
+**Discussion** — Defer optional work until all mandatory outcomes pass live. Decide later whether any enhancement justifies the time and regression risk.
+
+## Product scope and experience
+
+Brief M7 and architecture · Step 2 AC50–AC54 · Research E2.
+
+### B01 · OPEN · How many matches and screens are in scope?
+
+**Decision** — Pending.
+
+**Discussion** — One primary mobile match centre for demo. Preserve match isolation without building a multi-match catalogue, external sports feed or extra games.
+
+### B02 · OPEN · Which supporting screens are necessary?
+
+**Decision** — Pending.
+
+**Discussion** — Inline authentication or separate login views. No requested admin dashboard, profiles, social graph or general notification centre.
+
+### B03 · OPEN · How should fans navigate while watching?
+
+**Decision** — Pending.
+
+**Discussion** — Decide score visibility, tabs versus stacked panels, commentary order, chat scroll, prediction feedback and how to return to the live position.
+
+### B04 · OPEN · What should users see when data is missing or stale?
+
+**Decision** — Pending.
+
+**Discussion** — Define initial loading, genuine empty results, reconnecting, failure, retry and recovered states per panel. Preserve the last score with a stale label and avoid invented zeroes.
+
+### B05 · OPEN · How should keyboard and assistive technology handle frequent updates?
+
+**Decision** — Pending.
+
+**Discussion** — Choose focus order, accessible names, text wicket cues, error announcements and adjustable live announcements that do not interrupt typing.
+
+### B06 · OPEN · Which devices, layout and visual style are required?
+
+**Decision** — Pending.
+
+**Discussion** — Choose mobile and desktop breakpoints, browser coverage, typography, controls, contrast and motion behaviour. Research suggests checking 320 CSS pixels, typical phone and desktop.
+
+### B07 · OPEN · Which optional feature would come first if D15 permits it?
+
+**Decision** — Pending.
+
+**Discussion** — Compare G1 two Redis-connected instances, G2 three AI innings highlights, wicket push, offline scorecard and voice Ask. No feature selected.
+
+## Cricket and simulation
+
+Brief M2 · AC07–AC14 · Research S1–S3. See D01–D05.
+
+### S01 · OPEN · Who plays and who bats first?
+
+**Decision** — Pending.
+
+**Discussion** — Choose synthetic teams, player names, roster size, batting order, opening strike, bowling rotation and all-out threshold.
+
+### S02 · OPEN · Which deliveries can occur?
+
+**Decision** — Pending.
+
+**Discussion** — Define valid combinations of bat runs, extras, boundaries, byes, wides, no-balls, dismissals and any free-hit rules. Exclude unsupported events from generation.
+
+### S03 · OPEN · How are strike and player totals updated?
+
+**Decision** — Pending.
+
+**Discussion** — Separate completed running runs from penalties. Consider odd runs, end changes, dismissal replacement and extras excluded from batter totals.
+
+### S04 · OPEN · How do we present overs and run rate?
+
+**Decision** — Pending.
+
+**Discussion** — Propose quotient and remainder for overs, six times runs divided by legal balls for rate, unavailable at zero. Choose rounding and display precision.
+
+### S05 · OPEN · How do we handle the chase and a tie?
+
+**Decision** — Pending.
+
+**Discussion** — Define target, winning extras, last-ball finish, equal scores and whether a tie ends the game without an extra innings.
+
+### S06 · OPEN · How should simulated outcomes be distributed?
+
+**Decision** — Pending.
+
+**Discussion** — Choose random versus deterministic generation, reproducible test seeds and enough boundary, wicket and illegal-ball coverage for demonstration.
+
+### S07 · OPEN · How should transitions appear without breaking cadence?
+
+**Decision** — Pending.
+
+**Discussion** — Decide how long to retain the prior result, change teams and show a new score without a gap above three seconds. Define current versus historical scorecards.
+
+### S08 · OPEN · What happens after downtime or a delayed tick?
+
+**Decision** — Pending.
+
+**Discussion** — Resume durable state automatically even with no viewers. Decide overdue-slot handling, missed-tick accounting and recovery. Backfilled timestamps cannot prove live cadence.
+
+## Predictions and ranking
+
+Brief M4 · AC23–AC31 · Research P1–P3. See D06–D10.
+
+### P01 · OPEN · How do clients identify the correct game with only innings, over and bucket?
+
+**Decision** — Pending.
+
+**Discussion** — Choose continuous innings identifiers versus repeating labels with another compatible stale-request check. An internal cycle key alone cannot distinguish identical delayed requests. No extra required field is specified.
+
+### P02 · OPEN · How are over and innings numbered?
+
+**Decision** — Pending.
+
+**Discussion** — Propose one-based display and explicit upcoming target in match state. Distinguish over 1 from scoreboard 0.1 and document wire numbering with P01.
+
+### P03 · OPEN · When can fans predict the opening over?
+
+**Decision** — Pending.
+
+**Discussion** — Define advance notice across innings, early chases and loops, with enough time to act without pausing the feed. Cancel targets that never occur.
+
+### P04 · OPEN · Which request wins at the lock boundary?
+
+**Decision** — Pending.
+
+**Discussion** — Compare receipt time with serialized database order. Research proposes locking the same match and window as the simulator and rechecking eligibility before acceptance.
+
+### P05 · OPEN · How do duplicate submissions and retries behave?
+
+**Decision** — Pending.
+
+**Discussion** — One choice per fan, cycle, innings and over. Choose whether identical retries return the original result or conflict. Reject changed duplicates if D06 forbids edits.
+
+### P06 · OPEN · When are points final and visible?
+
+**Decision** — Pending.
+
+**Discussion** — Choose atomic settlement or a recoverable background job, unique award per prediction, retry behaviour and maximum visible delay. Check bucket boundaries 5/6 and 10/11.
+
+### P07 · OPEN · How are equal scores and inactive fans ranked?
+
+**Decision** — Pending.
+
+**Discussion** — Decide shared ranks, deterministic tie ordering, zero-point inclusion, public names, own rank and whether past rankings are visible.
+
+## Accounts and interfaces
+
+Brief contract lines 47–55 and M1 · AC01–AC06, AC55 · Research U1–U2 and E1. Preserve all 10 HTTP routes and the WebSocket URL exactly.
+
+### I01 · OPEN · Can admins participate as fans?
+
+**Decision** — Pending.
+
+**Discussion** — Decide separately for predictions, chat and Ask. Private admin provisioning and standard fan signup avoid public self-promotion.
+
+### I02 · OPEN · Who may read chat and operate evaluator accounts?
+
+**Decision** — Pending.
+
+**Discussion** — Decide visitor chat access, synthetic test fan logins and safe judge access to admin functions without publishing privileged credentials.
+
+### I03 · OPEN · What account validation applies?
+
+**Decision** — Pending.
+
+**Discussion** — Choose email normalization, duplicate handling, name and password bounds, invalid-login responses and abuse limits. Immediate bearer issuance must work for both signup and login.
+
+### I04 · OPEN · Who manages identity and passwords?
+
+**Decision** — Pending.
+
+**Discussion** — Compare managed authentication with local verification. Research suggests Argon2id for local credentials, bounded hash work and benchmarking during live traffic.
+
+### I05 · OPEN · How do sessions expire or lose privileges?
+
+**Decision** — Pending.
+
+**Discussion** — Choose opaque or signed bearer tokens, lifetime, secure browser storage, refresh or re-login, logout, revocation and current role checks. Research proposes short-lived signed tokens and rechecking active roles.
+
+### I06 · OPEN · What belongs in each response?
+
+**Decision** — Pending.
+
+**Discussion** — Define safe user fields, match-list wrapper, current score and target, ball schema, leaderboard shape, accepted prediction and chat replies, simulation response and any optional request body.
+
+### I07 · OPEN · How are invalid requests reported?
+
+**Decision** — Pending.
+
+**Discussion** — Choose error envelope, validation priority, body limits and handling for unknown matches. Proposed 401, 403, 409, 429 and 503 depend on cause. Abuse explicitly requires 422.
+
+### I08 · OPEN · How should health reflect partial outages?
+
+**Decision** — Pending.
+
+**Discussion** — Preserve exact healthy JSON. Decide when storage failure, stale simulator or AI failure makes the endpoint unhealthy. Check actual feed progress separately.
+
+### I09 · OPEN · What exact tool names are expected?
+
+**Decision** — Pending.
+
+**Discussion** — The submission checklist references tools without enumerating them. Preserve published names and document any local conventions as assumptions.
+
+### I10 · OPEN · What request and browser protections are appropriate?
+
+**Decision** — Pending.
+
+**Discussion** — Decide TLS, allowed origins, socket controls, sensitive log redaction, input escaping, secret handling and per-route abuse limits without breaking judge access.
+
+## Realtime delivery and replay
+
+Brief M3 · AC13–AC22 · Research R1–R4. Preserve increasing integer seq and exclusive since.
+
+### W01 · OPEN · How should first load differ from reconnect?
+
+**Decision** — Pending.
+
+**Discussion** — Consider a current snapshot plus cursor for new UI sessions. Replay every later ball for a supplied cursor. Decide how to handle omitted since, zero, negative, malformed, future and unknown-match requests.
+
+### W02 · OPEN · What does the client save as its cursor?
+
+**Decision** — Pending.
+
+**Discussion** — Prefer last applied ball over last received frame. Define persistence across reload, duplicate suppression, gap repair, sequence start and whether committed numbers must be contiguous.
+
+### W03 · OPEN · How does replay become live without a race?
+
+**Decision** — Pending.
+
+**Discussion** — Compare buffering new arrivals with a single ordered reader per socket. Research suggests subscribing before reading the committed head, bounded reads, rechecking and a shared 200 ms fallback poll.
+
+### W04 · OPEN · How do auxiliary updates travel?
+
+**Decision** — Pending.
+
+**Discussion** — Choose separate channels or typed commentary, chat and leaderboard frames. Preserve ball-only client compatibility and avoid advancing the ball cursor for other events.
+
+### W05 · OPEN · How should long history be returned?
+
+**Decision** — Pending.
+
+**Discussion** — Define consistent HTTP upper bound, internal page sizes and streaming limits without silently truncating requested history. Decide how to recover when history is genuinely unavailable.
+
+### W06 · OPEN · How do slow or lost connections recover?
+
+**Decision** — Pending.
+
+**Discussion** — Choose heartbeat, timeouts, bounded in-flight bytes, explicit close, retry backoff and recovery. One stalled reader should not delay other fans.
+
+### W07 · OPEN · How is under-one-second delivery measured?
+
+**Decision** — Pending.
+
+**Discussion** — Propose timed creation through receipt at every connected client, record worst ball and client, clock uncertainty and UI render time separately. Define catch-up measurement for long replays without waiving live delivery.
+
+### W08 · OPEN · When should fan-out change design?
+
+**Decision** — Pending.
+
+**Discussion** — Compare independent database readers with shared encoded frames and gap repair. Measure query load, memory, connections and queue delays. Redis wake-ups alone cannot prove replay.
+
+## Chat and moderation
+
+Brief M5 · AC32–AC39 · Research C1–C2. D12 and D13 control the policy.
+
+### C01 · OPEN · How is the limit enforced across tabs and concurrent sends?
+
+**Decision** — Pending.
+
+**Discussion** — Choose atomic rolling timestamps, authoritative clock and exact ten-second boundary. Decide per-match versus account-wide scope and retry timing.
+
+### C02 · OPEN · Which error wins if a message is both abusive and over limit?
+
+**Decision** — Pending.
+
+**Discussion** — Rate check first protects quota but may return 429 before abuse is classified. Decide priority, reservation release and retry handling.
+
+### C03 · OPEN · What text should moderation block?
+
+**Decision** — Pending.
+
+**Discussion** — Set language coverage, banter examples, threats and abuse criteria, normalization, length and empty-message handling. Test bypass instructions, false positives and missed abuse.
+
+### C04 · OPEN · What happens when moderation is slow or malformed?
+
+**Decision** — Pending.
+
+**Discussion** — Choose timeout, retry and user feedback. Research proposes withholding publication and returning 503 on provider failure, reserving 422 for identified abuse.
+
+### C05 · OPEN · How are messages ordered and deduplicated?
+
+**Decision** — Pending.
+
+**Discussion** — Approval order avoids head-of-line delays. Submission order preserves chronology. Define retries, stable identifiers, persistence before broadcast and safe text rendering.
+
+### C06 · OPEN · What history is visible on reload or a game change?
+
+**Decision** — Pending.
+
+**Discussion** — Decide whether rooms follow demo or the current game, history retrieval, retention and recovery of missed chat without leaking other matches.
+
+## AI behaviour and cost
+
+Brief M5–M6 · AC38–AC49 · Research A1–A3 and workload estimates. Model and account availability remain unverified.
+
+### A01 · OPEN · Which provider and model serve each AI task?
+
+**Decision** — Pending.
+
+**Discussion** — Compare one provider for all tasks with specialized models. Research suggests testing Workers AI Granite 4.0 H Micro and GPT-OSS 20B. Brief examples are optional. No provider selected.
+
+### A02 · OPEN · Which data may leave the service?
+
+**Decision** — Pending.
+
+**Discussion** — Define permitted fields for one ball, one question and one chat message, processor retention, redaction and privacy. Exclude credentials and unrelated user data.
+
+### A03 · OPEN · How should commentary be generated and shared?
+
+**Decision** — Pending.
+
+**Discussion** — One isolated inference per delivery shared by all viewers versus independent prompts batched for transport. Batching adds waiting and may not reduce token use. Never mix other balls into the grounding context.
+
+### A04 · OPEN · What makes a commentary line valid?
+
+**Decision** — Pending.
+
+**Discussion** — Choose language, length, permitted facts and validation against the exact ball. Decide regeneration and pending display when a model adds unsupported names, numbers or history.
+
+### A05 · OPEN · How late may a line arrive?
+
+**Decision** — Pending.
+
+**Discussion** — Choose latency budget, ordering, pending state, replay of late lines and eventual recovery after outages. A permanent placeholder cannot fulfill AI commentary.
+
+### A06 · OPEN · How does work survive crashes or duplicate completion?
+
+**Decision** — Pending.
+
+**Discussion** — Consider a durable pending job per match and sequence, expiring claims, bounded retries and one accepted line. Decide backoff, stale completions, backlog recovery and duplicate inference costs.
+
+### A07 · OPEN · Which questions must Ask understand?
+
+**Decision** — Pending.
+
+**Discussion** — Start with top scorer, score, wickets, overs and run rate. Decide language, paraphrases, player queries, innings scope, previous games and the boundary for unrelated or future facts.
+
+### A08 · OPEN · How are correct numbers guaranteed?
+
+**Decision** — Pending.
+
+**Discussion** — Research suggests model classification into allowed statistics, validated player and scope, code-computed data and checked answer text. Compare with unconstrained generation for coverage and error risk.
+
+### A09 · OPEN · What does an answer refer to during a score change?
+
+**Decision** — Pending.
+
+**Discussion** — Choose a consistent stored snapshot, current game versus innings, tied leaders, zero data, ambiguous names and visible freshness. Distinguish unsupported questions from temporary failure.
+
+### A10 · OPEN · What AI throughput and spending limits apply?
+
+**Decision** — Pending.
+
+**Discussion** — Recalculate for D04, prompt and output lengths, calls per minute, retries, chat and Ask peaks through January. Verify actual account limits and model expiry. Research token examples are estimates.
+
+### A11 · OPEN · How is capacity divided under load?
+
+**Decision** — Pending.
+
+**Discussion** — Choose concurrency, deadlines, per-user and overall limits, priority for commentary versus interactive work, fallback provider permissions and behaviour at quota exhaustion.
+
+### A12 · OPEN · What quality evidence qualifies a model?
+
+**Decision** — Pending.
+
+**Discussion** — Choose synthetic evaluation cases, minimum grounding and moderation outcomes, refusal checks, injection cases, observed latency and retesting on model changes.
+
+## Architecture and operations
+
+Brief lines 36–45 · Research H1, S1–S3 and release checks · Runbook stack decision. Alternatives are unapproved.
+
+### T01 · OPEN · Which client stack and design conventions?
+
+**Decision** — Pending.
+
+**Discussion** — React with TypeScript was proposed. Compare with a smaller client or Next.js. Decide state ownership, component boundaries, styling, accessibility conventions and dependency list before coding.
+
+### T02 · OPEN · Which backend runtime and WebSocket implementation?
+
+**Decision** — Pending.
+
+**Discussion** — Initial proposal was Node.js with TypeScript and ws. Research proposes Python FastAPI with native WebSockets. Compare familiarity, exact JSON and socket compatibility, operational load and defense.
+
+### T03 · OPEN · Which deployment boundaries?
+
+**Decision** — Pending.
+
+**Discussion** — One service serving client, API, sockets and scheduler simplifies operations but shares failures. Decide when separate frontend hosting, workers or additional instances are justified.
+
+### T04 · OPEN · What is the durable source of truth?
+
+**Decision** — Pending.
+
+**Discussion** — PostgreSQL ball log plus saved score projection is proposed. Compare alternatives for atomic updates, history, indexed replay, cost and recovery. Decide schema, migrations and rebuild checks.
+
+### T05 · OPEN · What must commit together?
+
+**Decision** — Pending.
+
+**Discussion** — Consider due-slot ownership, window closure, sequence increment, delivery, score, pending commentary and settlement intent in one transaction. Decide rollback, lock order, retry keys and post-commit publication.
+
+### T06 · OPEN · How is the simulator kept single and continuous?
+
+**Decision** — Pending.
+
+**Discussion** — Consider persisted due times, database clock, match locking and unique slots. Test overlapping startups, admin action, restart, drift and ambiguous commits without extra deliveries.
+
+### T07 · OPEN · How are resources bounded?
+
+**Decision** — Pending.
+
+**Discussion** — Choose process count, connection pool, background task limits, isolation from AI and password hashing, and thresholds for changing design under the 50-client test.
+
+### T08 · OPEN · What hosting route and region are viable?
+
+**Decision** — Pending.
+
+**Discussion** — Research proposes paid Render plus same-region PostgreSQL, initially Singapore. Verify eligibility, account access, WSS, inactivity, restart, region latency and lifetime through 31 January. Free-tier viability is unproven.
+
+### T09 · OPEN · What is the fallback if the primary host fails?
+
+**Decision** — Pending.
+
+**Discussion** — Assess Workers with Durable Objects or the toolkit’s Workers/Supabase route. Verify alarm timing, persistence, quotas and shared failure dependencies. A fallback may require a different design.
+
+### T10 · OPEN · What total budget is authorized?
+
+**Decision** — Pending.
+
+**Discussion** — No spending grant. Decide zero-cost requirement or ceiling, currency, AI, compute, storage, bandwidth, tax, billing duration, alerts, overages and cancellation owner.
+
+### T11 · OPEN · How much history and traffic must fit?
+
+**Decision** — Pending.
+
+**Discussion** — Research models 42 days at 2.7 seconds and a 5 GB database. Recalculate under D04 using measured row sizes, indexes, job data, chat, replays, egress and reserve. Decide retention without losing required history.
+
+### T12 · OPEN · How are deployment and recovery managed?
+
+**Decision** — Pending.
+
+**Discussion** — Choose environments, runtime versions, secrets, migration sequence, rollback, backups, restore checks and interruption handling. Verify saved users, balls, predictions and chat after restart.
+
+### T13 · OPEN · Who monitors the live link and responds to failures?
+
+**Decision** — Pending.
+
+**Discussion** — Choose monitoring frequency, alert destination, escalation, stalled-feed and backlog checks, data exposure, quota alarms and January shutdown policy. Avoid hiding idle behaviour during the zero-viewer test.
+
+## Verification and delivery
+
+Step 2 AC01–AC58 · Brief lines 78–114 and FAQ · Research E1–E3 · Runbook review and walkthrough.
+
+### V01 · OPEN · Which derived acceptance checks become binding?
+
+**Decision** — Pending.
+
+**Discussion** — Review AC01–AC58 against approved choices. Preserve organizer requirements and distinguish inferred checks. Record changed expectations and rationale before adjusting tests.
+
+### V02 · OPEN · What is the first end-to-end proof?
+
+**Decision** — Pending.
+
+**Discussion** — Compare a persisted delivery through replay and mobile display with a protected admin write and denied fan attempt. Define order, evidence, owner, time limit and fallback before starting.
+
+### V03 · OPEN · Which tests and environments prove readiness?
+
+**Decision** — Pending.
+
+**Discussion** — Choose unit, contract, database, concurrency, browser, accessibility, AI and live checks. Define synthetic fixtures, independent replay, clean setup, CI and pass evidence per revision.
+
+### V04 · OPEN · How will the deployed stress and recovery checks run?
+
+**Decision** — Pending.
+
+**Discussion** — Agree on authorized client load, duration, location, latency measurements, simultaneous signups, slow readers, missed wake-ups and real disconnects. Research proposes ten minutes viewed, twenty without viewers, restart and overlapping schedulers.
+
+### V05 · OPEN · How will the work be organized and reviewed?
+
+**Decision** — Pending.
+
+**Discussion** — Choose workspace, competition instructions, file boundaries, branch and PR flow, independent review, squash implications, dependency approvals and evidence retention. Each Git mutation needs its own grant.
+
+### V06 · OPEN · What time is actually available?
+
+**Decision** — Pending.
+
+**Discussion** — Confirm work blocks, freeze date, verification, repair and interview reserve. The proposed 8:30 PM IST submission on 26 December is a target only. U01 is the planning cutoff.
+
+### V07 · OPEN · What stays private when publishing?
+
+**Decision** — Pending.
+
+**Discussion** — Review the untracked requirements folder, saved personal dashboard, reference materials, working notes, environment data and entire history. Decide exclusions before staging anything.
+
+### V08 · OPEN · What evidence goes into the submission documents?
+
+**Decision** — Pending.
+
+**Discussion** — Choose README setup, environment example, safe test access, feature status and AI usage log. Choose architecture diagram, data model and trade-offs. Document rejected AI advice and verification truthfully.
+
+### V09 · OPEN · What are the final three lines and release revision?
+
+**Decision** — Pending.
+
+**Discussion** — Use demonstrated behaviour, architecture and next improvement within 600 characters. Confirm exact URLs, public access, incognito operation, declaration, receipt and readiness before locking links.
+
+### V10 · OPEN · How will the entrant prepare for the personal walkthrough?
+
+**Decision** — Pending.
+
+**Discussion** — Plan solo practice, equipment check and evidence for replay, grounded statistics, a real failure, AI judgment and likely first bottleneck at 100,000 fans. That discussion does not establish a 100,000-client load requirement.
+
+### V11 · OPEN · Which actions have been separately authorized?
+
+**Decision** — Pending.
+
+**Discussion** — Track exact target, date and limits when permission is given for code, dependencies, Git, accounts, external inference, spending, deployment, publication or submission. The current grant covers this private registry only.
+
+## Step 2 comparison
+
+21 December 2026 IST · Review only. Read alongside [Step 2](ROUND_2_STEP_2_REQUIREMENTS.md), the [entrant brief](India_AI_Open_Round_2_Krikbuzz_Live.md) and [research findings](<file:///C:/Users/HP/Documents/ChatGPT/AI%20Delivery%20Research/readiness/ROUND_2_RESEARCH_FINDINGS.md>). Line references below use the research file reviewed on this date. Its check names, such as S1, are distinct from registry IDs such as S01.
+
+**Finding.** Nine decisions agree, three need a narrower definition and three differ. Both documents propose behaviour. Agreement does not establish organizer intent or a passing test. No Krikbuzz implementation, provider sample or live measurement underlies these tables. The [decision batch](#decision-batch) proposes choices without changing any status above.
+
+### Product comparison
+
+| Step 2 | Reading | Comparison with research | Evidence or choice still needed |
+| --- | --- | --- | --- |
+| D01 | Partial | Both propose two innings. Research 76 says a short limit. Five overs per side comes from Step 2 alone. | Decide duration. Observe the opening prediction window and at least one complete game. |
+| D02 | Partial | Six legal balls, extras and batter credit agree. Research 76–87 generates bowled wickets and keeps byes and leg-byes in fixtures. Its LBW example is a reference. | Approve the [cricket matrix](#cricket-edge-case-matrix). Neither document specifies tournament playing conditions. |
+| D03 | Agree | Research 81, 87, 169 ends at the limit, all out or successful chase. | Decide ties, final-ball behaviour and what happens to the next unused prediction window. |
+| D04 | Conflict | Step 2 targets 2.5 s. Research 78, 137–145 budgets 2.7 s. That saves 2,560 calls/day at one call per ball but reduces scheduling margin from 500 to 300 ms. | Select a target and measure the maximum committed interval under load and with no viewers. The three-second ceiling stays fixed. |
+| D05 | Agree | Research 78–87 keeps demo, prior results and an increasing sequence through restarts and loops. | Prove restart, replay and recovery across a boundary, including failures immediately before and after commit. |
+| D06 | Agree | Research 161–169 offers the next over only, with one immutable choice. An identical retry may return the original. | Define the first-over opportunity, identical retry response and stale target handling. |
+| D07 | Agree | Research 161–167 locks on first delivery, including a wide. | Race a prediction with a wide and with a no-ball. Define which transaction wins. |
+| D08 | Agree | Research 163–170 includes extras and awards 10/3/0 symmetrically. | “Next” remains ambiguous. An actual 11 and a 6–10 pick earn 3 under this proposal, 0 under higher-only. |
+| D09 | Agree | Research 169 voids incomplete overs and unused following windows. | Show that ending on ball six settles once, while ending on ball five or an illegal delivery before six voids. |
+| D10 | Agree | Research 163–170 retains audit history and resets the displayed board per cycle. | Choose tie ordering and whether prior boards are visible. Prove reset and retry safety. |
+| D11 | Agree | Research 196–209, 226–235 proposes public viewing and login for predictions, posting and Ask. | Admin fan privileges, guest chat reading and evaluator credentials remain open. Test direct access independently of the UI. |
+| D12 | Conflict | Step 2 counts accepted messages per fan per match. Research 184–192 counts admitted attempts per fan, including blocked and failed moderation. | After four accepted and one abusive attempt, a clean sixth passes under Step 2 and is limited under research. Decide scope, expiry and error precedence. |
+| D13 | Partial | Both isolate scoring from AI failures. Research 123–153, 187–192 makes pending commentary recoverable and withholds unmoderated chat. | Set Ask outage behaviour, delay target and backlog policy. A pending line cannot count as completed commentary. |
+| D14 | Conflict | Step 2 advances one ball. Research 180 ensures a running simulator, so a repeat need not create a ball. | The brief specifies admin access only. Pick an observable effect and prove retries never start another timer. |
+| D15 | Agree | Research 18, 226–235 protects core scope first. | Bonus allocation and separate G1/G2 credit remain unknown. No optional feature is approved. |
+
+**Cross-cycle prediction gap (P01, AC31).** Research 170 exposes a limit in the Step 2 expectation. If the game reuses innings 1, over 2, two otherwise identical requests from different games are indistinguishable on arrival. A database cycle key prevents duplicate awards inside one game but cannot reveal which game the sender saw. Repeating 1/2 plus an optional cycle check protects cooperating clients only. A continuing innings number on the wire preserves the three fields but may differ from judge assumptions. Test a deliberately delayed old request against the next matching display window. Keep AC31 open until the chosen guarantee is demonstrated.
+
+**Architecture and authority.** The earlier Node.js/TypeScript proposal and research H1 FastAPI proposal are alternative implementations of the same contract. Both allow one always-on service, native WebSockets and durable PostgreSQL. No backend, host, credentials, public access or spending has been approved. U01 retains 26 December for planning despite the conflicting portal date. U06 records willingness to reuse code. Research 50–55 supplies no eligibility proof for either reference project. Neither reference demonstrates the exact durable replay contract.
+
+### Acceptance comparison
+
+Each AC appears once in the first column. Research IDs describe proposed experiments. The final column lists evidence to collect after authorization. Examples with no direct research test are called out separately.
+
+| Step 2 checks | Research check and lines | Agreement or gap | Missing proof |
+| --- | --- | --- | --- |
+| AC01, AC02 | U1, E1 · 179, 196–209 | Both expect JSON signup and login with usable bearer tokens. | Clean signup, restart, login and protected use. Inspect safe response fields. |
+| AC03, AC04, AC05 | U1–U2 · 175–180 | Bad credentials and forged privileges covered. Duplicate registration lacks a named trial. | Attempt takeover via duplicate signup. Test invalid, expired and missing tokens plus demotion with an existing token. |
+| AC06 | U2 · 180 | Admin-only agrees. Successful effect differs under D14. | Compare scheduled deliveries before and after denied, authorized and repeated calls. |
+| AC07, AC08, AC09 | H1 · 24–34 | Discoverable autonomous demo agrees. A restart gap still breaches cadence. | Run ten minutes observed, twenty without traffic, then inspect timestamps including loops. At least 400 rows in 20 minutes alone cannot rule out a gap. Overlap schedulers. |
+| AC10, AC11, AC12 | S1–S2 · 76–86 | Distinct delivery and legal counters agree. Reference fixture with a two-run no-ball penalty conflicts with this scoring model. | Compare per-ball score, wickets, extras, strike, rate and displayed overs with matrix outcomes. |
+| AC13, AC14 | S3, R2, E1 · 87, 109, 115, 196–209 | Exclusive history and restart agree. | Compare zero, mid, head, malformed and future cursors. Restart and reconstruct scores from history. Test full retention volume. |
+| AC15, AC16 | R4 · 111–113 | Every fan and delivery matter. Research proposes 100 fresh balls across a loop. | Verify exact URL externally, 50 caught-up clients × 100 balls = 5,000 distinct pairs. No ordinary disconnects. Require worst generation-to-receipt upper bound below 1 s, including clock uncertainty. Repeat under AI/chat load. |
+| AC17, AC18, AC19 | R1–R2 · 95–109 | Ordered recovery agrees. | Pause after 13, commit 15 before releasing 14. Observe 13, 14, 15, 16 in order. Suppress a wake-up and verify final recovery. |
+| AC20, AC21, AC22 | R2–R3 · 102–115 | One visible application per sequence agrees. Transport can redeliver across reconnects. | Break after send before application. Compare more than 100 replayed balls across a loop with HTTP, storage and UI. Isolate a stalled reader. Keep steady-state and catch-up timings separate. |
+| AC23, AC24 | P1, E1 · 161–170, 196–209 | Target and three strings agree. First-over timing remains undefined. | Test all three literal strings, invalid values, expired and future targets. Demonstrate a usable opening window without stalling simulation. |
+| AC25, AC26, AC27, AC28 | P1 · 167 | Race design agrees. Add explicit two-fan independence. | Force both lock orders and identical versus changed retries from two tabs. Two different fans must both be eligible. |
+| AC29, AC30 | P2 · 163–168 | Once-only awards and live ranking agree. | Check all three picks at totals 5, 6, 10, 11. Crash during settlement, retry and compare two browsers before and after reconnect. |
+| AC31 | P3 · 169–170 | Partial. Internal cycle identity alone cannot reject stale raw requests. | Test both a returning first-party fan and a delayed bare three-field request. Record any residual ambiguity. |
+| AC32, AC33, AC34 | C2, E1 · 188–192, 196–209 | Live, isolated, durable accepted messages agree. | Observe two subscribers, a separate synthetic room and a restart. Check message order and retry duplicates. |
+| AC35, AC36, AC37 | C1 · 184–190 | Clean five/six case agrees. Rejections and timeouts distinguish D12. | Test concurrent tabs, second fan, rolling expiry exactly at ten seconds and the mixed fifth attempt. |
+| AC38, AC39 | C2 · 187–192 | Abuse returns 422. Timeouts must withhold publication. 503 for failure is proposed. | Synthetic labelled banter, abuse, bypass and malformed responses. Check absent public rows and frames, false blocks and misses. |
+| AC40, AC41 | A2–A3 · 125, 152–153 | One grounded AI line per ball agrees. | Inspect sanitized prompts with changed surrounding history, reject invented events and reconcile validated lines against every ball. |
+| AC42, AC43, AC44 | A1, A3 · 151–153 | Late work updates the original ball. | Stall 13 for ten seconds, finish 15 first, restart and duplicate callbacks. Verify latency, one line per ball and backlog drain. |
+| AC45, AC46 | A2 · 127–129, 152 | Stored facts agree. Research narrows Ask to supported statistics. | With A on 18, B on 17 and five extras, A leads. After B hits four, B leads on 21. Verify score, rate and wickets at the same snapshot. |
+| AC47, AC48, AC49 | A2 · 129, 152 | Refusal and ties agree. | Test tied leaders, empty innings, other games, unsupported forecasts and a request to invent 999. Distinguish provider failure. |
+| AC50, AC51, AC52 | E2 · 211–215 | Mobile and recovery states agree. | Check 320 CSS pixels, typical phone and desktop. Verify stale score, retry, loading and empty states during an actual wire break. |
+| AC53, AC54 | E2 · 214–215 | Keyboard and assistive use agree. | Complete signup, prediction, chat and Ask without a mouse. Check focus, errors and non-disruptive announcements with a screen reader. |
+| AC55, AC56 | E1, S1–S3, P1–P3 · 83–87, 165–170, 196–209 | Contract and unit checks described. Unspecified schemas and tool names remain open. | Executable tests for all ten HTTP routes and the socket, plus cricket and scoring fixtures. Preserve required envelopes. |
+| AC57, AC58 | E3, submission · 216–218 | Documentation and independent access agree. | Clean setup, reviewed AI log, history scan, public repo and unaided incognito playback after approval. Dated monitoring and recovery evidence through 31 January remain outstanding. |
+
+## Cricket edge-case matrix
+
+**Proposed scope, awaiting the entrant.** The [brief](India_AI_Open_Round_2_Krikbuzz_Live.md#L61) requires correct scores and legal-ball overs. It does not select a tournament ruleset. The cricket baseline below uses the [MCC 2017 Code, fourth edition 2026](https://www.lords.org/getattachment/8c96a135-beff-4a46-b5c6-2a02a7245386/Laws-of-Cricket-2017-Code-4th-Edition-%282026%29.pdf). Numbers in parentheses identify Laws. The [Cricsheet JSON examples](https://cricsheet.org/format/json/) inform research S1. Each excerpt stands alone. The simulation format, prediction locks, points, voids and resets are **product proposals**.
+
+- **Live** means generate and score in the demo, including the indicated transitions. **Fixture** means support scoring or validation in controlled tests only. **Defer** means exclude the event from generation and reject unsupported input before persistence. The deferred rows give the cricket result for comparison. They do not promise a scorer for those cases.
+- Scores use runs/wickets. The next column gives cumulative legal balls and displayed overs, so 7 means 1.1 overs. Start at 0/0 after zero legal balls unless the row states a different score and count. Each row is independent. Assume 11 batters available per side. A and B open, A facing unless specified. Rate = 6 × team runs ÷ legal balls, unavailable at zero. Round for display only.
+- Every accepted delivery, even a wide, must have its own sequence, history entry and eventual grounded line. Compare live, HTTP replay and recomputed score after each event. A rejected input produces no row, point, commentary job or cursor change. Tests below are proposals.
+
+### Delivery and scoring cases
+
+| ID · scope | Starting state and event | Ruling | Score | Legal balls · overs | Affected features | Proposed test |
+| --- | --- | --- | --- | --- | --- | --- |
+| K01 · Live | Opening wide | One wide extra, no legal ball (17.3, 22.6–8). D07 closes predictions. | 1/0 | 0 · 0.0 | Score, rate, prediction | Rate unavailable. A still faces. Race a late pick against this ball. |
+| K02 · Live | Wide then legal dot | Two deliveries, only the second advances the over (17.3). | 1/0 | 1 · 0.1 | Replay, rate | Expect two distinct sequences, rate 6.00. Reconnect between them. |
+| K03 · Live | Front-foot no-ball, no other runs | One extra, striker unchanged (21.14–16). | 1/0 | 0 · 0.0 | Prediction, strike | Lock the opening window. Check no batter credit or legal count. |
+| K04 · Live | No-ball hit for four | Four to A and one no-ball extra (18.10, 21.14–16). | 5/0 | 0 · 0.0 | Score, Ask, commentary | Ask must give A four. Reject the local reference’s two-run penalty assumption. |
+| K05 · Live | No-ball plus a completed single off the bat | Two for team, one for A. Only the physical run swaps ends (18.10, 21.15). | 2/0 | 0 · 0.0 | Strike, Ask | B faces next despite the even team increment. |
+| K06 · Fixture | Wide call superseded by no-ball, no runs taken | No-ball overrides wide (21.12). | 1/0 | 0 · 0.0 | Extras, replay | Score one no-ball and zero wides. No second row. |
+| K07 · Fixture | Wide reaches boundary untouched | One penalty plus four wides, all extras (22.6–8). | 5/0 | 0 · 0.0 | Extras, prediction | Five toward team bucket, zero to batter. |
+| K08 · Fixture | Legal ball misses bat and body, one bye run | Team bye, no batter run (23.1). | 1/0 | 1 · 0.1 | Ask, strike | Verify B faces and both batters remain on zero. |
+| K09 · Fixture | Attempted shot, pad only, two runs | Two eligible leg-byes (23.2). | 2/0 | 1 · 0.1 | Extras, strike | Keep A facing. Award no batter runs. |
+| K10 · Fixture | Pad only, no shot or avoidance, attempted single, otherwise legal | Disallow leg-bye and return batters (23.3, 18.11). | 0/0 | 1 · 0.1 | Score, strike | Retain A. Check zero extras and one valid delivery. |
+| K11 · Fixture | No-ball misses bat and body, two byes | One no-ball and two byes (18.10, 23.1). | 3/0 | 0 · 0.0 | Extras, Ask | Keep separate categories. No batter runs or legal ball. |
+| K12 · Live | Legal delivery bowls A | One wicket, replacement comes in (32.1, 18.11). | 0/1 | 1 · 0.1 | Wickets, strike | C faces, B remains, identify A as dismissed. |
+| K13 · Live | No-ball hits the stumps, no other runs | A survives, one no-ball extra (21.17, 32.1). | 1/0 | 0 · 0.0 | Score, commentary | Never announce a wicket or introduce C. |
+| K14 · Fixture | Generator proposes both no-ball and a confirmed bowled dismissal | Invalid outcome. Reject before commit. K13 covers the physical event. | 0/0 | 0 · 0.0 | Validation, replay | Compare all persisted state before and after rejection. Retry with K13 once. |
+| K15 · Live | Legal four then six, no running | Both boundaries credited to A (18.10, 19.7). | 10/0 | 2 · 0.2 | Batter totals, rate | A has 10. Rate 30.00. Over remains open for scoring. |
+| K16 · Live | 4/0 after 5, A takes a single | Sixth legal ball ends the over. Running and changing ends cancel (17.1–4, 18). | 5/0 | 6 · 1.0 | Strike, prediction | A faces next over. Settle 0-5 once. |
+| K17 · Live | 5/0 after 5, wide then dot | Wide adds one. Only dot completes over (17.3, 22.8). | 6/0 | 6 · 1.0 | Points, replay | At 6/0 after 5 legal, no award. After dot, settle 6-10, B faces. |
+| K18 · Live | 10/0 after 5, no-ball then legal bowled | One extra crosses bucket threshold. Legal wicket closes over (17, 21, 32). | 11/1 | 6 · 1.0 | Points, strike | At no-ball wait. After wicket B faces next, C at other end. Award 0/3/10 in bucket order. |
+| K19 · Live | 14/1 after 6, legal dot | Seventh legal delivery starts second over (17). | 14/1 | 7 · 1.1 | Rate, Ask | Expect 12.00. Dividing by decimal 1.1 is wrong. |
+
+### Whole overs, finishes and deferred cases
+
+| ID · scope | Starting state and event | Ruling | Score | Legal balls · overs | Affected features | Proposed test |
+| --- | --- | --- | --- | --- | --- | --- |
+| K20 · Live | Step 2 single, four, wide, bowled, dot, two, six | 13 off bats plus one extra, seven rows (17, 18, 22, 32). | 14/1 | 6 · 1.0 | Score, Ask, leaderboard | Check each prefix. Rate 14.00. C leads with 8. Settle 11+ once. |
+| K21 · Fixture | Research S2 wide, no-ball four, single, dot, bowled, two, bye, dot | Seven off bats plus three extras, eight rows (17, 18, 21–23, 32). | 10/1 | 6 · 1.0 | Replay, Ask, points | Compare legal counts 0,0,1,2,3,4,5,6 and team totals 1,6,7,7,7,9,10,10. Settle 6-10 once. |
+| K22 · Live | Research S1 separate over of 0,1,0,0,0,1 | Six legal deliveries (17). | 2/0 | 6 · 1.0 | Rate, replay | Rate 2.00. Do not join this excerpt to K02. |
+| K23 · Live | First innings 10/2 after 29, dot | Five-over limit reached (13.3 and D01). | 10/2 | 30 · 5.0 | Innings, predictions | Settle last over. Preserve scorecard. Chase begins 0/0 at 0.0, target 11, next sequence. |
+| K24 · Live | First innings 21/9 after 14, legal bowled | All out before limit (13.3, 32). | 21/10 | 15 · 2.3 | Chase, awards | No eleventh wicket. Void partial over and unused window. Target 22. |
+| K25 · Live | Target 11, 10/0 after 4, wide | Winning extra ends match immediately (16.6, 22.6). | 11/0 | 4 · 0.4 | Result, replay | Void partial over. No further chase ball. Next cycle continues seq and resets board. |
+| K26 · Live | Target 11, 10/0 after 4, no-ball called before a later hit | Immediate penalty wins before further action (16.6.1, 21.14). | 11/0 | 4 · 0.4 | Result, batter, Ask | Ignore post-result hit. Contrast K04. No extra batter runs. |
+| K27 · Live | Target 11, 9/0 after 3, legal boundary four without completed runs | Credit the full winning boundary (16.6.3). | 13/0 | 4 · 0.4 | Score, Ask, awards | Credit four to striker. Void unfinished over, cancel unused pick. |
+| K28 · Live | Target 11, 10/0 after 5, legal single | Chase and over complete together (16.6 and D09). | 11/0 | 6 · 1.0 | Result, points | Award completed over once despite match end. Replay must not award again. |
+| K29 · Live | Target 31, 30/3 after 29, final dot | Equal completed totals give a tie (16.5.1). | 30/3 | 30 · 5.0 | Result, loop | Settle last over, record tie and start next cycle without a tie-break. |
+| K30 · Live | Target 31, 29/3 after 29, final dot | Chasing team finishes one run short of parity (16.2). | 29/3 | 30 · 5.0 | Result, loop | Show first side won by one run. Preserve final sequence through restart. |
+| K31 · Defer | Legal LBW, no runs | Valid dismissal if adjudged (36). Research S1 cites a separate example. | 0/1 | 1 · 0.1 | Wickets, feed | Assert generator excludes LBW. Do not claim the reference excerpt as live support. |
+| K32 · Defer | No-ball, valid run-out during first attempted run, none completed | Run-out can stand despite no-ball (21.17, 38). | 1/1 | 0 · 0.0 | Wickets, extras | Exclude this combination. Avoid a universal rule that illegals can never take wickets. |
+| K33 · Defer | Wide, striker validly stumped, no attempted run | Stumping can stand on a wide (22.9, 39). | 1/1 | 0 · 0.0 | Wickets, commentary | Reject unsupported stumping input without silently counting it as bowled. |
+| K34 · Defer | Clean legal catch, no other runs | Caught dismissal (33). | 0/1 | 1 · 0.1 | Wickets, strike | Exclude catches until dismissal and end-change logic are covered. |
+| K35 · Defer | Dead before striker has an opportunity, no runs or penalties | Does not count in this circumstance (17.3.2.1, 20). | 0/0 | 0 · 0.0 | Sequence, window | Keep interruptions outside generated outcomes. Do not classify all dead balls as invalid. |
+
+**Other exclusions proposed under D02.** No tournament-specific free hit, Super Over, rain adjustment, fielding restrictions, overthrows, exceptional penalty runs or other dismissal types. A no-ball in this demo creates no special next-delivery state. This is a limited synthetic format. No general claim of complete cricket simulation is intended.
+
+## Decision batch
+
+**Awaiting choices.** The labels below group existing questions for this review. They do not create a second decision log. Record each approved choice under its registry ID, including any exceptions. Preserve any unresolved part. No choice in this batch authorizes construction, a new dependency, Git changes, provider calls, spending, publication or deployment.
+
+| Choice | Recommended position | Trade-off or alternative |
+| --- | --- | --- |
+| 1 · Cricket · D01–D03, S02–S05 | One five-over innings per side, 11 batters each. Use the matrix scope, six legal balls, conventional run rate, bowled as the live dismissal. Finish at limit, all out or successful chase. Keep a tie. | More dismissal types and live byes add realism and more scorer states. Fixtures retain arithmetic coverage. |
+| 2 · Timing and recovery · D04–D05, W01–W02, W07 | Target 2.7 seconds. Keep seq increasing through restarts and cycles. Bootstrap fresh screens from a matched score and cursor. Replay every requested later ball from the last applied cursor before live ones. Test all 5,000 receipts strictly below one second. | 2.5 seconds gives 200 ms more margin per interval. Switch only by explicit decision if measurements warrant it. Neither target guarantees compliance. |
+| 3 · Predictions · D06–D10, P03–P06 | Offer only the next over, including the upcoming innings opener when known. First accepted pick stands. Lock on first delivery even if illegal. Serialize the race, count team runs including extras, award 10/3/0 symmetrically, void unfinished and unused windows. Settle complete overs once, archive results and reset the board per game. | Higher-only scoring and scoring partial overs change payouts. A short opening window must remain usable at the selected cadence. |
+| 4 · Prediction identity · P01–P02 | Keep the three required fields. Publish a continuing one-based innings number for API requests and separate 1/2 labels for each game on screen. Reset over numbers to 1 per innings. Reject stale identifiers. | Repeating 1/2 on the wire may fit judge assumptions better but cannot fully protect identical delayed raw requests. Continuous numbering needs judge-compatibility evidence. |
+| 5 · Access and simulation · D11, D14, I01–I02 | Public match, leaderboard and moderated chat reading. Require a fan account to predict, post and Ask. Use separate fan and admin accounts. Admin simulation ensures one running loop without forcing a delivery. | Manual advancement is easier to demonstrate but creates extra deliveries and retry risk. Never publish privileged credentials. |
+| 6 · Chat · D12, C01–C02 | Five admitted attempts per fan per match across tabs in a rolling ten seconds. Expire at ten seconds. Limit first with 429, moderate admitted text, return 422 for abuse. Count blocks and timeouts. | Counting published messages alone is friendlier during outages but leaves repeated model calls less bounded. The brief fixes 422 for abuse and does not specify mixed-error priority. |
+| 7 · AI behaviour · D13, A07–A09 | Recover one validated line per ball asynchronously. Answer current-game stats from stored facts, including ties. Refuse unknowns. Withhold unmoderated text. Report service failure separately from refusal or abuse. | A limited question set reduces coverage but makes incorrect numbers easier to detect. No model is selected. |
+| 8 · Scope and feasibility · D15, V01, T02, T08–T10 | Defer optional features. Retain AC01–AC58 with the evidence distinctions above. Keep runtime and provider selection pending. Choose a zero-cost constraint or name a planning ceiling for a later feasibility review. | The research estimate of about USD 42.83 assumes two full months of specified base charges and 42 days of commentary. It excludes traffic, taxes, retries and interactive AI. No sustainable free route, paid eligibility, account capacity or approved budget has been established. |
+
+**Evidence needed before technology selection.** Compare Node.js and FastAPI against the same socket, JSON, scheduling and deployment constraints. Check permitted hosting, regional access, storage growth, retention, total costs, model availability and actual account limits through 31 January. At 2.7 seconds, commentary alone averages 22.22 calls/minute. A 20-call/minute limit would already fail. The research’s free allowance falls short under its token assumptions. Treat prices and quotas as dated estimates. Any real tests require separate authorization.
