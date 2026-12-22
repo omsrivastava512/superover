@@ -173,7 +173,9 @@ Step 2 D01–D15 in original order. Every default below awaits approval. Check D
 
 ### D02 · RESOLVED · Which cricket rules should we simulate?
 
-**Decision** — Document the limited supported cricket ruleset: six legal balls per over; bat runs 0/1/2/3/4/6; wides, no-balls; legal bowled, caught and LBW wickets. Byes and leg-byes are scorer/validation fixtures only. Exclude run-outs, stumping, other dismissal types, free hits (including flag-only support), Super Overs, DLS and other tournament-specific mechanics. Do not claim full cricket simulation. *(Entrant, 22 Dec 2026 IST)*
+**Decision** — Document the limited supported cricket ruleset: six legal balls per over; legal bat runs 0/1/2/3/4/6; wides, no-balls (including supported bat-run combinations); legal bowled, caught and LBW wickets. Use Option A as the baseline: the simulator and scoring engine share the implemented delivery-outcome set (S02). Byes, leg-byes and complex extras are valid cricket but not supported in the baseline; Option B is a possible later scorer-only extension, not baseline scope or an organizer requirement. Exclude run-outs, stumping, other dismissal types, free hits (including flag-only support), Super Overs, DLS and other tournament-specific mechanics. Do not claim full cricket simulation. *(Entrant, 22 Dec 2026 IST; scope revised 23 Dec 2026 IST, Batch 6A.4)*
+
+**History (22 Dec 2026)** — Earlier decision classified byes and leg-byes as scorer/validation fixtures only. The 6A.4 approval supersedes that requirement: do not build unused valid-outcome handling merely to test it.
 
 **Discussion** — Six legal balls per over, wickets, wides, no-balls, extras and individual batter records. Define the supported subset in S01–S05.
 
@@ -321,7 +323,13 @@ Brief M2 · AC07–AC14 · Research S1–S3. See D01–D05.
 
 ### S02 · RESOLVED · Which deliveries can occur?
 
-**Decision** — Generate legal bat runs 0/1/2/3/4/6, wides, no-balls (including no-ball plus bat runs), legal bowled, clean caught and LBW dismissals without completed runs. K31 and K34 now live. Byes/leg-byes and complex extra combinations remain fixtures. Reject unsupported or inconsistent outcomes before persistence. No free-hit state. Document scope. *(Entrant, 22 Dec 2026 IST)*
+**Decision** — Generate and score legal bat runs 0/1/2/3/4/6, wides, no-balls (including no-ball plus supported bat runs), legal bowled, clean caught and LBW dismissals without completed runs. K31 and K34 are live. Adopt Option A: generation and scoring support the same adjudicated delivery-outcome set, while remaining separate responsibilities. No free-hit state. *(Entrant, 22 Dec 2026 IST; amended 23 Dec 2026 IST, Batch 6A.4)*
+
+- Document three categories explicitly: supported outcomes, valid cricket outcomes not yet implemented, and inconsistent/invalid inputs. A valid-but-unsupported input (e.g. leg-byes or run-out) is not inherently illegal in cricket; it is outside the product's current ruleset.
+- Validate at the scoring-engine boundary, independently of the generator. Reject unsupported or invalid input from internal callers or simulator defects before producing a state transition, durable delivery, sequence advancement, points or commentary work; leave the existing state unchanged. E.g. reject negative batter runs or a confirmed bowled dismissal on a no-ball; a no-ball hitting the stumps adjudicated as no dismissal is supported. This is domain validation, not a fan-facing delivery submission API.
+- Test all implemented outcomes and their edges, including unsupported/invalid input rejection. Do not implement scoring behavior purely to supply successful test fixtures. Maintain a simple separation of generator and scorer so the scorer can be extended if approved later (S11).
+
+**History (22 Dec 2026)** — Byes/leg-byes and complex extra combinations were designated fixture-only support. The entrant chose Option A over mandatory Option B on 23 Dec.
 
 **Discussion** — Define valid combinations of bat runs, extras, boundaries, byes, wides, no-balls, dismissals and any free-hit rules. Exclude unsupported events from generation.
 
@@ -362,6 +370,24 @@ Brief M2 · AC07–AC14 · Research S1–S3. See D01–D05.
 **Decision** — Resume from the last successfully persisted delivery after crash, restart or redeploy; retain the current match and its saved state. Resume the normal cadence rather than generating artificial deliveries for missed scheduling opportunities or backdating timestamps. Replay actual persisted missed deliveries to clients. Ensure that only one simulator process can advance the match at a time. Record real outages as interruptions, not retroactive compliance. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Resume durable state automatically even with no viewers. Decide overdue-slot handling, missed-tick accounting and recovery. Backfilled timestamps cannot prove live cadence.
+
+### S09 · RESOLVED · Which cricket state/facts are essential?
+
+**Decision** — Maintain only the domain facts required for the supported cricket rules, core features and approved scope (Batch 6A.3). Include team total, wickets, extras, integer legal-ball count; individual batter runs and dismissal status; current striker, non-striker and bowler; current-over actual team runs including extras and completion/early closure; innings identity/state, chase target, and match result. Retain the initial match facts/order under S01 and the history needed for replay under T04/T15. Preserve prior innings facts to support the match result. Derive overs and run rate from the legal-ball count and team total (S04) rather than treating display values as separate authorities. Keep enough domain facts to answer grounded statistics such as top scorer and produce delivery/over/innings/match facts for downstream consumers (M2, M4, M6). *(Entrant, 23 Dec 2026 IST)*
+
+**Scope** — Do not implement detailed player-statistics tracking or additional cricket analytics by default. Revisit only if explicitly required by the brief, an approved scope decision or a later approved enhancement. This does not define a database schema, wire shape, complete Ask question catalogue (A07–A09), or approve extra UI or bonus features.
+
+### S10 · RESOLVED · How does the scoring engine transition match state?
+
+**Decision** — Use a pure, deterministic, immutable scoring transition: given the current match state and an adjudicated delivery, validate inputs, calculate the next state, and return the new state plus explicit structured domain events. Do not mutate the input (including nested caller-owned structures). The same valid inputs and initial configuration produce the same result. Return relevant facts such as delivery scored, over completed, innings completed and match completed; explicitly distinguish a completed over from early closure of a started over (D09/P06). The original state remains unchanged if validation fails or processing fails. *(Entrant, 23 Dec 2026 IST, Batch 6A.5; initially provisional, then explicitly approved)*
+
+**Boundary** — The generator selects a supported outcome; the scorer alone applies cricket rules. Keep randomness selection, scheduling, persistence, HTTP/WebSocket publication, prediction point awards and AI/provider calls outside the pure transition. Consumers use transition facts rather than independently recalculating cricket rules. Domain events are returned data, not a commitment to an event bus, message broker, event-sourcing framework or additional infrastructure. No full event-sourcing architecture. Use immutable state plus persisted history and deterministic replay verification (T04/T05/T15). Internal event schemas, package layout and integration details require scoped implementation specification; this is not permission to build.
+
+### S11 · OPEN · Should the scorer later support additional valid outcomes without generating them?
+
+**Decision** — Pending; optional extension only.
+
+**Accepted entrant policy (Batch 6A.4)** — Start with Option A under D02/S02. If time remains after baseline correctness and mandatory features, consider Option B: implement additional valid scoring outcomes in the scorer and verify them with controlled test inputs while the live generator still excludes them. Potential examples: K06–K11 and K21. This may demonstrate extensibility and engineering judgment but offers no explicit mandatory requirement or guaranteed additional competition score; Option A must remain complete on its own. No commitment to implement specific extra cases, introduce external feeds, support historical import, or enable them during live simulation. Option C (generate everything live) was not selected. *(Entrant, 23 Dec 2026 IST)*
 
 ## Predictions and ranking
 
@@ -671,6 +697,8 @@ Brief lines 36–45 · Research H1, S1–S3 and release checks · Runbook stack 
 
 **Decision** — Pending.
 
+**Accepted entrant policy (Batch 6A.1)** — TypeScript selected for isolated domain packages only (T14); no backend runtime, HTTP framework or WebSocket library selected.
+
 **Discussion** — Initial proposal was Node.js with TypeScript and ws. Research proposes Python FastAPI with native WebSockets. Compare familiarity, exact JSON and socket compatibility, operational load and defense.
 
 ### T03 · OPEN · Which deployment boundaries?
@@ -683,13 +711,17 @@ Brief lines 36–45 · Research H1, S1–S3 and release checks · Runbook stack 
 
 **Decision** — Pending.
 
-**Discussion** — PostgreSQL ball log plus saved score projection is proposed. Compare alternatives for atomic updates, history, indexed replay, cost and recovery. Decide schema, migrations and rebuild checks.
+**Accepted entrant policy (Batch 6A.5)** — Keep the persisted current match state and the ordered actual delivery history, with a durable initial match configuration (including teams, roster/batting and bowling order, toss winner and decision, and resultant innings order). Retain the last applied delivery sequence so the state and history can be compared at the same point. The saved state must be reconstructible and checked against its history (T15). A current-state projection and history are sufficient; full event sourcing is not selected. *(Entrant, 23 Dec 2026 IST)*
+
+**Discussion** — PostgreSQL ball log plus saved score projection is proposed. Database/provider, schema/migrations, exact cursor identity, snapshot storage, retention and recovery implementation remain open (D05, W01–W05, T11–T12).
 
 ### T05 · OPEN · What must commit together?
 
 **Decision** — Pending.
 
-**Discussion** — Consider due-slot ownership, window closure, sequence increment, delivery, score, pending commentary and settlement intent in one transaction. Decide rollback, lock order, retry keys and post-commit publication.
+**Accepted entrant policy (Batch 6A.5)** — Persist every accepted delivery, the corresponding updated current match state and its last applied sequence atomically in the same database transaction. Either the delivery and matching state commit together or neither does. Publish only committed delivery facts. Failed or rejected transitions must not change the durable score, history or cursor. This prevents a delivery/state split and is independent of the persistence technology. *(Entrant, 23 Dec 2026 IST)*
+
+**Discussion** — Consider due-slot ownership, window closure, sequence increment, delivery, score, pending commentary and settlement intent in one transaction. The remaining transaction boundaries across predictions (P04/P06), commentary, scheduler ownership, locking, retry keys, rollback/recovery mechanisms and publication implementation are still open; do not narrow existing guarantees.
 
 ### T06 · OPEN · How is the simulator kept single and continuous?
 
@@ -739,6 +771,27 @@ Brief lines 36–45 · Research H1, S1–S3 and release checks · Runbook stack 
 
 **Discussion** — Choose monitoring frequency, alert destination, escalation, stalled-feed and backlog checks, data exposure, quota alarms and January shutdown policy. Avoid hiding idle behaviour during the zero-viewer test.
 
+### T14 · RESOLVED · Which language should isolated domain packages use?
+
+**Decision** — Use TypeScript for independently testable, isolated domain packages (Batch 6A.1). This approves the domain language, not a backend framework, service runtime, frontend stack, database, library, deployment plan, dependency installation or implementation grant. T01–T03 remain open. *(Entrant, 23 Dec 2026 IST)*
+
+### T15 · RESOLVED · When and how must the match state be verified against delivery history?
+
+**Decision** — Deterministically reconstruct state by replaying stored, adjudicated deliveries in order from the retained initial match configuration through the same pure scoring engine (S10). Compare the reconstructed state with the persisted state for the same match and last applied delivery sequence, using a consistent snapshot of both. Compare all authoritative scoring fields, including team and individual batter totals, wickets/dismissal status, extras, legal-ball count, strike, bowler, current-over facts, innings state, chase target and match result; not merely runs/wickets. No fresh randomness is used for historical replay. *(Entrant, 23 Dec 2026 IST, Batch 6A.5)*
+
+**Verification cadence (approved):**
+- After each delivery: validate domain invariants and persist the delivery/state/sequence atomically (T05). Full history replay is not required after each ball.
+- After every completed over: replay and compare.
+- At every innings completion, even if no full over completed or the ending delivery was illegal: replay and compare.
+- At every match completion: replay and compare the completed game before continuing; do not lose the terminal state through immediate transition (S07).
+- If checkpoints coincide (e.g. the final ball also ends the over, innings and match), deduplicate equivalent verification of the same state/sequence while satisfying all applicable checks.
+- On server restart: verify the persisted current match before resuming simulation from the last committed delivery (S08).
+- Retain a way to run verification on demand for diagnosis/walkthrough, not a new public endpoint requirement.
+
+**Failure and verification limits** — A mismatch must be explicitly reported/logged with the discrepancy, halt scoring from the inconsistent state and report a simulator health failure; do not silently overwrite the state, fabricate missed deliveries or continue from a known inconsistency (I08, S08). Exact recovery/repair workflow and health threshold implementation remain T12/T13/I08 concerns. Replay detects state/history divergence, not a bug shared by both the live and replay scoring engine. Independent expected-result fixtures and invariant checks are therefore necessary (V03), including baseline rejection and boundary cases. This is an internal consistency mechanism; it neither replaces mandatory client replay nor awards predictions again, republishes deliveries, schedules balls or invokes AI. Full event sourcing was not selected.
+
+**Implementation boundary** — Pure deterministic reconstruction/comparison is separable from the storage adapter and scheduling. The precise transaction isolation/snapshot mechanism, versioning, scheduling, persistence and recovery details remain to be specified in the persistence architecture batch. Verification frequency must not be used to claim the unmeasured three-second cadence or one-second delivery requirement has been met.
+
 ## Verification and delivery
 
 Step 2 AC01–AC58 · Brief lines 78–114 and FAQ · Research E1–E3 · Runbook review and walkthrough.
@@ -759,7 +812,9 @@ Step 2 AC01–AC58 · Brief lines 78–114 and FAQ · Research E1–E3 · Runboo
 
 **Decision** — Pending.
 
-**Discussion** — Choose unit, contract, database, concurrency, browser, accessibility, AI and live checks. Define synthetic fixtures, independent replay, clean setup, CI and pass evidence per revision.
+**Accepted entrant policy (Batch 6A.5)** — Test deterministic pure, immutable scoring transitions with independent expected-result fixtures, domain invariants after each delivery, unchanged inputs/state on invalid or unsupported delivery, and reconstruction against the persisted match state. Exercise at least the supported scoring matrix, rejected inputs, completed and partial terminal overs/innings, coinciding checkpoints, restart and detected mismatch; verify the committed delivery/state/sequence atomicity once persistence is implemented. Replay consistency alone does not prove cricket scoring correctness (T15). *(Entrant, 23 Dec 2026 IST)*
+
+**Discussion** — Choose test tooling, unit, contract, database, concurrency, browser, accessibility, AI and live checks. Define synthetic fixtures, independent replay, clean setup, CI and pass evidence per revision. Wider verification plan remains open.
 
 ### V04 · OPEN · How will the deployed stress and recovery checks run?
 
@@ -807,7 +862,7 @@ Step 2 AC01–AC58 · Brief lines 78–114 and FAQ · Research E1–E3 · Runboo
 
 ### V11 · RESOLVED · Which actions have been separately authorized?
 
-**Decision** — Require separately scoped authorization for consequential actions, including Git mutations, dependency adoption, provider calls, spending, deploying, publishing and submitting. Decision approval is not implementation authorization. Retain the exact target and limits of each grant. The 22 Dec grant authorizes a PR recording agreed decisions in private superover, not merging or publication. *(Entrant, 22 Dec 2026 IST)*
+**Decision** — Require separately scoped authorization for consequential actions, including Git mutations, dependency adoption, provider calls, spending, deploying, publishing and submitting. Decision approval is not implementation authorization. Retain the exact target and limits of each grant. The 22 Dec grant authorizes a PR recording agreed decisions in private superover, not merging or publication. The 23 Dec checkpoint grant authorizes recording and committing/pushing approved Batch 6A.1–6A.5 dispositions to that same private PR; no merge, public publication, implementation or new dependency authorized. *(Entrant, 22–23 Dec 2026 IST)*
 
 **Discussion** — Track exact target, date and limits when permission is given for code, dependencies, Git, accounts, external inference, spending, deployment, publication or submission. The current grant covers this private registry only.
 
@@ -839,7 +894,7 @@ Step 2 AC01–AC58 · Brief lines 78–114 and FAQ · Research E1–E3 · Runboo
 
 **Cross-cycle prediction gap (P01, AC31).** Research 170 exposes a limit in the Step 2 expectation. If the game reuses innings 1, over 2, two otherwise identical requests from different games are indistinguishable on arrival. A database cycle key prevents duplicate awards inside one game but cannot reveal which game the sender saw. Repeating 1/2 plus an optional cycle check protects cooperating clients only. A continuing innings number on the wire preserves the three fields but may differ from judge assumptions. Test a deliberately delayed old request against the next matching display window. Keep AC31 open until the chosen guarantee is demonstrated.
 
-**Architecture and authority.** The earlier Node.js/TypeScript proposal and research H1 FastAPI proposal are alternative implementations of the same contract. Both allow one always-on service, native WebSockets and durable PostgreSQL. No backend, host, credentials, public access or spending has been approved. U01 retains 26 December for planning despite the conflicting portal date. U06 records willingness to reuse code. Research 50–55 supplies no eligibility proof for either reference project. Neither reference demonstrates the exact durable replay contract.
+**Architecture and authority.** The earlier Node.js/TypeScript proposal and research H1 FastAPI proposal are alternative implementations of the same contract. Both allow one always-on service, native WebSockets and durable PostgreSQL. TypeScript for isolated domain packages is approved under T14, but no backend runtime/framework, host, credentials, public access or spending has been approved. U01 retains 26 December for planning despite the conflicting portal date. U06 records willingness to reuse code. Research 50–55 supplies no eligibility proof for either reference project. Neither reference demonstrates the exact durable replay contract.
 
 ### Acceptance comparison
 
@@ -851,8 +906,8 @@ Each AC appears once in the first column. Research IDs describe proposed experim
 | AC03, AC04, AC05 | U1–U2 · 175–180 | Bad credentials and forged privileges covered. Duplicate registration lacks a named trial. | Attempt takeover via duplicate signup. Test invalid, expired and missing tokens plus demotion with an existing token. |
 | AC06 | U2 · 180 | Admin-only agrees. Successful effect differs under D14. | Compare scheduled deliveries before and after denied, authorized and repeated calls. |
 | AC07, AC08, AC09 | H1 · 24–34 | Discoverable autonomous demo agrees. A restart gap still breaches cadence. | Run ten minutes observed, twenty without traffic, then inspect timestamps including loops. At least 400 rows in 20 minutes alone cannot rule out a gap. Overlap schedulers. |
-| AC10, AC11, AC12 | S1–S2 · 76–86 | Distinct delivery and legal counters agree. Reference fixture with a two-run no-ball penalty conflicts with this scoring model. | Compare per-ball score, wickets, extras, strike, rate and displayed overs with matrix outcomes. |
-| AC13, AC14 | S3, R2, E1 · 87, 109, 115, 196–209 | Exclusive history and restart agree. | Compare zero, mid, head, malformed and future cursors. Restart and reconstruct scores from history. Test full retention volume. |
+| AC10, AC11, AC12 | S1–S2 · 76–86 | Distinct delivery and legal counters agree. Reference fixture with a two-run no-ball penalty conflicts with this scoring model. | Compare per-ball score, wickets, extras, strike, rate and displayed overs against supported matrix outcomes; baseline rejects valid-but-unsupported cases and invalid combinations without state/history changes (S02). Deferred successful scorer fixtures are not baseline acceptance criteria. |
+| AC13, AC14 | S3, R2, E1 · 87, 109, 115, 196–209 | Exclusive history and restart agree. | Compare zero, mid, head, malformed and future cursors. Restart and reconstruct the full authoritative scoring state from ordered history and fixed initial facts; verify at completed overs, all innings and match completions, restart and on demand (T15). Test mismatch handling and atomic persistence (T05). Test full retention volume. |
 | AC15, AC16 | R4 · 111–113 | Every fan and delivery matter. Research proposes 100 fresh balls across a loop. | Verify exact URL externally, 50 caught-up clients × 100 balls = 5,000 distinct pairs. No ordinary disconnects. Require worst generation-to-receipt upper bound below 1 s, including clock uncertainty. Repeat under AI/chat load. |
 | AC17, AC18, AC19 | R1–R2 · 95–109 | Ordered recovery agrees. | Pause after 13, commit 15 before releasing 14. Observe 13, 14, 15, 16 in order. Suppress a wake-up and verify final recovery. |
 | AC20, AC21, AC22 | R2–R3 · 102–115 | One visible application per sequence agrees. Transport can redeliver across reconnects. | Break after send before application. Compare more than 100 replayed balls across a loop with HTTP, storage and UI. Isolate a stalled reader. Keep steady-state and catch-up timings separate. |
@@ -869,16 +924,16 @@ Each AC appears once in the first column. Research IDs describe proposed experim
 | AC47, AC48, AC49 | A2 · 129, 152 | Refusal and ties agree. | Test tied leaders, empty innings, other games, unsupported forecasts and a request to invent 999. Distinguish provider failure. |
 | AC50, AC51, AC52 | E2 · 211–215 | Mobile and recovery states agree. | Check 320 CSS pixels, typical phone and desktop. Verify stale score, retry, loading and empty states during an actual wire break. |
 | AC53, AC54 | E2 · 214–215 | Keyboard and assistive use agree. | Complete signup, prediction, chat and Ask without a mouse. Check focus, errors and non-disruptive announcements with a screen reader. |
-| AC55, AC56 | E1, S1–S3, P1–P3 · 83–87, 165–170, 196–209 | Contract and unit checks described. Unspecified schemas and tool names remain open. | Executable tests for all ten HTTP routes and the socket, plus cricket and scoring fixtures. Preserve required envelopes. |
+| AC55, AC56 | E1, S1–S3, P1–P3 · 83–87, 165–170, 196–209 | Contract and unit checks described. Unspecified schemas and tool names remain open. | Executable tests for all ten HTTP routes and the socket, plus supported cricket/scoring fixtures, rejection cases and independently expected results for immutable transitions and replay verification (S10/T15). Preserve required envelopes. |
 | AC57, AC58 | E3, submission · 216–218 | Documentation and independent access agree. | Clean setup, reviewed AI log, history scan, public repo and unaided incognito playback after approval. Dated monitoring and recovery evidence through 31 January remain outstanding. |
 
 ## Cricket edge-case matrix
 
-**Scope update (23 Dec 2026):** D01–D04 and S01–S08 resolved above. K31 and K34 are live. D09/P06 settle each started over (including partial) once; void only never-started targets. D08 adjacent payouts, P03 boundary windows and D05 history remain open. The [brief](India_AI_Open_Round_2_Krikbuzz_Live.md#L61) requires correct scores and legal-ball overs. It does not select a tournament ruleset. The cricket baseline below uses the [MCC 2017 Code, fourth edition 2026](https://www.lords.org/getattachment/8c96a135-beff-4a46-b5c6-2a02a7245386/Laws-of-Cricket-2017-Code-4th-Edition-%282026%29.pdf). Numbers in parentheses identify Laws. The [Cricsheet JSON examples](https://cricsheet.org/format/json/) inform research S1. Each excerpt stands alone. The simulation format, prediction locks and partial-over settlement follow the approved product decisions above; unresolved payout, boundary and retention choices are not settled by this matrix.
+**Scope update (23 Dec 2026, Batch 6A.2/6A.4):** D01–D04 and S01–S08 were already resolved; Batch 6A.2 checked the existing cricket matrix and made no new product choice. Reconciled all K01–K35 cases against those decisions and the subsequent Option A approval (D02/S02/S11). K31 and K34 are live. D09/P06 settle each started over (including partial) once; void only never-started targets. D08 adjacent payouts, P03 boundary windows and D05 history remain open. The [brief](India_AI_Open_Round_2_Krikbuzz_Live.md#L61) requires correct scores and legal-ball overs. It does not select a tournament ruleset. The cricket baseline below uses the [MCC 2017 Code, fourth edition 2026](https://www.lords.org/getattachment/8c96a135-beff-4a46-b5c6-2a02a7245386/Laws-of-Cricket-2017-Code-4th-Edition-%282026%29.pdf). Numbers in parentheses identify Laws. The [Cricsheet JSON examples](https://cricsheet.org/format/json/) inform research S1. Each excerpt stands alone. The simulation format, prediction locks and partial-over settlement follow the approved product decisions above; unresolved payout, boundary and retention choices are not settled by this matrix.
 
-- **Live** means generate and score in the demo, including the indicated transitions. **Fixture** means support scoring or validation in controlled tests only. **Defer** means exclude the event from generation and reject unsupported input before persistence. The deferred rows give the cricket result for comparison. They do not promise a scorer for those cases.
+- **Live** means generate and score the supported adjudicated outcome in the demo, including the indicated transitions; the same outcomes are exercised in tests. **Defer — optional B** means a valid cricket scenario excluded from baseline generation and scoring, with its real-cricket expected result retained solely as reference for a possible later scorer-only extension (S11). **Defer** means out of scope, with no commitment to later support. **Reject** means an invalid input must fail validation in the baseline; testing rejection does not require implementing that outcome. Both unsupported and invalid inputs must leave the existing state and persistence unchanged. A supported adjudicated outcome (e.g. a plain no-ball or dot) can be accepted without implementing every real-world scenario that leads to it.
 - Scores use runs/wickets. The next column gives cumulative legal balls and displayed overs, so 7 means 1.1 overs. Start at 0/0 after zero legal balls unless the row states a different score and count. Each row is independent. Assume 11 batters available per side. A and B open, A facing unless specified. Rate = 6 × team runs ÷ legal balls, unavailable at zero. Round for display only.
-- Every accepted delivery, even a wide, must have its own sequence, history entry and eventual grounded line. Compare live, HTTP replay and recomputed score after each event. A rejected input produces no row, point, commentary job or cursor change. Tests below are proposals.
+- Every accepted delivery, even a wide, must have its own sequence, history entry and eventual grounded line. Compare live, HTTP replay and recomputed score after each event. A rejected input produces no row, point, commentary job or cursor change. Tests below are proposals; for deferred scenarios, the successful-scoring expectations are references only, not baseline implementation or passing-test claims. Baseline checks unsupported input rejection.
 
 ### Delivery and scoring cases
 
@@ -889,15 +944,15 @@ Each AC appears once in the first column. Research IDs describe proposed experim
 | K03 · Live | Front-foot no-ball, no other runs | One extra, striker unchanged (21.14–16). | 1/0 | 0 · 0.0 | Prediction, strike | Lock the opening window. Check no batter credit or legal count. |
 | K04 · Live | No-ball hit for four | Four to A and one no-ball extra (18.10, 21.14–16). | 5/0 | 0 · 0.0 | Score, Ask, commentary | Ask must give A four. Reject the local reference’s two-run penalty assumption. |
 | K05 · Live | No-ball plus a completed single off the bat | Two for team, one for A. Only the physical run swaps ends (18.10, 21.15). | 2/0 | 0 · 0.0 | Strike, Ask | B faces next despite the even team increment. |
-| K06 · Fixture | Wide call superseded by no-ball, no runs taken | No-ball overrides wide (21.12). | 1/0 | 0 · 0.0 | Extras, replay | Score one no-ball and zero wides. No second row. |
-| K07 · Fixture | Wide reaches boundary untouched | One penalty plus four wides, all extras (22.6–8). | 5/0 | 0 · 0.0 | Extras, prediction | Five toward team bucket, zero to batter. |
-| K08 · Fixture | Legal ball misses bat and body, one bye run | Team bye, no batter run (23.1). | 1/0 | 1 · 0.1 | Ask, strike | Verify B faces and both batters remain on zero. |
-| K09 · Fixture | Attempted shot, pad only, two runs | Two eligible leg-byes (23.2). | 2/0 | 1 · 0.1 | Extras, strike | Keep A facing. Award no batter runs. |
-| K10 · Fixture | Pad only, no shot or avoidance, attempted single, otherwise legal | Disallow leg-bye and return batters (23.3, 18.11). | 0/0 | 1 · 0.1 | Score, strike | Retain A. Check zero extras and one valid delivery. |
-| K11 · Fixture | No-ball misses bat and body, two byes | One no-ball and two byes (18.10, 23.1). | 3/0 | 0 · 0.0 | Extras, Ask | Keep separate categories. No batter runs or legal ball. |
+| K06 · Defer — optional B | Wide call superseded by no-ball, no runs taken | No-ball overrides wide (21.12). | 1/0 | 0 · 0.0 | Extras, replay | If B is selected: score one no-ball and zero wides. No second row. Baseline accepts a single adjudicated no-ball, not a combined raw wide/no-ball outcome. |
+| K07 · Defer — optional B | Wide reaches boundary untouched | One penalty plus four wides, all extras (22.6–8). | 5/0 | 0 · 0.0 | Extras, prediction | If B is selected: five toward team bucket, zero to batter. Baseline rejects the complex wide outcome. |
+| K08 · Defer — optional B | Legal ball misses bat and body, one bye run | Team bye, no batter run (23.1). | 1/0 | 1 · 0.1 | Ask, strike | If B is selected: verify B faces and both batters remain on zero. Baseline rejects bye input. |
+| K09 · Defer — optional B | Attempted shot, pad only, two runs | Two eligible leg-byes (23.2). | 2/0 | 1 · 0.1 | Extras, strike | If B is selected: keep A facing, award no batter runs. Baseline rejects leg-bye input. |
+| K10 · Defer — optional B | Pad only, no shot or avoidance, attempted single, otherwise legal | Disallow leg-bye and return batters (23.3, 18.11). | 0/0 | 1 · 0.1 | Score, strike | If B is selected: verify disallowed leg-bye adjudication. Baseline accepts an adjudicated legal dot, not raw pad/attempted-run adjudication. |
+| K11 · Defer — optional B | No-ball misses bat and body, two byes | One no-ball and two byes (18.10, 23.1). | 3/0 | 0 · 0.0 | Extras, Ask | If B is selected: keep separate extra categories, no batter runs or legal ball. Baseline rejects the no-ball/bye combination. |
 | K12 · Live | Legal delivery bowls A | One wicket, replacement comes in (32.1, 18.11). | 0/1 | 1 · 0.1 | Wickets, strike | C faces, B remains, identify A as dismissed. |
-| K13 · Live | No-ball hits the stumps, no other runs | A survives, one no-ball extra (21.17, 32.1). | 1/0 | 0 · 0.0 | Score, commentary | Never announce a wicket or introduce C. |
-| K14 · Fixture | Generator proposes both no-ball and a confirmed bowled dismissal | Invalid outcome. Reject before commit. K13 covers the physical event. | 0/0 | 0 · 0.0 | Validation, replay | Compare all persisted state before and after rejection. Retry with K13 once. |
+| K13 · Live | No-ball hits the stumps, no other runs | A survives, one no-ball extra (21.17, 32.1). | 1/0 | 0 · 0.0 | Score, commentary | Accept the adjudicated no-ball without dismissal; never announce a wicket or introduce C. No physical wicket adjudication engine required. |
+| K14 · Reject | Generator proposes both no-ball and a confirmed bowled dismissal | Invalid outcome. Reject before commit. K13 covers the physical event. | 0/0 | 0 · 0.0 | Validation, replay | Compare original input, in-memory and persisted state before/after rejection, including history and sequence. No scoring or downstream side effects. Accept K13's independently valid adjudicated no-ball if subsequently submitted. |
 | K15 · Live | Legal four then six, no running | Both boundaries credited to A (18.10, 19.7). | 10/0 | 2 · 0.2 | Batter totals, rate | A has 10. Rate 30.00. Over remains open for scoring. |
 | K16 · Live | 4/0 after 5, A takes a single | Sixth legal ball ends the over. Running and changing ends cancel (17.1–4, 18). | 5/0 | 6 · 1.0 | Strike, prediction | A faces next over. Settle 0-5 once. |
 | K17 · Live | 5/0 after 5, wide then dot | Wide adds one. Only dot completes over (17.3, 22.8). | 6/0 | 6 · 1.0 | Points, replay | At 6/0 after 5 legal, no award. After dot, settle 6-10, B faces. |
@@ -909,7 +964,7 @@ Each AC appears once in the first column. Research IDs describe proposed experim
 | ID · scope | Starting state and event | Ruling | Score | Legal balls · overs | Affected features | Proposed test |
 | --- | --- | --- | --- | --- | --- | --- |
 | K20 · Live | Step 2 single, four, wide, bowled, dot, two, six | 13 off bats plus one extra, seven rows (17, 18, 22, 32). | 14/1 | 6 · 1.0 | Score, Ask, leaderboard | Check each prefix. Rate 14.00. C leads with 8. Settle 11+ once. |
-| K21 · Fixture | Research S2 wide, no-ball four, single, dot, bowled, two, bye, dot | Seven off bats plus three extras, eight rows (17, 18, 21–23, 32). | 10/1 | 6 · 1.0 | Replay, Ask, points | Compare legal counts 0,0,1,2,3,4,5,6 and team totals 1,6,7,7,7,9,10,10. Settle 6-10 once. |
+| K21 · Defer — optional B | Research S2 wide, no-ball four, single, dot, bowled, two, bye, dot | Seven off bats plus three extras, eight rows (17, 18, 21–23, 32). | 10/1 | 6 · 1.0 | Replay, Ask, points | If B includes byes: compare legal counts 0,0,1,2,3,4,5,6 and team totals 1,6,7,7,7,9,10,10; settle 6-10 once. Baseline rejects the bye without a transition; use supported whole-over fixtures K20/K22 for successful baseline tests. |
 | K22 · Live | Research S1 separate over of 0,1,0,0,0,1 | Six legal deliveries (17). | 2/0 | 6 · 1.0 | Rate, replay | Rate 2.00. Do not join this excerpt to K02. |
 | K23 · Live | First innings 10/2 after 29, dot | Five-over limit reached (13.3 and D01). | 10/2 | 30 · 5.0 | Innings, predictions | Settle last over. Preserve scorecard. Chase begins 0/0 at 0.0, target 11, next sequence. |
 | K24 · Live | First innings 21/9 after 14, legal bowled | All out before limit (13.3, 32). | 21/10 | 15 · 2.3 | Chase, awards | No eleventh wicket. Settle the started partial over once on actual over runs (D09/P06); void never-started targets. Target 22. |
@@ -929,11 +984,25 @@ Each AC appears once in the first column. Research IDs describe proposed experim
 
 ## Decision batch
 
+### Batch 6A checkpoint (23 Dec 2026 IST)
+
+The entrant authorized a documentation-only checkpoint of 6A.1–6A.5 on the existing private decision PR. This table indexes the authoritative entries above; it is not a second decision log.
+
+| Discussion | Disposition | Authoritative registry entries / scope |
+| --- | --- | --- |
+| 6A.1 — Domain language | RESOLVED | T14: isolated domain packages in TypeScript; T01–T03 remain open for technology/runtime/deployment choices. |
+| 6A.2 — Cricket matrix | VERIFIED (existing decisions; no new choice) | D01–D04, S01–S08 and K01–K35 checked; the entrant confirmed this was a verification step, not a separate approval. The later 6A.4 scope overrides earlier fixture-only classifications. Matrix cases are derived examples/verification candidates, not evidence of implementation or comprehensive cricket coverage. |
+| 6A.3 — Essential cricket facts | RESOLVED | S09: essential score/players/over/innings/result facts only; detailed statistics deferred unless needed by mandatory or separately approved scope. |
+| 6A.4 — Supported outcomes | RESOLVED baseline, optional extension OPEN | D02/S02: Option A; S11: possible later Option B; matrix and affected checks reconciled. |
+| 6A.5 — State transitions and integrity | RESOLVED for the approved architecture | S10: immutable pure transitions and explicit domain events; T04/T05: stored state/history and atomic accepted delivery/state/sequence policy; T15: deterministic replay and checkpoint verification including partial innings endings and restart; V03: independent expected-result tests. Wider persistence/provider/schema/concurrency/recovery and verification choices remain open. |
+
+No 6A.6 decision is recorded as approved here. Existing weighted randomness/test seeds under S06 stand; production random-generator state persistence/restart policy has been raised but is undecided. No new dependencies, code, framework, infrastructure, paid services, merge or public publication are authorized by this checkpoint.
+
 **Status (23 Dec 2026):** Cricket format, cadence, immediate transitions, durable recovery, normal prediction windows, partial-over settlement, per-match leaderboard scope, transactional settlement, core access rules, and contract/security policies are approved. D05, D08, P01–P03, P07, guest AI commentary, evaluator admin credentials, authentication ownership/validation/session choices, and D14 remain open. The labels below group existing questions for this review. They do not create a second decision log. Record each approved choice under its registry ID, including any exceptions. Preserve any unresolved part. No choice in this batch authorizes construction, a new dependency, Git changes, provider calls, spending, publication or deployment.
 
 | Choice | Recommended position | Trade-off or alternative |
 | --- | --- | --- |
-| 1 · Cricket · D01–D03, S01–S06 | RESOLVED: five overs per innings, 11 players per team, randomized persisted toss and batting choice, legal bowled/caught/LBW, conventional run rate, limit/all out/chase/tie rules, simple weighted randomness. | Document restricted scope; byes/leg-byes fixtures only; run-outs excluded. |
+| 1 · Cricket · D01–D03, S01–S06 | RESOLVED: five overs per innings, 11 players per team, randomized persisted toss and batting choice, legal bowled/caught/LBW, conventional run rate, limit/all out/chase/tie rules, simple weighted randomness. | Option A baseline: same live/scorer outcome set; byes/leg-byes/complex extras deferred, Option B possible later (S11); run-outs excluded. |
 | 2 · Timing and recovery · D04–D05, S07–S08, W01–W02, W07 | RESOLVED D04/S07/S08: 2.7 seconds (2.5 if needed), immediate transitions, resume last durable delivery without invented backlog, single simulator advancer. D05 and W01/W02/W07 remain OPEN. | History visibility vs durable replay retention and cursor/sequence policies still need resolution; neither tick target guarantees live compliance. |
 | 3 · Predictions · D06–D10, P03–P07 | RESOLVED D06/D07/D09/D10/P04–P06: ordinary windows open at preceding over start; immutable picks; atomic first-delivery lock; idempotent retries; settle every started over once on actual runs including extras, void only unstarted targets; independent per-match leaderboards. | OPEN D08 (adjacent points), P03 (boundary windows), P07 (ranking), D05 (history). |
 | 4 · Prediction identity · P01–P02 | OPEN. Entrant prefers unique internal match IDs and conventional innings 1/2; continuous wire innings numbering or an additional match/window identifier remain alternatives. | Bare identical delayed requests cannot distinguish matches without extra identity. No new required fields or final numbering policy approved. |
