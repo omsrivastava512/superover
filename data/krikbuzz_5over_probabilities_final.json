@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "simulator": "Krikbuzz Live 5-Over Synthetic Cricket Simulator",
+  "calibration_model": {
+    "type": "static_iid_delivery",
+    "blend": {
+      "early_over_overs_1_to_5_weight": 0.5,
+      "overall_regulation_innings_weight": 0.5
+    },
+    "precision_decimals": 6,
+    "rare_outcome_preservation": true
+  },
+  "primary_probabilities": {
+    "legal_dot": 0.337413,
+    "legal_single": 0.310524,
+    "legal_two": 0.050081,
+    "legal_three": 0.003115,
+    "legal_four": 0.149404,
+    "legal_six": 0.064557,
+    "legal_wicket": 0.044292,
+    "simple_wide": 0.036577,
+    "noball": 0.004037
+  },
+  "conditional_probabilities": {
+    "legal_wicket_mode": {
+      "bowled": 0.155852,
+      "caught": 0.782241,
+      "lbw": 0.061907
+    },
+    "noball_batter_runs": {
+      "0": 0.43572,
+      "1": 0.248452,
+      "2": 0.039881,
+      "3": 0.001486,
+      "4": 0.176616,
+      "6": 0.097845
+    },
+    "legal_four_type": {
+      "boundary": 0.99905,
+      "physical_running": 0.00095
+    },
+    "legal_six_type": {
+      "boundary": 0.999814,
+      "physical_running": 0.000186
+    }
+  },
+  "atomic_joint_probabilities": {
+    "legal_dot": 0.337413,
+    "legal_single": 0.310524,
+    "legal_two": 0.050081,
+    "legal_three": 0.003115,
+    "legal_four__boundary": 0.149262,
+    "legal_four__running": 0.000142,
+    "legal_six__boundary": 0.064545,
+    "legal_six__running": 0.000012,
+    "legal_wicket__bowled": 0.006903,
+    "legal_wicket__caught": 0.034647,
+    "legal_wicket__lbw": 0.002742,
+    "simple_wide": 0.036577,
+    "noball__0": 0.001759,
+    "noball__1": 0.001003,
+    "noball__2": 0.000161,
+    "noball__3": 0.000006,
+    "noball__4__boundary": 0.000713,
+    "noball__6__boundary": 0.000395
+  }
+}
