@@ -4,7 +4,7 @@
 
 ## Evidence and limits
 
-This catalogue is a **comprehensive candidate inventory**, not a claim of mathematically exhaustive coverage. Finite test generators cannot prove all concurrent schedules or model behavior. It was constructed from the saved participant brief (21 Dec), the saved decision registry (22 Dec), its cricket edge-case matrix K01–K35, and external research on property/state-machine testing and cricket laws. The original inventory was derived from an earlier registry snapshot. It has now been imported into the private decision PR as a candidate verification reference; [the current decision registry](ROUND_2_DECISION_REGISTRY.md) and organizer brief take precedence over any earlier authority labels, scope classifications or suggested expectations here. Do not use a candidate as an approved assertion when the registry conflicts or leaves a policy open. In particular, G6A-1–G6A-4 (S12, S13, S14, T16) remain open: no canonical-record representation, terminal-event schema, calibration methodology/weights, sampler boundary convention, test toolchain or integration mechanics are selected here. This file is not a claim that tests were run.
+This catalogue is a **comprehensive candidate inventory**, not a claim of mathematically exhaustive coverage. Finite test generators cannot prove all concurrent schedules or model behavior. It was constructed from the saved participant brief (21 Dec), the saved decision registry (22 Dec), its cricket edge-case matrix K01–K35, and external research on property/state-machine testing and cricket laws. The original inventory was derived from an earlier registry snapshot. It has now been imported into the private decision PR as a candidate verification reference; [the current decision registry](ROUND_2_DECISION_REGISTRY.md) and organizer brief take precedence over any earlier authority labels, scope classifications or suggested expectations here. Do not use a candidate as an approved assertion when the registry conflicts or leaves a policy open. G6A-1–G6A-4 (S12, S13, S14, T16) are now resolved at policy level: supported proposals versus canonical credited records, preserved terminal snapshots and closure facts, five-season blended calibration methodology, and sequential-default contract-first TypeScript/Node.js/Vitest verification. Exact record/event interfaces, sampler boundary convention, numeric weights and integration mechanics remain next-phase specification work. This file is not a claim that tests were run.
 
 **Priority semantics:** `M` = organizer-mandated; `A` = already approved in saved decisions or previously supplied Batch 6 instructions; `C` = discussed/approved later but not verified against current PR; `U` = unresolved/conditional and **must not become a failing CI assertion** until approved. **Kinds:** contract, example, property, model, race, fault, integration, load, live, eventual, adversarial, accessibility, browser, process, inspection.
 
@@ -115,8 +115,8 @@ Each line is a proposed invariant, with stable ID, authority level, and principa
 - **INNI-002** [`A-D03`; `model`] Second innings ends at 30 legal balls, ten wickets or successful chase, whichever first occurs.
 - **INNI-003** [`A-S05`; `property`] Target is exactly first-innings total plus one.
 - **INNI-004** [`A-S05`; `example`] Winning wide/no-ball penalty can end chase without consuming a legal ball.
-- **INNI-005** [`A-S05`; `example`] A winning boundary is credited in full when rules permit, even if total exceeds target.
-- **INNI-006** [`A-S05`; `example`] On immediate winning no-ball penalty, subsequent bat action is not applied after result.
+- **INNI-005** [`A-S05`; `example`] A winning boundary is credited in full when rules permit, even if total exceeds target. Contrast a chase at 50/3 targeting 51: three proposed physical runs credit one (51/3), a qualifying four credits four (54/3), and a qualifying six credits six (56/3). Verify the canonical credited record and replay rather than expecting the generator proposal to equal credited runs (S12).
+- **INNI-006** [`A-S05`; `example`] On immediate winning no-ball penalty, subsequent bat action is not applied after result. With one run needed, a supported no-ball plus proposed batter single credits only the penalty; without a terminal cutoff, the same proposal credits two (one extra and one batter run). Verify canonical credit and no legal-ball increment (S12).
 - **INNI-007** [`A-D03`; `property`] No delivery can be appended to a completed innings; later deliveries belong to new innings or game.
 - **INNI-008** [`A-S05`; `property`] Tied completed totals produce tie, never invented Super Over or win.
 - **INNI-009** [`A-S05`; `property`] When first side wins, runs margin equals first side total minus chasing side final total.
@@ -282,14 +282,14 @@ These focused witnesses supplement V12; retain existing stable IDs rather than d
 | --- | --- |
 | First-delivery winning wide | INNI-004, INNI-018 |
 | Tenth wicket on final legal delivery | INNI-001–002, INNI-019 |
-| Winning no-ball with batting action | INNI-005–006; K26; S12 remains open for canonical representation |
+| Winning no-ball with batting action | INNI-005–006; K26; S12 settles canonical credited-record policy; exact representation pending |
 | Delivery after completion | INNI-007, CRIC-030, CRIC-041 |
 | Duplicate/missing/out-of-order replay | REPL-007–010, REPL-015, REPL-023; socket/durable work deferred |
 | Nested-state mutation | CRIC-041 |
 | Invalid probability configuration | CRIC-042 |
 | RNG boundary values | CRIC-043 |
 
-Keep expected scoring results independent of production helpers. Use ordinary example/invariant tests and seeded randomized simulation per V12; a dedicated property-based library is deferred. Select exact test tooling, sequence/canonical representation, RNG contract and terminal closure shape only after G6A-1–G6A-4 are resolved. Full-system entries remain future verification candidates, not isolated-domain work-package requirements.
+Keep expected scoring results independent of production helpers. Use ordinary example/invariant tests and seeded randomized simulation per V12; a dedicated property-based library is deferred. Use the approved strict TypeScript/Node.js/Vitest toolchain (T16). Finalize exact sequence/canonical representation, RNG contract and terminal closure shape in Pass 0; the gap policies are settled. Full-system entries remain future verification candidates, not isolated-domain work-package requirements.
 
 ## Must-have golden examples from decision registry
 
@@ -336,4 +336,4 @@ For P0 choose **at least one explicit example, one generated property and one ad
 - Official cricket rules: https://www.lords.org/mcc/the-laws-of-cricket (verify edition applicable to any rule interpretation; the synthetic subset takes precedence for generated events).
 - fast-check model/stateful and scheduler guides: https://fast-check.dev/docs/advanced/model-based-testing and https://fast-check.dev/docs/guides/ .
 
-**Repository status:** imported candidate verification reference for the private decision PR; no runtime tests or source implementation are claimed. Use V12 for the isolated verification scope, V13 for later API contracts, V14 for workstream ownership and T16 for the unresolved shared contract/toolchain. This is not a second decision registry or approval to implement.
+**Repository status:** imported candidate verification reference for the private decision PR; no runtime tests or source implementation are claimed. Use V12 for the isolated verification scope, V13 for later API contracts, V14 for workstream ownership and T16 for the approved workflow/toolchain and pending exact shared interface. This is not a second decision registry or approval to implement.
