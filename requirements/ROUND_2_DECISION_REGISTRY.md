@@ -193,17 +193,19 @@ Step 2 D01–D15 in original order. Every default below awaits approval. Check D
 
 **Decision** — Pending.
 
+**Batch 4–6 discussion update** — Deferred explicitly. Discussed automatically looping under the same demo identifier and exposing the two most recent completed matches. No retention policy is approved: distinguish visible scorecard/leaderboard history from actual persisted delivery retention, since deleting balls could violate mandatory replay. The recommendation to expose two prior matches while retaining every delivery is not approved. Sequence and lifecycle choices remain subject to D05 and the replay discussion; S07/S08 govern immediate transitions and durable restart. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
+
 **Discussion** — Start the next game automatically under demo. Reset current score, keep history and continue increasing seq across loops and restarts.
 
-### D06 · OPEN · When may a fan predict or edit?
+### D06 · RESOLVED · When may a fan predict or edit?
 
-**Decision** — Pending.
+**Decision** — During a normal innings, open predictions for the upcoming over at the beginning of the preceding over. Allow one immutable accepted prediction per fan per over; no changes after acceptance. Opening-over windows across innings and match boundaries remain OPEN under P03. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Offer only the next over. First accepted choice is final. Editing before lock is an alternative consistent with one stored prediction.
 
-### D07 · OPEN · What locks the prediction window?
+### D07 · RESOLVED · What locks the prediction window?
 
-**Decision** — Pending.
+**Decision** — Lock predictions when the first delivery of the target over starts, including a wide or no-ball. Enforce on the server and serialize the race atomically with the simulator (P04), not merely in the UI. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — First delivery including a wide or no-ball. Waiting for the first legal ball gives fans information about runs already scored.
 
@@ -211,23 +213,27 @@ Step 2 D01–D15 in original order. Every default below awaits approval. Check D
 
 **Decision** — Pending.
 
+**Batch 4–6 discussion update** — Exact predictions earn 10 points (brief). Extras count toward the actual team total (D09). Symmetric adjacent scoring vs directional adjacent scoring is undecided: symmetric gives a middle-bucket pick a minimum 3 points; directional scoring removes the guarantee but biases prediction choices. The brief's '3 for the next one' is ambiguous. Do not set adjacent payout yet. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
+
 **Discussion** — Include extras. Propose 10 exact, 3 for either adjacent bucket, 0 otherwise. If actual is 11+ and prediction is 6–10, symmetric scoring gives 3. Only rewarding the bucket above the actual gives 0.
 
-### D09 · OPEN · What happens to an unfinished over?
+### D09 · RESOLVED · What happens to an unfinished over?
 
-**Decision** — Pending.
+**Decision** — Settle every started over using its actual total team runs including extras, even if the innings terminates early because of a successful chase or all-out. Settle completed overs normally. Only legal deliveries advance the over count. Void only predictions for an over that never starts. Anticipating an early innings ending is a legitimate strategy. D08 remains open for the points awarded. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Void it without points if the innings ends before six legal balls. Alternative is scoring actual runs at early closure.
 
-### D10 · OPEN · How long does the leaderboard last?
+### D10 · RESOLVED · How long does the leaderboard last?
 
-**Decision** — Pending.
+**Decision** — Each match has its own independent leaderboard. Points do not carry forward to the next match. Historical leaderboard visibility and retention remain dependent on D05; tie-breaking and participation remain P07. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Reset points per game, retain previous results. A cumulative demo leaderboard changes the meaning of rank.
 
 ### D11 · OPEN · Which actions require login?
 
 **Decision** — Pending.
+
+**Batch 4–6 discussion update** — Guests, fans and admins may read the scoreboard, leaderboard and fan chat; predictions, chat posting and Ask are authenticated-fan-only; simulation admin-only; server-side enforcement. Whether guests may access AI commentary is deferred pending architecture and cost. Evaluator admin credential delivery is still I02. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Public match viewing, scores, commentary, history, subscription and leaderboard. Require fan login for predictions, chat posting and Ask. Anonymous Ask is unresolved.
 
@@ -246,6 +252,8 @@ Step 2 D01–D15 in original order. Every default below awaits approval. Check D
 ### D14 · OPEN · What does authorized simulation do?
 
 **Decision** — Pending.
+
+**Batch 4–6 discussion update** — Defer final semantics pending an independent assessment from Claude; the brief specifies admin-only but does not define the effect. Options: advance one delivery via the existing pipeline (tentative entrant preference only), start/resume idempotently, or simulate an entire match. No option approved. Preserve S08's single-advancer guarantee and server-side admin authorization. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Step 2 advances one delivery. Research proposes ensuring the simulator is running, with no extra ball on repeat. Neither should erase history or spawn another scheduler.
 
@@ -339,17 +347,19 @@ Brief M2 · AC07–AC14 · Research S1–S3. See D01–D05.
 
 **Decision** — Simple weighted live randomness, deterministic injectable seeds for testing. Initial weights: dot 25%, single 30%, two 10%, three 2%, four 15%, six 8%, wicket 5%, wide 3%, no-ball 2%. Use simple sampling for supported variants; these are illustrative defaults, not empirical cricket statistics. No player-specific, pressure or calibration engine. *(Entrant, 22 Dec 2026 IST)*
 
+**Implementation consideration (recorded 23 Dec):** Keep outcome weights and reasonable per-delivery scoring limits simple; finalize the limits within the approved cricket scope during simulator implementation. Existing weights are initial defaults, not validated probabilities.
+
 **Discussion** — Choose random versus deterministic generation, reproducible test seeds and enough boundary, wicket and illegal-ball coverage for demonstration.
 
-### S07 · OPEN · How should transitions appear without breaking cadence?
+### S07 · RESOLVED · How should transitions appear without breaking cadence?
 
-**Decision** — Pending.
+**Decision** — Transition between innings and games immediately, without scheduled countdowns or breaks. Preserve the finished scorecard while the next innings or match starts. Do not pause the delivery cadence for broadcast realism. Historical visibility and deletion policy remain D05. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Decide how long to retain the prior result, change teams and show a new score without a gap above three seconds. Define current versus historical scorecards.
 
-### S08 · OPEN · What happens after downtime or a delayed tick?
+### S08 · RESOLVED · What happens after downtime or a delayed tick?
 
-**Decision** — Pending.
+**Decision** — Resume from the last successfully persisted delivery after crash, restart or redeploy; retain the current match and its saved state. Resume the normal cadence rather than generating artificial deliveries for missed scheduling opportunities or backdating timestamps. Replay actual persisted missed deliveries to clients. Ensure that only one simulator process can advance the match at a time. Record real outages as interruptions, not retroactive compliance. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Resume durable state automatically even with no viewers. Decide overdue-slot handling, missed-tick accounting and recovery. Backfilled timestamps cannot prove live cadence.
 
@@ -361,11 +371,15 @@ Brief M4 · AC23–AC31 · Research P1–P3. See D06–D10.
 
 **Decision** — Pending.
 
+**Batch 4–6 discussion update** — Entrant preference, not decision: unique internal match IDs and conventional innings numbers 1/2, with the server associating requests to the relevant match. Delayed three-field requests may collide with later matches. Continuous wire numbering and additional match/window identifier remain alternatives. No final wire identity or stale-request policy approved. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
+
 **Discussion** — Choose continuous innings identifiers versus repeating labels with another compatible stale-request check. An internal cycle key alone cannot distinguish identical delayed requests. No extra required field is specified.
 
 ### P02 · OPEN · How are over and innings numbered?
 
 **Decision** — Pending.
+
+**Batch 4–6 discussion update** — Prefer conventional innings 1/2 with a unique internal match ID, but wire/display identity and compatibility remain open jointly with P01. Do not assume continuous wire numbers are approved. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Propose one-based display and explicit upcoming target in match state. Distinguish over 1 from scoreboard 0.1 and document wire numbering with P01.
 
@@ -373,23 +387,25 @@ Brief M4 · AC23–AC31 · Research P1–P3. See D06–D10.
 
 **Decision** — Pending.
 
+**Batch 4–6 discussion update** — Ordinary prediction windows are approved in D06: open at the start of the preceding over. Opening windows across innings and match boundaries remain explicitly unresolved. During a normal final scheduled over an upcoming innings opener may be known, but unexpected early endings leave as little as 2.7 seconds; earlier windows add complexity, a disabled opening over risks compliance, and a pause conflicts with S07. No boundary approach approved. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
+
 **Discussion** — Define advance notice across innings, early chases and loops, with enough time to act without pausing the feed. Cancel targets that never occur.
 
-### P04 · OPEN · Which request wins at the lock boundary?
+### P04 · RESOLVED · Which request wins at the lock boundary?
 
-**Decision** — Pending.
+**Decision** — Atomically serialize prediction acceptance against the start of its target over and recheck the window on the server. Disable the submission button while a request is pending; this is a UX safeguard, not the concurrency guarantee. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Compare receipt time with serialized database order. Research proposes locking the same match and window as the simulator and rechecking eligibility before acceptance.
 
-### P05 · OPEN · How do duplicate submissions and retries behave?
+### P05 · RESOLVED · How do duplicate submissions and retries behave?
 
-**Decision** — Pending.
+**Decision** — Enforce server-side idempotency and one accepted immutable prediction per fan per target over. An identical retry returns the existing prediction; a conflicting duplicate is rejected. Cross-match identity is still open under P01–P02. Do not rely on disabling a frontend button for correctness. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — One choice per fan, cycle, innings and over. Choose whether identical retries return the original result or conflict. Reject changed duplicates if D06 forbids edits.
 
-### P06 · OPEN · When are points final and visible?
+### P06 · RESOLVED · When are points final and visible?
 
-**Decision** — Pending.
+**Decision** — Automatically calculate and award points when the over completes or terminates early, in a database transaction. Enforce unique settlement and prevent duplicate point allocation; replay and retries cannot award twice. Do not introduce unnecessary queues, background jobs or dedicated retry mechanisms. The exact points function depends on D08. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Choose atomic settlement or a recoverable background job, unique award per prediction, retry behaviour and maximum visible delay. Check bucket boundaries 5/6 and 10/11.
 
@@ -397,15 +413,17 @@ Brief M4 · AC23–AC31 · Research P1–P3. See D06–D10.
 
 **Decision** — Pending.
 
+**Batch 4–6 discussion update** — No decision on tie-breaking, shared ranks, deterministic display order, zero-point or inactive fan inclusion, participant eligibility, names or own-rank display. D10 establishes only per-match leaderboard scope; prior history depends on D05. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
+
 **Discussion** — Decide shared ranks, deterministic tie ordering, zero-point inclusion, public names, own rank and whether past rankings are visible.
 
 ## Accounts and interfaces
 
 Brief contract lines 47–55 and M1 · AC01–AC06, AC55 · Research U1–U2 and E1. Preserve all 10 HTTP routes and the WebSocket URL exactly.
 
-### I01 · OPEN · Can admins participate as fans?
+### I01 · RESOLVED · Can admins participate as fans?
 
-**Decision** — Pending.
+**Decision** — Authenticated fans alone may submit predictions, post chat and use Ask; admins may view public match content but may not participate in fan-only writes as admins. The simulation endpoint is admin-only. Enforce authorization server-side. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Decide separately for predictions, chat and Ask. Private admin provisioning and standard fan signup avoid public self-promotion.
 
@@ -413,11 +431,15 @@ Brief contract lines 47–55 and M1 · AC01–AC06, AC55 · Research U1–U2 and
 
 **Decision** — Pending.
 
+**Batch 4–6 discussion update** — Guests, fans and admins may read fan chat. Authenticated fans alone post messages. Secure provisioning and delivery of evaluator admin credentials remain unresolved; do not publish privileged credentials without an approved policy. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
+
 **Discussion** — Decide visitor chat access, synthetic test fan logins and safe judge access to admin functions without publishing privileged credentials.
 
 ### I03 · OPEN · What account validation applies?
 
 **Decision** — Pending.
+
+**Batch 4–6 discussion update** — Defer account validation rules, including email normalization and uniqueness, name/password requirements and invalid-login details, until the technology-stack discussion. Mandatory signup/login contract remains binding. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Choose email normalization, duplicate handling, name and password bounds, invalid-login responses and abuse limits. Immediate bearer issuance must work for both signup and login.
 
@@ -425,41 +447,45 @@ Brief contract lines 47–55 and M1 · AC01–AC06, AC55 · Research U1–U2 and
 
 **Decision** — Pending.
 
+**Batch 4–6 discussion update** — Defer identity ownership until stack selection. Consider hybrid Supabase-managed PostgreSQL and potentially Supabase Auth, with Node.js handling application-specific logic, versus self-managed identity. Neither a provider nor an identity architecture is approved. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
+
 **Discussion** — Compare managed authentication with local verification. Research suggests Argon2id for local credentials, bounded hash work and benchmarking during live traffic.
 
 ### I05 · OPEN · How do sessions expire or lose privileges?
 
 **Decision** — Pending.
 
+**Batch 4–6 discussion update** — Defer session management, bearer/token lifecycle, expiry, refresh/re-login, revocation and storage choices until the technology-stack decision. No specific JWT lifetime or auth provider approved. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
+
 **Discussion** — Choose opaque or signed bearer tokens, lifetime, secure browser storage, refresh or re-login, logout, revocation and current role checks. Research proposes short-lived signed tokens and rechecking active roles.
 
-### I06 · OPEN · What belongs in each response?
+### I06 · RESOLVED · What belongs in each response?
 
-**Decision** — Pending.
+**Decision** — Preserve all mandatory endpoint paths, request fields and explicitly required response shapes. Select unspecified implementation response details consistently and record them in the API contract; never expose password hashes, other users' tokens or internal exception details. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Define safe user fields, match-list wrapper, current score and target, ball schema, leaderboard shape, accepted prediction and chat replies, simulation response and any optional request body.
 
-### I07 · OPEN · How are invalid requests reported?
+### I07 · RESOLVED · How are invalid requests reported?
 
-**Decision** — Pending.
+**Decision** — Use consistent error responses and appropriate HTTP status codes, preserving the explicit HTTP 422 requirement for abusive chat messages. Do not expose internal exception details. Unspecified error details and precedence remain implementation considerations, not newly approved contract requirements. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Choose error envelope, validation priority, body limits and handling for unknown matches. Proposed 401, 403, 409, 429 and 503 depend on cause. Abuse explicitly requires 422.
 
-### I08 · OPEN · How should health reflect partial outages?
+### I08 · RESOLVED · How should health reflect partial outages?
 
-**Decision** — Pending.
+**Decision** — Return exactly `{"status":"ok"}` when the core is healthy. Return HTTP 503 if the database is unavailable or the simulator is persistently stalled. AI provider failure alone does not make the core service unhealthy; monitor that degradation separately. The stall threshold remains to be defined during implementation. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Preserve exact healthy JSON. Decide when storage failure, stale simulator or AI failure makes the endpoint unhealthy. Check actual feed progress separately.
 
-### I09 · OPEN · What exact tool names are expected?
+### I09 · RESOLVED · What exact tool names are expected?
 
-**Decision** — Pending.
+**Decision** — Preserve and test every mandatory HTTP endpoint, WebSocket URL and explicitly required response field. Document the API contract in the repository. Unpublished tool names remain unverified organizer details; do not invent requirements. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — The submission checklist references tools without enumerating them. Preserve published names and document any local conventions as assumptions.
 
-### I10 · OPEN · What request and browser protections are appropriate?
+### I10 · RESOLVED · What request and browser protections are appropriate?
 
-**Decision** — Pending.
+**Decision** — Enforce HTTPS, server-side authorization, input validation, request-size limits, restricted CORS, and appropriate authentication and chat rate limits. Keep secrets out of Git and logs. Avoid unnecessary security infrastructure for the current scope. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Decide TLS, allowed origins, socket controls, sensitive log redaction, input escaping, secret handling and per-route abuse limits without breaking judge access.
 
@@ -789,7 +815,7 @@ Step 2 AC01–AC58 · Brief lines 78–114 and FAQ · Research E1–E3 · Runboo
 
 21 December 2026 IST · Review only. Read alongside [Step 2](ROUND_2_STEP_2_REQUIREMENTS.md), the [entrant brief](India_AI_Open_Round_2_Krikbuzz_Live.md) and [research findings](<file:///C:/Users/HP/Documents/ChatGPT/AI%20Delivery%20Research/readiness/ROUND_2_RESEARCH_FINDINGS.md>). Line references below use the research file reviewed on this date. Its check names, such as S1, are distinct from registry IDs such as S01.
 
-**Finding.** Nine decisions agree, three need a narrower definition and three differ. Both documents propose behaviour. Agreement does not establish organizer intent or a passing test. No Krikbuzz implementation, provider sample or live measurement underlies these tables. The [decision batch](#decision-batch) proposes choices without changing any status above.
+**Finding.** Nine decisions agree, three need a narrower definition and three differ. Both documents propose behaviour. Agreement does not establish organizer intent or a passing test. No Krikbuzz implementation, provider sample or live measurement underlies these tables. The [decision batch](#decision-batch) summarizes current dispositions. This dated comparison preserves the research proposals; the entrant-approved registry entries override them, notably partial-over settlement (D09), prediction windows (D06), and access/identity (D11, P01–P03, I01–I05).
 
 ### Product comparison
 
@@ -803,9 +829,9 @@ Step 2 AC01–AC58 · Brief lines 78–114 and FAQ · Research E1–E3 · Runboo
 | D06 | Agree | Research 161–169 offers the next over only, with one immutable choice. An identical retry may return the original. | Define the first-over opportunity, identical retry response and stale target handling. |
 | D07 | Agree | Research 161–167 locks on first delivery, including a wide. | Race a prediction with a wide and with a no-ball. Define which transaction wins. |
 | D08 | Agree | Research 163–170 includes extras and awards 10/3/0 symmetrically. | “Next” remains ambiguous. An actual 11 and a 6–10 pick earn 3 under this proposal, 0 under higher-only. |
-| D09 | Agree | Research 169 voids incomplete overs and unused following windows. | Show that ending on ball six settles once, while ending on ball five or an illegal delivery before six voids. |
+| D09 | Agree | Research 169 voids incomplete overs and unused following windows. | Original research proposed voiding partial overs. D09 now requires one settlement on any started over, including an early finish on a legal or illegal delivery; void only never-started targets. |
 | D10 | Agree | Research 163–170 retains audit history and resets the displayed board per cycle. | Choose tie ordering and whether prior boards are visible. Prove reset and retry safety. |
-| D11 | Agree | Research 196–209, 226–235 proposes public viewing and login for predictions, posting and Ask. | Admin fan privileges, guest chat reading and evaluator credentials remain open. Test direct access independently of the UI. |
+| D11 | Agree | Research 196–209, 226–235 proposes public viewing and login for predictions, posting and Ask. | Fan/admin role separation and guest chat reading approved; guest AI commentary and evaluator admin credentials remain open. Test direct access independently of the UI. |
 | D12 | Conflict | Step 2 counts accepted messages per fan per match. Research 184–192 counts admitted attempts per fan, including blocked and failed moderation. | After four accepted and one abusive attempt, a clean sixth passes under Step 2 and is limited under research. Decide scope, expiry and error precedence. |
 | D13 | Partial | Both isolate scoring from AI failures. Research 123–153, 187–192 makes pending commentary recoverable and withholds unmoderated chat. | Set Ask outage behaviour, delay target and backlog policy. A pending line cannot count as completed commentary. |
 | D14 | Conflict | Step 2 advances one ball. Research 180 ensures a running simulator, so a repeat need not create a ball. | The brief specifies admin access only. Pick an observable effect and prove retries never start another timer. |
@@ -830,9 +856,9 @@ Each AC appears once in the first column. Research IDs describe proposed experim
 | AC15, AC16 | R4 · 111–113 | Every fan and delivery matter. Research proposes 100 fresh balls across a loop. | Verify exact URL externally, 50 caught-up clients × 100 balls = 5,000 distinct pairs. No ordinary disconnects. Require worst generation-to-receipt upper bound below 1 s, including clock uncertainty. Repeat under AI/chat load. |
 | AC17, AC18, AC19 | R1–R2 · 95–109 | Ordered recovery agrees. | Pause after 13, commit 15 before releasing 14. Observe 13, 14, 15, 16 in order. Suppress a wake-up and verify final recovery. |
 | AC20, AC21, AC22 | R2–R3 · 102–115 | One visible application per sequence agrees. Transport can redeliver across reconnects. | Break after send before application. Compare more than 100 replayed balls across a loop with HTTP, storage and UI. Isolate a stalled reader. Keep steady-state and catch-up timings separate. |
-| AC23, AC24 | P1, E1 · 161–170, 196–209 | Target and three strings agree. First-over timing remains undefined. | Test all three literal strings, invalid values, expired and future targets. Demonstrate a usable opening window without stalling simulation. |
+| AC23, AC24 | P1, E1 · 161–170, 196–209 | Target and three strings agree. Normal windows open at the beginning of the preceding over; boundary opening timing remains undefined (P03). | Test all three literal strings, invalid values, expired and future targets. Demonstrate a usable opening window without stalling simulation. |
 | AC25, AC26, AC27, AC28 | P1 · 167 | Race design agrees. Add explicit two-fan independence. | Force both lock orders and identical versus changed retries from two tabs. Two different fans must both be eligible. |
-| AC29, AC30 | P2 · 163–168 | Once-only awards and live ranking agree. | Check all three picks at totals 5, 6, 10, 11. Crash during settlement, retry and compare two browsers before and after reconnect. |
+| AC29, AC30 | P2 · 163–168 | Once-only awards and live ranking agree; D09 settles started partial overs too. | Check exact and adjacent payouts after D08 is decided at totals 5, 6, 10, 11, with normal and early-ending overs and void never-started targets. Crash during settlement, retry and compare two browsers before and after reconnect. |
 | AC31 | P3 · 169–170 | Partial. Internal cycle identity alone cannot reject stale raw requests. | Test both a returning first-party fan and a delayed bare three-field request. Record any residual ambiguity. |
 | AC32, AC33, AC34 | C2, E1 · 188–192, 196–209 | Live, isolated, durable accepted messages agree. | Observe two subscribers, a separate synthetic room and a restart. Check message order and retry duplicates. |
 | AC35, AC36, AC37 | C1 · 184–190 | Clean five/six case agrees. Rejections and timeouts distinguish D12. | Test concurrent tabs, second fan, rolling expiry exactly at ten seconds and the mixed fifth attempt. |
@@ -848,7 +874,7 @@ Each AC appears once in the first column. Research IDs describe proposed experim
 
 ## Cricket edge-case matrix
 
-**Scope update (22 Dec 2026):** D01–D04 and S01–S06 resolved above. K31 and K34 are now live; prediction-specific settlement remains proposed. The [brief](India_AI_Open_Round_2_Krikbuzz_Live.md#L61) requires correct scores and legal-ball overs. It does not select a tournament ruleset. The cricket baseline below uses the [MCC 2017 Code, fourth edition 2026](https://www.lords.org/getattachment/8c96a135-beff-4a46-b5c6-2a02a7245386/Laws-of-Cricket-2017-Code-4th-Edition-%282026%29.pdf). Numbers in parentheses identify Laws. The [Cricsheet JSON examples](https://cricsheet.org/format/json/) inform research S1. Each excerpt stands alone. The simulation format, prediction locks, points, voids and resets are **product proposals**.
+**Scope update (23 Dec 2026):** D01–D04 and S01–S08 resolved above. K31 and K34 are live. D09/P06 settle each started over (including partial) once; void only never-started targets. D08 adjacent payouts, P03 boundary windows and D05 history remain open. The [brief](India_AI_Open_Round_2_Krikbuzz_Live.md#L61) requires correct scores and legal-ball overs. It does not select a tournament ruleset. The cricket baseline below uses the [MCC 2017 Code, fourth edition 2026](https://www.lords.org/getattachment/8c96a135-beff-4a46-b5c6-2a02a7245386/Laws-of-Cricket-2017-Code-4th-Edition-%282026%29.pdf). Numbers in parentheses identify Laws. The [Cricsheet JSON examples](https://cricsheet.org/format/json/) inform research S1. Each excerpt stands alone. The simulation format, prediction locks and partial-over settlement follow the approved product decisions above; unresolved payout, boundary and retention choices are not settled by this matrix.
 
 - **Live** means generate and score in the demo, including the indicated transitions. **Fixture** means support scoring or validation in controlled tests only. **Defer** means exclude the event from generation and reject unsupported input before persistence. The deferred rows give the cricket result for comparison. They do not promise a scorer for those cases.
 - Scores use runs/wickets. The next column gives cumulative legal balls and displayed overs, so 7 means 1.1 overs. Start at 0/0 after zero legal balls unless the row states a different score and count. Each row is independent. Assume 11 batters available per side. A and B open, A facing unless specified. Rate = 6 × team runs ÷ legal balls, unavailable at zero. Round for display only.
@@ -875,7 +901,7 @@ Each AC appears once in the first column. Research IDs describe proposed experim
 | K15 · Live | Legal four then six, no running | Both boundaries credited to A (18.10, 19.7). | 10/0 | 2 · 0.2 | Batter totals, rate | A has 10. Rate 30.00. Over remains open for scoring. |
 | K16 · Live | 4/0 after 5, A takes a single | Sixth legal ball ends the over. Running and changing ends cancel (17.1–4, 18). | 5/0 | 6 · 1.0 | Strike, prediction | A faces next over. Settle 0-5 once. |
 | K17 · Live | 5/0 after 5, wide then dot | Wide adds one. Only dot completes over (17.3, 22.8). | 6/0 | 6 · 1.0 | Points, replay | At 6/0 after 5 legal, no award. After dot, settle 6-10, B faces. |
-| K18 · Live | 10/0 after 5, no-ball then legal bowled | One extra crosses bucket threshold. Legal wicket closes over (17, 21, 32). | 11/1 | 6 · 1.0 | Points, strike | At no-ball wait. After wicket B faces next, C at other end. Award 0/3/10 in bucket order. |
+| K18 · Live | 10/0 after 5, no-ball then legal bowled | One extra crosses bucket threshold. Legal wicket closes over (17, 21, 32). | 11/1 | 6 · 1.0 | Points, strike | At no-ball wait. After wicket B faces next, C at other end. Correct 11+ pick earns 10; adjacent payout depends on D08. |
 | K19 · Live | 14/1 after 6, legal dot | Seventh legal delivery starts second over (17). | 14/1 | 7 · 1.1 | Rate, Ask | Expect 12.00. Dividing by decimal 1.1 is wrong. |
 
 ### Whole overs, finishes and deferred cases
@@ -886,10 +912,10 @@ Each AC appears once in the first column. Research IDs describe proposed experim
 | K21 · Fixture | Research S2 wide, no-ball four, single, dot, bowled, two, bye, dot | Seven off bats plus three extras, eight rows (17, 18, 21–23, 32). | 10/1 | 6 · 1.0 | Replay, Ask, points | Compare legal counts 0,0,1,2,3,4,5,6 and team totals 1,6,7,7,7,9,10,10. Settle 6-10 once. |
 | K22 · Live | Research S1 separate over of 0,1,0,0,0,1 | Six legal deliveries (17). | 2/0 | 6 · 1.0 | Rate, replay | Rate 2.00. Do not join this excerpt to K02. |
 | K23 · Live | First innings 10/2 after 29, dot | Five-over limit reached (13.3 and D01). | 10/2 | 30 · 5.0 | Innings, predictions | Settle last over. Preserve scorecard. Chase begins 0/0 at 0.0, target 11, next sequence. |
-| K24 · Live | First innings 21/9 after 14, legal bowled | All out before limit (13.3, 32). | 21/10 | 15 · 2.3 | Chase, awards | No eleventh wicket. Void partial over and unused window. Target 22. |
-| K25 · Live | Target 11, 10/0 after 4, wide | Winning extra ends match immediately (16.6, 22.6). | 11/0 | 4 · 0.4 | Result, replay | Void partial over. No further chase ball. Next cycle continues seq and resets board. |
-| K26 · Live | Target 11, 10/0 after 4, no-ball called before a later hit | Immediate penalty wins before further action (16.6.1, 21.14). | 11/0 | 4 · 0.4 | Result, batter, Ask | Ignore post-result hit. Contrast K04. No extra batter runs. |
-| K27 · Live | Target 11, 9/0 after 3, legal boundary four without completed runs | Credit the full winning boundary (16.6.3). | 13/0 | 4 · 0.4 | Score, Ask, awards | Credit four to striker. Void unfinished over, cancel unused pick. |
+| K24 · Live | First innings 21/9 after 14, legal bowled | All out before limit (13.3, 32). | 21/10 | 15 · 2.3 | Chase, awards | No eleventh wicket. Settle the started partial over once on actual over runs (D09/P06); void never-started targets. Target 22. |
+| K25 · Live | Target 11, 10/0 after 4, wide | Winning extra ends match immediately (16.6, 22.6). | 11/0 | 4 · 0.4 | Result, replay | Settle started partial over once including winning extra. No further chase ball. Next match has an independent leaderboard; D05 history and sequence policy remains open. |
+| K26 · Live | Target 11, 10/0 after 4, no-ball called before a later hit | Immediate penalty wins before further action (16.6.1, 21.14). | 11/0 | 4 · 0.4 | Result, batter, Ask | Ignore post-result hit. Contrast K04. No extra batter runs. Settle started partial over once including winning extra. |
+| K27 · Live | Target 11, 9/0 after 3, legal boundary four without completed runs | Credit the full winning boundary (16.6.3). | 13/0 | 4 · 0.4 | Score, Ask, awards | Credit four to striker. Settle started partial over once on actual runs; void never-started targets. |
 | K28 · Live | Target 11, 10/0 after 5, legal single | Chase and over complete together (16.6 and D09). | 11/0 | 6 · 1.0 | Result, points | Award completed over once despite match end. Replay must not award again. |
 | K29 · Live | Target 31, 30/3 after 29, final dot | Equal completed totals give a tie (16.5.1). | 30/3 | 30 · 5.0 | Result, loop | Settle last over, record tie and start next cycle without a tie-break. |
 | K30 · Live | Target 31, 29/3 after 29, final dot | Chasing team finishes one run short of parity (16.2). | 29/3 | 30 · 5.0 | Result, loop | Show first side won by one run. Preserve final sequence through restart. |
@@ -903,15 +929,15 @@ Each AC appears once in the first column. Research IDs describe proposed experim
 
 ## Decision batch
 
-**Status (22 Dec 2026):** Choice 1 resolved, and D04 approved within choice 2; other choices remain open. The labels below group existing questions for this review. They do not create a second decision log. Record each approved choice under its registry ID, including any exceptions. Preserve any unresolved part. No choice in this batch authorizes construction, a new dependency, Git changes, provider calls, spending, publication or deployment.
+**Status (23 Dec 2026):** Cricket format, cadence, immediate transitions, durable recovery, normal prediction windows, partial-over settlement, per-match leaderboard scope, transactional settlement, core access rules, and contract/security policies are approved. D05, D08, P01–P03, P07, guest AI commentary, evaluator admin credentials, authentication ownership/validation/session choices, and D14 remain open. The labels below group existing questions for this review. They do not create a second decision log. Record each approved choice under its registry ID, including any exceptions. Preserve any unresolved part. No choice in this batch authorizes construction, a new dependency, Git changes, provider calls, spending, publication or deployment.
 
 | Choice | Recommended position | Trade-off or alternative |
 | --- | --- | --- |
 | 1 · Cricket · D01–D03, S01–S06 | RESOLVED: five overs per innings, 11 players per team, randomized persisted toss and batting choice, legal bowled/caught/LBW, conventional run rate, limit/all out/chase/tie rules, simple weighted randomness. | Document restricted scope; byes/leg-byes fixtures only; run-outs excluded. |
-| 2 · Timing and recovery · D04–D05, W01–W02, W07 | D04 RESOLVED: target 2.7 seconds; reduce to 2.5 seconds if needed. Remaining timing/recovery choices open. Keep seq increasing through restarts and cycles. Bootstrap fresh screens from a matched score and cursor. Replay every requested later ball from the last applied cursor before live ones. Test all 5,000 receipts strictly below one second. | 2.5 seconds gives 200 ms more margin per interval. Switch if measurements warrant it. Neither target guarantees compliance. |
-| 3 · Predictions · D06–D10, P03–P06 | Offer only the next over, including the upcoming innings opener when known. First accepted pick stands. Lock on first delivery even if illegal. Serialize the race, count team runs including extras, award 10/3/0 symmetrically, void unfinished and unused windows. Settle complete overs once, archive results and reset the board per game. | Higher-only scoring and scoring partial overs change payouts. A short opening window must remain usable at the selected cadence. |
-| 4 · Prediction identity · P01–P02 | Keep the three required fields. Publish a continuing one-based innings number for API requests and separate 1/2 labels for each game on screen. Reset over numbers to 1 per innings. Reject stale identifiers. | Repeating 1/2 on the wire may fit judge assumptions better but cannot fully protect identical delayed raw requests. Continuous numbering needs judge-compatibility evidence. |
-| 5 · Access and simulation · D11, D14, I01–I02 | Public match, leaderboard and moderated chat reading. Require a fan account to predict, post and Ask. Use separate fan and admin accounts. Admin simulation ensures one running loop without forcing a delivery. | Manual advancement is easier to demonstrate but creates extra deliveries and retry risk. Never publish privileged credentials. |
+| 2 · Timing and recovery · D04–D05, S07–S08, W01–W02, W07 | RESOLVED D04/S07/S08: 2.7 seconds (2.5 if needed), immediate transitions, resume last durable delivery without invented backlog, single simulator advancer. D05 and W01/W02/W07 remain OPEN. | History visibility vs durable replay retention and cursor/sequence policies still need resolution; neither tick target guarantees live compliance. |
+| 3 · Predictions · D06–D10, P03–P07 | RESOLVED D06/D07/D09/D10/P04–P06: ordinary windows open at preceding over start; immutable picks; atomic first-delivery lock; idempotent retries; settle every started over once on actual runs including extras, void only unstarted targets; independent per-match leaderboards. | OPEN D08 (adjacent points), P03 (boundary windows), P07 (ranking), D05 (history). |
+| 4 · Prediction identity · P01–P02 | OPEN. Entrant prefers unique internal match IDs and conventional innings 1/2; continuous wire innings numbering or an additional match/window identifier remain alternatives. | Bare identical delayed requests cannot distinguish matches without extra identity. No new required fields or final numbering policy approved. |
+| 5 · Access and simulation · D11, D14, I01–I10 | APPROVED public score/leaderboard/chat reads, authenticated fan predictions/posts/Ask, admin-only simulation and server-side authorization. I06–I10 resolved for contract, 422, health, testing/docs and basic security. | OPEN guest AI commentary and evaluator admin credential delivery; I03–I05 deferred until stack, including possible Supabase/Node hybrid. D14 effect awaits independent Claude assessment; advancing one delivery is tentative. |
 | 6 · Chat · D12, C01–C02 | Five admitted attempts per fan per match across tabs in a rolling ten seconds. Expire at ten seconds. Limit first with 429, moderate admitted text, return 422 for abuse. Count blocks and timeouts. | Counting published messages alone is friendlier during outages but leaves repeated model calls less bounded. The brief fixes 422 for abuse and does not specify mixed-error priority. |
 | 7 · AI behaviour · D13, A07–A09 | Recover one validated line per ball asynchronously. Answer current-game stats from stored facts, including ties. Refuse unknowns. Withhold unmoderated text. Report service failure separately from refusal or abuse. | A limited question set reduces coverage but makes incorrect numbers easier to detect. No model is selected. |
 | 8 · Scope and feasibility · D15, V01, T02, T08–T10 | Defer optional features. Retain AC01–AC58 with the evidence distinctions above. Keep runtime and provider selection pending. Choose a zero-cost constraint or name a planning ceiling for a later feasibility review. | The research estimate of about USD 42.83 assumes two full months of specified base charges and 42 days of commentary. It excludes traffic, taxes, retries and interactive AI. No sustainable free route, paid eligibility, account capacity or approved budget has been established. |
