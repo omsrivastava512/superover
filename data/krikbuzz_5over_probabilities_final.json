@@ -2,7 +2,7 @@
   "schema_version": "1.1.0",
   "simulator": "Krikbuzz Live 5-Over Synthetic Cricket Simulator",
   "generated_at_utc": "2026-12-22T21:39:05Z",
-  "registry_alignment_status": "provisional_pending_decision_registry_signoff",
+  "registry_alignment_status": "approved",
   "authoritative_distribution": "atomic_joint_probabilities",
   "calibration_model": {
     "type": "static_iid_delivery",
