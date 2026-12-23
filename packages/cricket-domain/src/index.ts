@@ -11,3 +11,6 @@ export * from './types.js';
 export * from './state.js';
 export * from './scorer.js';
 export * from './invariants.js';
+export * from './rng.js';
+export * from './generator.js';
+export * from './replay.js';

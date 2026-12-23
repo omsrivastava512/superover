@@ -305,9 +305,15 @@ export interface WeightValidationResult {
 
 export interface ReplayOutcome {
   /** The reconstructed authoritative state after applying the whole history. */
+  ok: boolean;
   state: MatchState;
   /** The number of credited deliveries applied. */
   applied: number;
+  /** Set when the history could not be replayed as authoritative: duplicate,
+   *  missing or out-of-order records, attribution/sequence mismatch, or a
+   *  scorer rejection (T15, REPL-023). A divergent history is reported,
+   *  never passed as a successful match. */
+  discrepancy?: string;
 }
 
 export interface ReplayVerification {

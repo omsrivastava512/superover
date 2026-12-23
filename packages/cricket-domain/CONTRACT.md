@@ -72,6 +72,14 @@ Generator and scorer stay in one package so the shared types cannot drift
    present.
 7. **`lastDelivery`** is retained on `MatchState` so integrity/restart can
    verify the persisted state against its history position (T04, T15).
+8. **Sampling boundary convention (CRIC-043).** The weighted generator
+   samples with a single uniform draw per delivery (flat 18-atomic table,
+   item 1). A draw `u` in [0, 1) maps to the *lowest* bucket whose
+   cumulative mass is `>= u`; a draw landing exactly on a cumulative
+   boundary belongs to the lower bucket. The cumulative table is clamped to
+   [0, 1] so its final entry is exactly 1, and every valid draw maps to
+   exactly one supported outcome — zero-weight outcomes are never selected.
+   This freezes the boundary inclusivity without assuming calibrated weights.
 
 ## Error / validation contract
 
