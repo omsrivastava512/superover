@@ -100,6 +100,12 @@ export interface CreditedDelivery {
   extrasDelta: number;
   qualifier: Qualifier;
   dismissal?: DismissalType;
+  /**
+   * Set only on the terminal delivery of a successful chase: the credit was
+   * computed with the winning cutoff applied (S12). Replay integrity checks
+   * use this to verify the post-credit total actually reaches the target.
+   */
+  isChaseEnded?: boolean;
 }
 
 /* ------------------------------------------------------------------ *
@@ -213,16 +219,33 @@ export type RejectionReason =
   | 'unsupported_delivery'
   | 'invalid_delivery'
   | 'match_complete'
+  | 'innings_complete'
   | 'malformed_state';
 
 /** The result of applying a proposal/credited delivery to a state (S10).
- *  On failure the original state is returned unchanged and no facts are emitted. */
+ *  On failure the original state is returned unchanged and no facts are emitted.
+ *
+ *  `match_complete` — a result already exists; no delivery is accepted (INNI-007).
+ *  `innings_complete` — the current innings has ended (30 legal balls, ten
+ *  wickets, or the chase reached its target) and has not yet been advanced;
+ *  the caller must move to the next innings via `advanceInnings` before
+ *  accepting further deliveries. */
 export interface TransitionResult {
   ok: boolean;
   /** The authoritative next state (a new object; the input is never mutated). */
   state: MatchState;
   facts: TransitionFacts | null;
   rejection?: RejectionReason;
+}
+
+/** Result of `advanceInnings`: the separate initialization step that starts
+ *  innings 2 from a completed innings-1 state (S07 immediate transition,
+ *  S13: the terminal snapshot is preserved *before* this happens). */
+export interface AdvanceResult {
+  ok: boolean;
+  /** The authoritative next state; the input is returned unchanged on failure. */
+  state: MatchState;
+  rejection?: 'match_complete' | 'not_first_innings' | 'innings_not_complete';
 }
 
 /* ------------------------------------------------------------------ *
