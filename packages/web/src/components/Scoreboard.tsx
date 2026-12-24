@@ -1,0 +1,116 @@
+import { formatOvers, formatRunRate } from '../reducer';
+import type { ScoreboardState } from '../types';
+import { ConnectionBadge } from './ConnectionBadge';
+
+export interface ScoreboardProps {
+  readonly state: ScoreboardState;
+  readonly onRetry: () => void;
+}
+
+export function Scoreboard({ state, onRetry }: ScoreboardProps) {
+  const {
+    matchId,
+    innings,
+    loadStatus,
+    hasSnapshot,
+    runs,
+    wickets,
+    legalBalls,
+    errorMessage,
+    connectionStatus,
+  } = state;
+
+  const matchTitle =
+    matchId !== null ? (matchId === 'demo' ? 'Demo Match' : matchId) : 'Demo Match';
+  const inningsNumber = innings ?? 1;
+
+  return (
+    <section className="scoreboard" aria-label="Scoreboard">
+      <div className="scoreboard__crease" aria-hidden="true">
+        <i />
+        <b />
+      </div>
+
+      <div className="scoreboard__top">
+        <span className="scoreboard__match">
+          <strong>{matchTitle}</strong>
+          <span className="scoreboard__dot" aria-hidden="true">
+            ·
+          </span>
+          Innings {inningsNumber}
+        </span>
+        <ConnectionBadge
+          connectionStatus={connectionStatus}
+          loadStatus={loadStatus}
+        />
+      </div>
+
+      {!hasSnapshot && loadStatus === 'loading' ? (
+        <div
+          className="scoreboard__state scoreboard__state--loading"
+          data-testid="scoreboard-loading"
+        >
+          <div className="scoreboard__skeleton scoreboard__skeleton--score" aria-hidden="true" />
+          <div className="scoreboard__skeleton scoreboard__skeleton--meta" aria-hidden="true" />
+          <p className="scoreboard__state-text">Loading match snapshot…</p>
+        </div>
+      ) : null}
+
+      {!hasSnapshot && loadStatus === 'error' ? (
+        <div
+          className="scoreboard__state scoreboard__state--error"
+          data-testid="scoreboard-error"
+        >
+          <p className="scoreboard__state-title">Unable to load match</p>
+          <p className="scoreboard__state-text">
+            {errorMessage ?? 'Unable to load match snapshot.'}
+          </p>
+          <button
+            type="button"
+            className="btn btn--action"
+            onClick={onRetry}
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      {hasSnapshot ? (
+        <div className="scoreboard__body" data-testid="scoreboard-ready">
+          <div className="scoreboard__main">
+            <p
+              className="scoreboard__score tabular-nums"
+              data-testid="score-value"
+              aria-label={`${runs} runs for ${wickets} ${wickets === 1 ? 'wicket' : 'wickets'}`}
+            >
+              {runs}
+              <span>/</span>
+              {wickets}
+            </p>
+
+            <dl className="scoreboard__metrics">
+              <div className="metric">
+                <dt className="metric__label">Overs</dt>
+                <dd className="metric__value tabular-nums" data-testid="overs-value">
+                  {formatOvers(legalBalls)}
+                </dd>
+              </div>
+              <div className="metric">
+                <dt className="metric__label">Run rate</dt>
+                <dd className="metric__value tabular-nums" data-testid="run-rate-value">
+                  {formatRunRate(runs, legalBalls)}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {connectionStatus === 'reconnecting' ? (
+            <p className="scoreboard__notice">
+              Holding last confirmed score while reconnecting…
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
