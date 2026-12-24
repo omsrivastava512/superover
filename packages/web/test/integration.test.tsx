@@ -77,7 +77,7 @@ describe('Match centre integration', () => {
     // Chat composer unlocked for signed-in fan
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
     expect(screen.queryByTestId('chat-guest-prompt')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Send$/ })).toBeInTheDocument();
 
     // Sign out via header Account button -> returns to guest state
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));

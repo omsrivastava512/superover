@@ -272,7 +272,6 @@ export function ChatPanel({
   demoTimelineSlot,
   now = defaultNow,
 }: ChatPanelProps) {
-  const outcomeId = useId();
   const [feedView, setFeedView] = useState<ChatFeedView>('populated');
   const [nextOutcome, setNextOutcome] = useState<ChatSendOutcome>('accept');
   const [feedback, setFeedback] = useState<FeedbackState>(null);
@@ -289,8 +288,7 @@ export function ChatPanel({
     }
   }, [isSignedIn, feedback?.kind]);
 
-  function handleOutcomeChange(event: ChangeEvent<HTMLSelectElement>) {
-    const value = event.target.value as ChatSendOutcome;
+  function handleSelectOutcome(value: ChatSendOutcome) {
     setNextOutcome(value);
     if (feedback?.kind === 'sending') {
       setFeedback(null);
@@ -444,22 +442,25 @@ export function ChatPanel({
               </div>
             </div>
 
-            <div className="demo__group">
-              <label htmlFor={outcomeId} className="demo__label">
-                Next send outcome
-              </label>
-              <select
-                id={outcomeId}
-                className="chat-demo-select"
-                value={nextOutcome}
-                onChange={handleOutcomeChange}
-              >
+            <div
+              className="demo__group"
+              role="group"
+              aria-label="Next send outcome"
+            >
+              <span className="demo__label">Next send outcome</span>
+              <div className="demo__actions">
                 {OUTCOME_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`btn btn--secondary demo__btn${nextOutcome === option.value ? ' demo__btn--active' : ''}`}
+                    aria-pressed={nextOutcome === option.value}
+                    onClick={() => handleSelectOutcome(option.value)}
+                  >
                     {option.label}
-                  </option>
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
           </div>
 

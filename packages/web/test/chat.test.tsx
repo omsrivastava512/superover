@@ -77,7 +77,7 @@ describe('ChatPanel signed-in composer', () => {
     render(<ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />);
 
     const input = screen.getByLabelText('Message');
-    const sendButton = screen.getByRole('button', { name: 'Send' });
+    const sendButton = screen.getByRole('button', { name: /^Send$/ });
     const xssPayload = '<img src=x onerror="alert(1)"> What a shot!';
 
     fireEvent.change(input, { target: { value: xssPayload } });
@@ -101,7 +101,7 @@ describe('ChatPanel signed-in composer', () => {
     render(<ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />);
 
     const input = screen.getByLabelText('Message');
-    const sendButton = screen.getByRole('button', { name: 'Send' });
+    const sendButton = screen.getByRole('button', { name: /^Send$/ });
 
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.click(sendButton);
@@ -122,11 +122,12 @@ describe('ChatPanel signed-in composer', () => {
   it('shows sending feedback, disables Send, and resets when cancelled or outcome changes', () => {
     render(<ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />);
 
-    const outcomeSelect = screen.getByLabelText('Next send outcome');
+    const sendingButton = screen.getByRole('button', { name: 'Sending' });
+    const acceptButton = screen.getByRole('button', { name: 'Accept' });
     const input = screen.getByLabelText('Message');
-    const sendButton = screen.getByRole('button', { name: 'Send' });
+    const sendButton = screen.getByRole('button', { name: /^Send$/ });
 
-    fireEvent.change(outcomeSelect, { target: { value: 'sending' } });
+    fireEvent.click(sendingButton);
     fireEvent.change(input, { target: { value: 'Testing pending state' } });
     fireEvent.click(sendButton);
 
@@ -143,7 +144,7 @@ describe('ChatPanel signed-in composer', () => {
     fireEvent.click(sendButton);
     expect(sendButton).toBeDisabled();
 
-    fireEvent.change(outcomeSelect, { target: { value: 'accept' } });
+    fireEvent.click(acceptButton);
     expect(sendButton).not.toBeDisabled();
   });
 
@@ -152,33 +153,30 @@ describe('ChatPanel signed-in composer', () => {
       <ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />,
     );
 
-    fireEvent.change(screen.getByLabelText('Next send outcome'), {
-      target: { value: 'sending' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sending' }));
     fireEvent.change(screen.getByLabelText('Message'), {
       target: { value: 'Pending draft' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
+    expect(screen.getByRole('button', { name: /^Send$/ })).toBeDisabled();
 
     rerender(<ChatPanel isSignedIn={false} onRequestAuth={vi.fn()} />);
     rerender(
       <ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />,
     );
 
-    expect(screen.getByRole('button', { name: 'Send' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Send$/ })).not.toBeDisabled();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('shows HTTP 422 moderation alert without adding message to the feed', () => {
     render(<ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />);
 
-    const outcomeSelect = screen.getByLabelText('Next send outcome');
     const input = screen.getByLabelText('Message');
 
-    fireEvent.change(outcomeSelect, { target: { value: 'moderated' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Moderation blocked (422)' }));
     fireEvent.change(input, { target: { value: 'Blocked demo message' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(CHAT_SCRIPTED_RESPONSES.moderated);
@@ -192,12 +190,11 @@ describe('ChatPanel signed-in composer', () => {
   it('shows HTTP 429 rate-limit alert noting open D12 policy without adding message to the feed', () => {
     render(<ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />);
 
-    const outcomeSelect = screen.getByLabelText('Next send outcome');
     const input = screen.getByLabelText('Message');
 
-    fireEvent.change(outcomeSelect, { target: { value: 'rate-limited' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Rate limited (429)' }));
     fireEvent.change(input, { target: { value: 'Rate limited message' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(CHAT_SCRIPTED_RESPONSES['rate-limited']);
@@ -237,7 +234,7 @@ describe('ChatPanel signed-in composer', () => {
     );
 
     const input = screen.getByLabelText('Message');
-    const sendButton = screen.getByRole('button', { name: 'Send' });
+    const sendButton = screen.getByRole('button', { name: /^Send$/ });
 
     for (let i = 1; i <= 5; i += 1) {
       nowMs = 10_000 + i * 200;
