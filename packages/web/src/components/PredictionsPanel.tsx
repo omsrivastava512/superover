@@ -114,16 +114,6 @@ export function PredictionsPanel({
 
   return (
     <div className="predict-view" data-testid="predictions-panel">
-      <div className="section-heading">
-        <div>
-          <h2 className="section-heading__title">Predict</h2>
-          <p className="section-heading__sub tabular-nums">
-            Innings {NEXT_OVER_CONTEXT.innings} · Target: Over {targetOver}
-            {matchId ? ` · Match ${matchId}` : ''}
-          </p>
-        </div>
-      </div>
-
       <div className="predict-grid">
         <section className="pick" aria-label="Next-over prediction">
           <div className="pick__head">
@@ -135,6 +125,10 @@ export function PredictionsPanel({
               <span>{statusMeta.label}</span>
             </span>
           </div>
+          <p className="pick__context tabular-nums">
+            Innings {NEXT_OVER_CONTEXT.innings} · Target: Over {targetOver}
+            {matchId ? ` · Match ${matchId}` : ''}
+          </p>
 
           <form className="pick__form" onSubmit={handleSubmit} noValidate>
             <fieldset className="pred-buckets" disabled={inputsDisabled}>
@@ -229,7 +223,7 @@ export function PredictionsPanel({
                 role="alert"
                 data-testid="prediction-rejected"
               >
-                Prediction rejected — conflict or duplicate pick already recorded. No
+                Prediction rejected: conflict or duplicate pick already recorded. No
                 pick was changed.
               </div>
             ) : null}
@@ -242,23 +236,24 @@ export function PredictionsPanel({
                     className="btn btn--action"
                     onClick={onRequestAuth}
                   >
-                    {predictionState === 'locked' ? 'Sign in' : 'Sign in to predict'}
+                    Sign in to submit prediction
                   </button>
                 </span>
-              ) : null}
-              <button
-                type="submit"
-                className="btn btn--action"
-                disabled={!canSubmit}
-              >
-                {predictionState === 'submitting'
-                  ? 'Submitting prediction…'
-                  : predictionState === 'submitted'
-                    ? 'Prediction submitted'
-                    : predictionState === 'locked'
-                      ? 'Prediction closed'
-                      : 'Submit prediction'}
-              </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="btn btn--action"
+                  disabled={!canSubmit}
+                >
+                  {predictionState === 'submitting'
+                    ? 'Submitting prediction…'
+                    : predictionState === 'submitted'
+                      ? 'Prediction submitted'
+                      : predictionState === 'locked'
+                        ? 'Prediction closed'
+                        : 'Submit prediction'}
+                </button>
+              )}
             </div>
           </form>
 
@@ -273,8 +268,10 @@ export function PredictionsPanel({
               </li>
               <li>One pick per fan per over. Once accepted, your pick is final.</li>
               <li>
-                An exact match earns 10 points. Points for a neighboring range are
-                undecided.
+                10 points for the exact range.{' '}
+                <span className="open-note">
+                  Neighboring-bucket payout is open (D08).
+                </span>
               </li>
             </ul>
           </details>

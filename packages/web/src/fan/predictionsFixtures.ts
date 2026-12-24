@@ -60,13 +60,13 @@ export const NEXT_OVER_CONTEXT: NextOverContext = {
   immutabilityNote:
     'One immutable prediction per fan per over; accepted picks cannot be edited (D06 / P05).',
   scoringRuleNote:
-    'Exact match awards 10 points per brief. Adjacent-bucket miss scoring is open (D08) — no points rule is decided here.',
+    'Exact match awards 10 points per brief. Adjacent-bucket miss scoring is open (D08); no points rule is decided here.',
   identityWindowNote:
     'Over wire identity and opening window remain open (P01–P03). Demo fixture only.',
 };
 
 export const LEADERBOARD_POLICY_NOTE =
-  'Static demo fixture ranks and points — tie-breaking and inactive fan ranking remain open (P07). No rankings or points are computed dynamically.';
+  'Static demo fixture ranks and points. Tie-breaking and inactive fan ranking remain open (P07). No rankings or points are computed dynamically.';
 
 export const LEADERBOARD_FIXTURE_POPULATED: readonly LeaderboardEntry[] = [
   { rank: 1, fanName: 'Aarav', points: 23 },

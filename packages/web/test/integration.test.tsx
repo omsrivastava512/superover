@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 describe('Match centre integration', () => {
-  it('keeps Scoreboard updating live while Predictions, Chat, Commentary, and Ask panels are open', async () => {
+  it('keeps Scoreboard updating live while Predictions, Chat, and Ask panels are open', async () => {
     render(<App scenario="live" />);
 
     await waitFor(() => {
@@ -37,16 +37,11 @@ describe('Match centre integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Commit Next Ball' }));
     expect(screen.getByTestId('score-value')).toHaveTextContent('13/1');
 
-    // Commentary tab -> shows seq 14 and keeps updating on seq 15 (4 runs -> 17/1)
-    fireEvent.click(screen.getByRole('tab', { name: 'Commentary' }));
-    expect(screen.getByTestId('commentary-list').querySelectorAll('li')).toHaveLength(14);
-    fireEvent.click(screen.getByRole('button', { name: 'Commit Next Ball' }));
-    expect(screen.getByTestId('score-value')).toHaveTextContent('17/1');
-    expect(screen.getByTestId('commentary-list').querySelectorAll('li')).toHaveLength(15);
-
-    // Ask tab -> commit seq 16 (1 run -> 18/1)
+    // Ask tab -> commit seq 15 (4 runs -> 17/1) and seq 16 (1 run -> 18/1)
     fireEvent.click(screen.getByRole('tab', { name: 'Ask' }));
     expect(screen.getByRole('region', { name: 'Ask the Match' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Commit Next Ball' }));
+    expect(screen.getByTestId('score-value')).toHaveTextContent('17/1');
     fireEvent.click(screen.getByRole('button', { name: 'Commit Next Ball' }));
     expect(screen.getByTestId('score-value')).toHaveTextContent('18/1');
   });
@@ -58,7 +53,9 @@ describe('Match centre integration', () => {
 
     // Guest prompt from Predict opens focused AuthView with compact live score bar
     fireEvent.click(screen.getByRole('tab', { name: 'Predict' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in to predict' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sign in to submit prediction' }),
+    );
 
     expect(screen.getByTestId('auth-workspace')).toBeInTheDocument();
     expect(screen.getByTestId('compact-score-bar')).toHaveTextContent('10/1');
@@ -126,36 +123,41 @@ describe('Match centre integration', () => {
     expect(askTab).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('syncs delayed commentary toggle between BallFeed and Commentary while keeping all balls visible', () => {
+  it('renders 4 match-centre tabs (Commentary merged into Live Feed) and keeps fallback commentary without pending labels', () => {
     render(<App scenario="connected" />);
+
+    expect(
+      screen.getAllByRole('tab').map((tab) => tab.textContent?.trim()),
+    ).toEqual(['Live Feed', 'Predict', 'Chat', 'Ask']);
 
     const ballFeed = screen.getByRole('region', { name: 'Live feed' });
     expect(ballFeed.querySelector('[aria-live]')).toBeNull();
-    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(16);
+    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(8);
 
     fireEvent.click(screen.getByText('Demo tools & registry notes'));
-    const feedToggle = screen.getByRole('button', { name: 'Simulate delayed line' });
+    const feedToggle = screen.getByRole('button', { name: 'Simulate AI unavailable' });
     fireEvent.click(feedToggle);
 
-    // Only latest ball (seq 16) shows pending note; earlier balls remain ready and all 16 stay visible
-    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(16);
-    expect(screen.getByTestId('inline-commentary-16')).toHaveTextContent(/pending/i);
-    expect(screen.getByTestId('inline-commentary-15')).toHaveTextContent(/Sample AI:/);
+    // Current over rows remain visible with fallback commentary and zero pending indicator
+    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(8);
+    expect(screen.getByTestId('inline-commentary-16')).toHaveTextContent(
+      '1.5: 1 run added.',
+    );
+    expect(screen.getByTestId('inline-commentary-15')).toHaveTextContent(
+      '1.4: Boundary, 4 runs.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Restore AI stream' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(document.body.textContent).not.toMatch(/commentary pending/i);
     expect(screen.queryByText(/caught up/i)).not.toBeInTheDocument();
 
-    // Switching to Commentary tab preserves synced delayed state
-    fireEvent.click(screen.getByRole('tab', { name: 'Commentary' }));
-    expect(
-      screen.getByRole('button', { name: 'Show all commentary' }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('commentary-list').querySelectorAll('li')).toHaveLength(16);
-    const item16 = screen.getByTestId('commentary-list').querySelector('[data-seq="16"]');
-    expect(item16).toHaveAttribute('data-status', 'pending');
-
-    // Resetting from Commentary tab syncs back to Live Feed
-    fireEvent.click(screen.getByRole('button', { name: 'Show all commentary' }));
+    // Switching away and back preserves simulated AI unavailable state
+    fireEvent.click(screen.getByRole('tab', { name: 'Ask' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Live Feed' }));
-    expect(screen.getByTestId('inline-commentary-16')).toHaveTextContent(/Sample AI:/);
+    expect(screen.getByTestId('inline-commentary-16')).toHaveTextContent(
+      '1.5: 1 run added.',
+    );
   });
 
   it('routes initial view from ?view= query param without breaking ?scenario=', () => {
@@ -187,7 +189,7 @@ describe('Match centre integration', () => {
       {
         search: '?scenario=snapshot-12&view=commentary',
         assertVisible: () => {
-          expect(screen.getByTestId('commentary-list')).toBeInTheDocument();
+          expect(screen.getByRole('region', { name: 'Live feed' })).toBeInTheDocument();
           expect(screen.getByTestId('score-value')).toHaveTextContent('10/1');
         },
       },

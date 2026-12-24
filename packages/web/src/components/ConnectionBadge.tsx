@@ -3,17 +3,21 @@ import type { ConnectionStatus, LoadStatus } from '../types';
 export interface ConnectionBadgeProps {
   readonly connectionStatus: ConnectionStatus;
   readonly loadStatus: LoadStatus;
+  readonly lastConfirmedScore?: string | undefined;
 }
 
 function getConnectionLabel(
   connectionStatus: ConnectionStatus,
   loadStatus: LoadStatus,
+  lastConfirmedScore?: string | undefined,
 ): string {
   switch (connectionStatus) {
     case 'connected':
       return 'Connected';
     case 'reconnecting':
-      return 'Reconnecting';
+      return lastConfirmedScore !== undefined
+        ? `Reconnecting · Last confirmed ${lastConfirmedScore}`
+        : 'Reconnecting';
     case 'connecting':
       return 'Connecting';
     case 'disconnected':
@@ -42,8 +46,9 @@ function getBadgeModifier(
 export function ConnectionBadge({
   connectionStatus,
   loadStatus,
+  lastConfirmedScore,
 }: ConnectionBadgeProps) {
-  const label = getConnectionLabel(connectionStatus, loadStatus);
+  const label = getConnectionLabel(connectionStatus, loadStatus, lastConfirmedScore);
   const modifier = getBadgeModifier(connectionStatus, loadStatus);
 
   return (

@@ -1,12 +1,21 @@
-import { getCommentaryForBall } from '../fan/aiFixtures';
-import { NEXT_OVER_CONTEXT } from '../fan/predictionsFixtures';
-import type { BallRow, ScoreboardState } from '../types';
-import { InlineCommentaryNote } from './CommentaryPanel';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import {
+  fixtureCommentaryProvider,
+  type CommentaryStreamProvider,
+} from '../fan/aiFixtures';
+import type { BallRow, Clock, ScoreboardState } from '../types';
+import { InlineCommentaryNote, useCommentaryStreams } from './CommentaryPanel';
+
+const AUTO_FOLLOW_THRESHOLD_PX = 24;
 
 export interface BallFeedProps {
   readonly state: ScoreboardState;
   readonly delayedCommentary?: boolean | undefined;
+  readonly disableCommentary?: boolean | undefined;
   readonly onOpenPredict?: (() => void) | undefined;
+  readonly onRetry?: (() => void) | undefined;
+  readonly commentaryProvider?: CommentaryStreamProvider | undefined;
+  readonly clock?: Clock | undefined;
 }
 
 interface EventToken {
@@ -21,11 +30,12 @@ function getDeltaText(ball: BallRow): string {
   return `+${ball.runsDelta}`;
 }
 
-function getLatestDeltaText(ball: BallRow): string {
-  if (ball.wicketDelta === 1) {
-    return ball.runsDelta > 0 ? `+${ball.runsDelta} run · Wicket` : 'Wicket';
+function formatLatestOverLabel(overLabel?: string): string {
+  if (overLabel === undefined || overLabel.trim().length === 0) {
+    return '';
   }
-  return ball.runsDelta === 1 ? '+1 run' : `+${ball.runsDelta} runs`;
+  const cleaned = overLabel.trim().replace(/\s+(WD|NB)$/i, '');
+  return `O.B ${cleaned}`;
 }
 
 function getEventToken(ball: BallRow): EventToken {
@@ -47,7 +57,7 @@ function getEventToken(ball: BallRow): EventToken {
   return { text: String(ball.runsDelta), modifier: '' };
 }
 
-function getOverNumber(overLabel?: string): number | null {
+export function getOverNumber(overLabel?: string): number | null {
   if (overLabel === undefined) {
     return null;
   }
@@ -58,40 +68,207 @@ function getOverNumber(overLabel?: string): number | null {
   return Number.parseInt(match[1], 10) + 1;
 }
 
+interface ResolvedBall {
+  readonly ball: BallRow;
+  readonly overNumber: number | null;
+  readonly displayOverLabel: string | undefined;
+}
+
+/**
+ * Resolves per-ball over number and display `O.B` label.
+ * When every ball carries `overLabel` (fixtures), explicit values pass straight
+ * through. When `overLabel` is omitted on non-first balls of an over (DLOG-011
+ * live frames), derives `O.B` by counting legal deliveries from the over's
+ * opening marker (`O.0` or `O.1`).
+ */
+function resolveBallsWithOverInfo(balls: readonly BallRow[]): ResolvedBall[] {
+  let currentOverIndex: number | null = null;
+  let legalInOver = 0;
+
+  return balls.map((ball) => {
+    if (ball.overLabel !== undefined) {
+      const match = /^(\d+)\.(\d+)/.exec(ball.overLabel.trim());
+      if (match !== null && match[1] !== undefined && match[2] !== undefined) {
+        currentOverIndex = Number.parseInt(match[1], 10);
+        legalInOver = Number.parseInt(match[2], 10);
+      } else {
+        currentOverIndex = null;
+        legalInOver = 0;
+      }
+      return {
+        ball,
+        overNumber: currentOverIndex !== null ? currentOverIndex + 1 : null,
+        displayOverLabel: ball.overLabel,
+      };
+    }
+
+    if (currentOverIndex === null) {
+      return {
+        ball,
+        overNumber: null,
+        displayOverLabel: undefined,
+      };
+    }
+
+    if (ball.deliveryType === 'legal') {
+      legalInOver += 1;
+      return {
+        ball,
+        overNumber: currentOverIndex + 1,
+        displayOverLabel: `${currentOverIndex}.${legalInOver}`,
+      };
+    }
+
+    const suffix = ball.deliveryType === 'wide' ? 'WD' : 'NB';
+    return {
+      ball,
+      overNumber: currentOverIndex + 1,
+      displayOverLabel: `${currentOverIndex}.${legalInOver} ${suffix}`,
+    };
+  });
+}
+
+/**
+ * Returns only deliveries belonging to the latest delivery's over.
+ * When the over advances, previous overs are dropped instead of accumulated.
+ * Handles both per-ball explicit `overLabel` (fixtures) and first-ball-only
+ * `overLabel` (DLOG-011 live backend frames).
+ */
+export function filterCurrentOverBalls(
+  balls: readonly BallRow[],
+): readonly BallRow[] {
+  if (balls.length === 0) {
+    return balls;
+  }
+  const resolved = resolveBallsWithOverInfo(balls);
+  const latest = resolved[resolved.length - 1];
+  const latestOverNumber = latest?.overNumber ?? null;
+  if (latestOverNumber === null) {
+    return balls;
+  }
+  return resolved
+    .filter((entry) => entry.overNumber === latestOverNumber)
+    .map((entry) => entry.ball);
+}
+
+export function isNearBottom(
+  scrollHeight: number,
+  scrollTop: number,
+  clientHeight: number,
+  thresholdPx = AUTO_FOLLOW_THRESHOLD_PX,
+): boolean {
+  if (scrollHeight <= clientHeight) {
+    return true;
+  }
+  return scrollHeight - scrollTop - clientHeight <= thresholdPx;
+}
+
 export function BallFeed({
   state,
   delayedCommentary = false,
-  onOpenPredict,
+  disableCommentary = false,
+  onRetry,
+  commentaryProvider = fixtureCommentaryProvider,
+  clock,
 }: BallFeedProps) {
-  const { loadStatus, hasSnapshot, balls } = state;
-  const latestBall = balls.length > 0 ? balls[balls.length - 1] : undefined;
+  const { loadStatus, hasSnapshot, balls, errorMessage } = state;
+
+  const resolvedCurrentOver = useMemo(() => {
+    const resolved = resolveBallsWithOverInfo(balls);
+    if (resolved.length === 0) {
+      return resolved;
+    }
+    const latestOverNumber = resolved[resolved.length - 1]?.overNumber ?? null;
+    if (latestOverNumber === null) {
+      return resolved;
+    }
+    return resolved.filter((entry) => entry.overNumber === latestOverNumber);
+  }, [balls]);
+  const currentOverBalls = useMemo(
+    () => resolvedCurrentOver.map((entry) => entry.ball),
+    [resolvedCurrentOver],
+  );
+  const latestResolved =
+    resolvedCurrentOver.length > 0
+      ? resolvedCurrentOver[resolvedCurrentOver.length - 1]
+      : undefined;
+  const latestBall = latestResolved?.ball;
+  const latestOverLabel = latestResolved?.displayOverLabel;
+  const currentOverNumber = latestResolved?.overNumber ?? null;
   const latestSeq = latestBall?.seq;
   const latestToken = latestBall ? getEventToken(latestBall) : undefined;
-  const latestCommentary =
-    latestBall !== undefined
-      ? getCommentaryForBall(
-          latestBall.seq,
-          delayedCommentary ? latestBall.seq : undefined,
-        )
-      : undefined;
 
-  let previousOverNumber: number | null = null;
+  const emptyBalls = useMemo<readonly BallRow[]>(() => [], []);
+  const streamStates = useCommentaryStreams(
+    disableCommentary ? emptyBalls : currentOverBalls,
+    commentaryProvider,
+    clock,
+    delayedCommentary ? 'unavailable' : 'success',
+  );
+
+  const latestFallback =
+    !disableCommentary && latestBall !== undefined
+      ? commentaryProvider.getFallbackCommentary(latestBall)
+      : undefined;
+  const latestStream =
+    latestBall !== undefined ? streamStates[latestBall.seq] : undefined;
+  const latestAppended = latestStream?.appendedText ?? '';
+  const totalAppendedLength = currentOverBalls.reduce(
+    (sum, ball) => sum + (streamStates[ball.seq]?.appendedText.length ?? 0),
+    0,
+  );
+
+  const listRef = useRef<HTMLOListElement | null>(null);
+  const shouldAutoFollowRef = useRef<boolean>(true);
+  const prevLatestSeqRef = useRef<number | null>(null);
+  const prevOverNumberRef = useRef<number | null>(null);
+
+  const handleListScroll = () => {
+    const el = listRef.current;
+    if (el === null) {
+      return;
+    }
+    shouldAutoFollowRef.current = isNearBottom(
+      el.scrollHeight,
+      el.scrollTop,
+      el.clientHeight,
+    );
+  };
+
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (el === null || currentOverBalls.length === 0) {
+      prevLatestSeqRef.current = null;
+      prevOverNumberRef.current = null;
+      shouldAutoFollowRef.current = true;
+      return;
+    }
+
+    const isInitialRender = prevLatestSeqRef.current === null;
+    const isNewOver = prevOverNumberRef.current !== currentOverNumber;
+    const hasNewDelivery = latestSeq !== undefined && latestSeq !== prevLatestSeqRef.current;
+
+    if (isInitialRender || isNewOver) {
+      shouldAutoFollowRef.current = true;
+      el.scrollTop = el.scrollHeight;
+    } else if (hasNewDelivery && shouldAutoFollowRef.current) {
+      el.scrollTop = el.scrollHeight;
+    } else if (shouldAutoFollowRef.current && totalAppendedLength > 0) {
+      el.scrollTop = el.scrollHeight;
+    }
+
+    prevLatestSeqRef.current = latestSeq ?? null;
+    prevOverNumberRef.current = currentOverNumber;
+  }, [currentOverBalls.length, currentOverNumber, latestSeq, totalAppendedLength]);
 
   return (
     <section className="live-feed" aria-label="Live feed">
-      <div className="section-heading">
-        <div>
-          <h2 className="section-heading__title">Live Feed</h2>
-          {hasSnapshot ? (
-            <p className="section-heading__sub tabular-nums">
-              {balls.length} {balls.length === 1 ? 'delivery' : 'deliveries'} · Scripted commentary
-            </p>
-          ) : null}
-        </div>
-      </div>
-
       {!hasSnapshot && loadStatus === 'loading' ? (
-        <div className="card state-panel state-panel--loading" data-testid="feed-loading">
+        <div
+          className="card state-panel state-panel--loading"
+          data-testid="feed-loading"
+          aria-busy="true"
+        >
           <div className="skeleton skeleton--row" aria-hidden="true" />
           <div className="skeleton skeleton--row" aria-hidden="true" />
           <div className="skeleton skeleton--row" aria-hidden="true" />
@@ -101,129 +278,103 @@ export function BallFeed({
 
       {!hasSnapshot && loadStatus === 'error' ? (
         <div className="card state-panel state-panel--error" data-testid="feed-error">
+          <p className="state-panel__title">Live feed unavailable</p>
           <p className="state-panel__text">
-            Live feed is unavailable until the match snapshot loads.
+            {errorMessage ?? 'Live feed is unavailable until the match snapshot loads.'}
+          </p>
+          {onRetry !== undefined ? (
+            <button
+              type="button"
+              className="btn btn--secondary"
+              onClick={onRetry}
+            >
+              Retry feed
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {hasSnapshot && currentOverBalls.length === 0 ? (
+        <div
+          className="ledger card state-panel state-panel--empty"
+          data-testid="feed-empty"
+        >
+          <p className="state-panel__title">No deliveries yet</p>
+          <p className="state-panel__text">
+            Ball-by-ball updates for the current over will appear here once play begins.
           </p>
         </div>
       ) : null}
 
-      {hasSnapshot && balls.length === 0 ? (
-        <div className="feed-grid">
-          {onOpenPredict !== undefined ? (
-            <aside
-              className="feed-side"
-              aria-label="Latest delivery and prediction status"
-            >
-              <button
-                type="button"
-                className="predict-link"
-                onClick={onOpenPredict}
+      {hasSnapshot &&
+      currentOverBalls.length > 0 &&
+      latestBall !== undefined &&
+      latestToken !== undefined ? (
+        <>
+          <section className="latest" aria-label="Latest delivery">
+            <div className="latest__top">
+              <h3 className="latest__title">Latest delivery</h3>
+              <span className="latest__over tabular-nums">
+                {formatLatestOverLabel(latestOverLabel)}
+              </span>
+            </div>
+            <div className="latest__event">
+              <span
+                className={`event-token${latestToken.modifier ? ` ${latestToken.modifier}` : ''}`}
+                aria-hidden="true"
               >
-                <span>
-                  <strong>Predict Over {NEXT_OVER_CONTEXT.targetOver}</strong>
-                  <small>Prediction open</small>
-                </span>
-                <span className="small-arrow" aria-hidden="true">
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="20"
-                    height="20"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                  >
-                    <path d="M4 12h15m-6-6 6 6-6 6" />
-                  </svg>
-                </span>
-              </button>
-            </aside>
-          ) : null}
-          <div className="ledger card state-panel state-panel--empty" data-testid="feed-empty">
-            <p className="state-panel__title">No deliveries yet</p>
-            <p className="state-panel__text">
-              Ball-by-ball updates will appear here in sequence order once play begins.
-            </p>
-          </div>
-        </div>
-      ) : null}
-
-      {hasSnapshot && balls.length > 0 && latestBall !== undefined && latestToken !== undefined ? (
-        <div className="feed-grid">
-          <aside
-            className="feed-side"
-            aria-label="Latest delivery and prediction status"
-          >
-            <section className="latest" aria-label="Latest delivery">
-              <div className="latest__top">
-                <h3 className="latest__title">Latest delivery</h3>
-                <span className="latest__over tabular-nums">
-                  {latestBall.overLabel ?? `#${latestBall.seq}`}
-                </span>
-              </div>
-              <div className="latest__event">
-                <span
-                  className={`event-token${latestToken.modifier ? ` ${latestToken.modifier}` : ''}`}
-                  aria-hidden="true"
-                >
-                  {latestToken.text}
-                </span>
+                {latestToken.text}
+              </span>
+              <strong
+                className={`latest__delta tabular-nums${latestToken.modifier ? ` latest__delta--${latestToken.modifier.replace('event-token--', '')}` : ''}${latestBall.wicketDelta === 1 ? ' neg' : ''}`}
+              >
+                {getDeltaText(latestBall)}
+              </strong>
+              <div className="latest__copy">
                 <strong className="latest__label">{latestBall.label}</strong>
-                <span
-                  className={`latest__delta tabular-nums${latestToken.modifier ? ` latest__delta--${latestToken.modifier.replace('event-token--', '')}` : ''}`}
-                >
-                  {getLatestDeltaText(latestBall)}
-                </span>
-              </div>
-              {latestCommentary !== undefined ? (
-                <p
-                  className={`latest__commentary${latestCommentary.status === 'pending' ? ' latest__commentary--pending' : ''}`}
-                >
-                  {latestCommentary.text}
-                </p>
-              ) : null}
-            </section>
-
-            {onOpenPredict !== undefined ? (
-              <button
-                type="button"
-                className="predict-link"
-                onClick={onOpenPredict}
-              >
-                <span>
-                  <strong>Predict Over {NEXT_OVER_CONTEXT.targetOver}</strong>
-                  <small>Prediction open</small>
-                </span>
-                <span className="small-arrow" aria-hidden="true">
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="20"
-                    height="20"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
+                {latestFallback !== undefined ? (
+                  <p
+                    className="latest__commentary"
+                    data-testid="latest-commentary"
+                    data-ai-status={latestStream?.status ?? 'fallback-only'}
                   >
-                    <path d="M4 12h15m-6-6 6 6-6 6" />
-                  </svg>
-                </span>
-              </button>
-            ) : null}
-          </aside>
+                    <span>{latestFallback}</span>
+                    {latestAppended.length > 0 ? (
+                      <span className="latest__commentary-ai">{latestAppended}</span>
+                    ) : null}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          </section>
 
           <section className="ledger" aria-label="Delivery history">
             <div className="ledger__head">
-              <h3 className="ledger__title">Delivery history</h3>
-              <span className="ledger__meta">First ball to latest</span>
+              <h3 className="ledger__title">
+                {currentOverNumber !== null
+                  ? `Over ${currentOverNumber}`
+                  : 'Ball by ball'}
+              </h3>
+              <span className="ledger__meta">
+                {disableCommentary ? 'First to latest' : 'First to latest · commentary inline'}
+              </span>
             </div>
-            <ol className="ledger__list" data-testid="ball-list">
-              {balls.map((ball, index) => {
+            <ol
+              ref={listRef}
+              className="ledger__list"
+              data-testid="ball-list"
+              tabIndex={0}
+              aria-label="Current over deliveries"
+              onScroll={handleListScroll}
+            >
+              {resolvedCurrentOver.map((entry, index) => {
+                const { ball, displayOverLabel } = entry;
                 const token = getEventToken(ball);
-                const overNumber = getOverNumber(ball.overLabel);
-                const showOverBreak =
-                  overNumber !== null && overNumber !== previousOverNumber;
-                if (overNumber !== null) {
-                  previousOverNumber = overNumber;
-                }
-                const isLast = index === balls.length - 1;
+                const isLast = index === resolvedCurrentOver.length - 1;
+                const fallbackText = disableCommentary
+                  ? undefined
+                  : commentaryProvider.getFallbackCommentary(ball);
+                const streamState = streamStates[ball.seq];
 
                 return (
                   <li
@@ -231,14 +382,9 @@ export function BallFeed({
                     className={`delivery${isLast ? ' delivery--last' : ''}`}
                     data-seq={ball.seq}
                   >
-                    {showOverBreak ? (
-                      <div className="over-break" aria-hidden="true">
-                        Over {overNumber}
-                      </div>
-                    ) : null}
                     <div className="delivery__row">
                       <time className="delivery__over tabular-nums">
-                        {ball.overLabel ?? `#${ball.seq}`}
+                        {displayOverLabel ?? ''}
                       </time>
                       <span
                         className={`event-token${token.modifier ? ` ${token.modifier}` : ''}`}
@@ -248,10 +394,14 @@ export function BallFeed({
                       </span>
                       <div className="delivery__content">
                         <strong className="delivery__label">{ball.label}</strong>
-                        <InlineCommentaryNote
-                          seq={ball.seq}
-                          delayed={delayedCommentary && ball.seq === latestSeq}
-                        />
+                        {fallbackText !== undefined ? (
+                          <InlineCommentaryNote
+                            ball={ball}
+                            fallbackText={fallbackText}
+                            appendedText={streamState?.appendedText}
+                            streamStatus={streamState?.status}
+                          />
+                        ) : null}
                       </div>
                       <span
                         className={`delivery__delta tabular-nums${token.modifier ? ` delivery__delta--${token.modifier.replace('event-token--', '')}` : ''}`}
@@ -264,7 +414,7 @@ export function BallFeed({
               })}
             </ol>
           </section>
-        </div>
+        </>
       ) : null}
     </section>
   );

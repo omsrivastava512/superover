@@ -5,6 +5,7 @@ import { ChatPanel } from '../src/components/ChatPanel';
 import {
   CHAT_MESSAGES_FIXTURE,
   CHAT_SCRIPTED_RESPONSES,
+  evaluateChatRateLimit,
 } from '../src/fan/chatFixtures';
 
 afterEach(() => {
@@ -23,7 +24,7 @@ describe('ChatPanel feed and guest access', () => {
     const items = within(list).getAllByRole('listitem');
     expect(items).toHaveLength(CHAT_MESSAGES_FIXTURE.length);
     expect(items[0]).toHaveTextContent('Aarav');
-    expect(items[0]).toHaveTextContent('Over 0.2');
+    expect(items[0]).toHaveTextContent('O.B 0.2');
     expect(items[3]).toHaveTextContent('Ananya Demo');
     expect(items[3]).toHaveTextContent('(You)');
   });
@@ -38,15 +39,19 @@ describe('ChatPanel feed and guest access', () => {
     expect(emptyButton).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByTestId('chat-list')).toBeInTheDocument();
 
+    expect(screen.getByTestId('chat-count')).toHaveTextContent('6 messages');
+
     fireEvent.click(emptyButton);
 
     expect(messagesButton).toHaveAttribute('aria-pressed', 'false');
     expect(emptyButton).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByTestId('chat-list')).not.toBeInTheDocument();
     expect(screen.getByTestId('chat-empty')).toHaveTextContent('No chat messages yet');
+    expect(screen.getByTestId('chat-count')).toHaveTextContent('0 messages');
 
     fireEvent.click(messagesButton);
     expect(screen.getByTestId('chat-list')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-count')).toHaveTextContent('6 messages');
   });
 
   it('keeps messages visible for guests and calls onRequestAuth when Sign in to chat is clicked', () => {
@@ -142,6 +147,29 @@ describe('ChatPanel signed-in composer', () => {
     expect(sendButton).not.toBeDisabled();
   });
 
+  it('clears sending state if the user signs out while sending', () => {
+    const { rerender } = render(
+      <ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Next send outcome'), {
+      target: { value: 'sending' },
+    });
+    fireEvent.change(screen.getByLabelText('Message'), {
+      target: { value: 'Pending draft' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+
+    rerender(<ChatPanel isSignedIn={false} onRequestAuth={vi.fn()} />);
+    rerender(
+      <ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Send' })).not.toBeDisabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
   it('shows HTTP 422 moderation alert without adding message to the feed', () => {
     render(<ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />);
 
@@ -178,5 +206,63 @@ describe('ChatPanel signed-in composer', () => {
     expect(within(screen.getByTestId('chat-list')).getAllByRole('listitem')).toHaveLength(
       CHAT_MESSAGES_FIXTURE.length,
     );
+  });
+
+  it('enforces the deterministic M5 rate limit (5 messages per 10s) and resets after window slides', () => {
+    let timestamps: readonly number[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      const res = evaluateChatRateLimit(timestamps, 1_000 + i * 500);
+      expect(res.allowed).toBe(true);
+      expect(res.remaining).toBe(4 - i);
+      timestamps = res.timestamps;
+    }
+
+    const blocked = evaluateChatRateLimit(timestamps, 5_000);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.remaining).toBe(0);
+    expect(blocked.retryAfterMs).toBe(6_000);
+
+    const recovered = evaluateChatRateLimit(timestamps, 11_000);
+    expect(recovered.allowed).toBe(true);
+
+    // Component integration with injected clock
+    let nowMs = 10_000;
+    render(
+      <ChatPanel
+        isSignedIn={true}
+        fanName="Priya Demo"
+        onRequestAuth={vi.fn()}
+        now={() => nowMs}
+      />,
+    );
+
+    const input = screen.getByLabelText('Message');
+    const sendButton = screen.getByRole('button', { name: 'Send' });
+
+    for (let i = 1; i <= 5; i += 1) {
+      nowMs = 10_000 + i * 200;
+      fireEvent.change(input, { target: { value: `Burst message ${i}` } });
+      fireEvent.click(sendButton);
+    }
+
+    expect(screen.getByTestId('chat-count')).toHaveTextContent('11 messages');
+
+    // 6th message within 10s is rejected with HTTP 429 and not appended
+    nowMs = 12_000;
+    fireEvent.change(input, { target: { value: 'Sixth burst message' } });
+    fireEvent.click(sendButton);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      CHAT_SCRIPTED_RESPONSES['rate-limited'],
+    );
+    expect(screen.queryByText('Sixth burst message')).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-count')).toHaveTextContent('11 messages');
+
+    // Advancing past 10s from the first burst message frees a slot
+    nowMs = 20_300;
+    fireEvent.change(input, { target: { value: 'Allowed after window' } });
+    fireEvent.click(sendButton);
+    expect(screen.getByText('Allowed after window')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-count')).toHaveTextContent('12 messages');
   });
 });

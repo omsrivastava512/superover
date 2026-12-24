@@ -176,7 +176,7 @@ export function AuthView({
               Demo Fan Session
             </h2>
             <p className="card__meta">
-              Synthetic in-memory session only — no tokens or storage used.
+              Synthetic in-memory session only. No tokens or storage used.
             </p>
           </div>
           <span className="auth-badge" data-testid="auth-demo-badge">
@@ -228,7 +228,7 @@ export function AuthView({
             Fan Account (Demo)
           </h2>
           <p className="card__meta">
-            Synthetic in-memory session only — no real passwords, tokens,
+            Synthetic in-memory session only: no real passwords, tokens,
             localStorage, or network calls.
           </p>
         </div>

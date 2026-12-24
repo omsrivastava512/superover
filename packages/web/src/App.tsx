@@ -3,7 +3,6 @@ import { AskPanel } from './components/AskPanel';
 import { AuthView } from './components/AuthView';
 import { BallFeed } from './components/BallFeed';
 import { ChatPanel } from './components/ChatPanel';
-import { CommentaryPanel } from './components/CommentaryPanel';
 import { ConnectionBadge } from './components/ConnectionBadge';
 import { PredictionsPanel } from './components/PredictionsPanel';
 import { Scoreboard } from './components/Scoreboard';
@@ -20,6 +19,7 @@ import {
   parseScenario,
   type DemoTransports,
 } from './fixtures';
+import { createLiveTransport, parseTransportConfig } from './live-transport';
 import { formatOvers, formatRunRate, initialScoreboardState } from './reducer';
 import type {
   Clock,
@@ -51,10 +51,10 @@ function resolveInitialTheme(search: string): ThemeMode {
     // Ignore storage access errors in restricted environments.
   }
 
-  return 'dark';
+  return 'light';
 }
 
-type MatchCentreTab = 'feed' | 'predictions' | 'chat' | 'commentary' | 'ask';
+type MatchCentreTab = 'feed' | 'predictions' | 'chat' | 'ask';
 
 interface InitialViewRoute {
   readonly tab: MatchCentreTab;
@@ -62,7 +62,7 @@ interface InitialViewRoute {
 }
 
 interface LiveSession {
-  readonly demo: DemoTransports;
+  readonly demo: DemoTransports | null;
   readonly controller: MatchConnectionController;
 }
 
@@ -73,7 +73,6 @@ const MATCH_CENTRE_TABS: readonly {
   { id: 'feed', label: 'Live Feed' },
   { id: 'predictions', label: 'Predict' },
   { id: 'chat', label: 'Chat' },
-  { id: 'commentary', label: 'Commentary' },
   { id: 'ask', label: 'Ask' },
 ];
 
@@ -91,7 +90,6 @@ function parseInitialViewRoute(search: string): InitialViewRoute {
     raw === 'feed' ||
     raw === 'predictions' ||
     raw === 'chat' ||
-    raw === 'commentary' ||
     raw === 'ask'
   ) {
     return { tab: raw, authOpen: false };
@@ -128,6 +126,15 @@ export function App({ scenario }: AppProps) {
     [scenario],
   );
 
+  const transportConfig = useMemo(
+    () =>
+      scenario === undefined
+        ? parseTransportConfig(window.location.search)
+        : { mode: 'fixture' as const, apiBaseUrl: '' },
+    [scenario],
+  );
+  const isRealLiveTransport = transportConfig.mode === 'live';
+
   const initialRoute = useMemo(
     () => parseInitialViewRoute(window.location.search),
     [],
@@ -154,6 +161,7 @@ export function App({ scenario }: AppProps) {
   const tabButtonRefs = useRef<Partial<Record<MatchCentreTab, HTMLButtonElement | null>>>({});
 
   const isLiveMode =
+    isRealLiveTransport ||
     activeScenario === 'live' ||
     (activeScenario === 'error' && recoveredFromError);
 
@@ -171,9 +179,15 @@ export function App({ scenario }: AppProps) {
       return;
     }
 
-    const demo = createDemoTransports();
+    const demo = isRealLiveTransport ? null : createDemoTransports();
+    const transport = isRealLiveTransport
+      ? createLiveTransport({
+          apiBaseUrl: transportConfig.apiBaseUrl,
+          matchId: 'demo',
+        })
+      : demo!.transport;
     const controller = createMatchConnection({
-      transport: demo.transport,
+      transport,
       clock: browserClock,
       rng: createSeededRng(42),
       onlineEvents: browserOnlineEvents,
@@ -196,7 +210,7 @@ export function App({ scenario }: AppProps) {
         liveSessionRef.current = null;
       }
     };
-  }, [isLiveMode, liveGeneration]);
+  }, [isLiveMode, isRealLiveTransport, transportConfig.apiBaseUrl, liveGeneration]);
 
   const displayedState = useMemo(() => {
     if (isLiveMode) {
@@ -215,7 +229,7 @@ export function App({ scenario }: AppProps) {
 
   const handleCommitNextBall = () => {
     const live = liveSessionRef.current;
-    if (live === null) {
+    if (live === null || live.demo === null) {
       return;
     }
     const frame = live.demo.stepNext();
@@ -228,7 +242,7 @@ export function App({ scenario }: AppProps) {
 
   const handleDisconnect = () => {
     const live = liveSessionRef.current;
-    if (live === null) {
+    if (live === null || live.demo === null) {
       return;
     }
     const cursor = live.controller.getState().lastAppliedCursor;
@@ -240,7 +254,7 @@ export function App({ scenario }: AppProps) {
 
   const handleInjectDuplicate14 = () => {
     const live = liveSessionRef.current;
-    if (live === null) {
+    if (live === null || live.demo === null) {
       return;
     }
     const injected = live.demo.injectDuplicate14();
@@ -307,18 +321,13 @@ export function App({ scenario }: AppProps) {
     setIsAuthOpen(false);
   };
 
-  const handleOpenPredict = () => {
-    setActiveTab('predictions');
-    tabButtonRefs.current.predictions?.focus();
-  };
-
   const isSignedIn = session.status === 'signed-in';
   const fanName = session.status === 'signed-in' ? session.user.name : undefined;
 
   const activeTabButtonId = `${navBaseId}-tab-${activeTab}`;
 
   const timelineControlsNode =
-    activeScenario === 'live' ? (
+    activeScenario === 'live' && !isRealLiveTransport ? (
       <div className="demo__section" aria-label="Demo timeline controls">
         <h3 className="demo__heading">Timeline controls</h3>
         <p className="demo__note tabular-nums">
@@ -395,7 +404,37 @@ export function App({ scenario }: AppProps) {
               }
               onClick={handleToggleTheme}
             >
-              {theme === 'dark' ? '☀ Light' : '☾ Dark'}
+              {theme === 'dark' ? (
+                <svg
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="4.5" />
+                  <path d="M12 2.5v2.2m0 14.6v2.2M4.7 4.7l1.6 1.6m11.4 11.4 1.6 1.6M2.5 12h2.2m14.6 0h2.2M4.7 19.3l1.6-1.6m11.4-11.4 1.6-1.6" />
+                </svg>
+              ) : (
+                <svg
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M20 15.2A8 8 0 0 1 8.8 4 8.4 8.4 0 1 0 20 15.2Z"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              )}
             </button>
             <div className="session-control" data-testid="session-control">
               <span className="session-control__label">
@@ -446,6 +485,11 @@ export function App({ scenario }: AppProps) {
               <ConnectionBadge
                 connectionStatus={displayedState.connectionStatus}
                 loadStatus={displayedState.loadStatus}
+                lastConfirmedScore={
+                  displayedState.hasSnapshot
+                    ? `${displayedState.runs}/${displayedState.wickets}`
+                    : undefined
+                }
               />
             </section>
 
@@ -480,7 +524,9 @@ export function App({ scenario }: AppProps) {
                       role="tab"
                       aria-selected={isSelected}
                       aria-controls={panelId}
-                      aria-describedby={isPredictTab ? predictionCueId : undefined}
+                      aria-describedby={
+                        isPredictTab && !isRealLiveTransport ? predictionCueId : undefined
+                      }
                       tabIndex={isSelected ? 0 : -1}
                       className={`match-centre-tab${
                         isSelected ? ' match-centre-tab--active' : ''
@@ -489,16 +535,18 @@ export function App({ scenario }: AppProps) {
                       onKeyDown={(event) => handleTabKeyDown(event, tab.id)}
                     >
                       {tab.label}
-                      {isPredictTab ? (
+                      {isPredictTab && !isRealLiveTransport ? (
                         <span className="nav-signal" aria-hidden="true" />
                       ) : null}
                     </button>
                   );
                 })}
               </div>
-              <span className="sr-only" id={predictionCueId}>
-                Demo fixture: Over {NEXT_OVER_CONTEXT.targetOver} prediction open
-              </span>
+              {!isRealLiveTransport ? (
+                <span className="sr-only" id={predictionCueId}>
+                  Demo fixture: Over {NEXT_OVER_CONTEXT.targetOver} prediction open
+                </span>
+              ) : null}
             </nav>
 
             <div
@@ -511,7 +559,9 @@ export function App({ scenario }: AppProps) {
                 <BallFeed
                   state={displayedState}
                   delayedCommentary={delayedCommentary}
-                  onOpenPredict={handleOpenPredict}
+                  disableCommentary={isRealLiveTransport}
+                  onRetry={handleRetry}
+                  clock={browserClock}
                 />
               ) : null}
 
@@ -535,14 +585,7 @@ export function App({ scenario }: AppProps) {
                   isSignedIn={isSignedIn}
                   fanName={fanName}
                   onRequestAuth={handleOpenAuth}
-                />
-              ) : null}
-
-              {activeTab === 'commentary' ? (
-                <CommentaryPanel
-                  balls={displayedState.balls}
-                  delayed={delayedCommentary}
-                  onDelayedToggle={setDelayedCommentary}
+                  demoTimelineSlot={timelineControlsNode}
                 />
               ) : null}
 
@@ -571,29 +614,40 @@ export function App({ scenario }: AppProps) {
                     </div>
                   )}
 
-                  <div className="demo__section">
-                    <h3 className="demo__heading">Commentary fixture</h3>
-                    <p className="demo__note">
-                      Toggle a pending line on the latest delivery. Syncs with the
-                      Commentary tab while keeping the ledger live.
-                    </p>
-                    <div className="demo__actions">
-                      <button
-                        type="button"
-                        className="btn btn--secondary"
-                        aria-pressed={delayedCommentary}
-                        disabled={
-                          !displayedState.hasSnapshot ||
-                          displayedState.balls.length === 0
-                        }
-                        onClick={() => setDelayedCommentary((prev) => !prev)}
-                      >
-                        {delayedCommentary
-                          ? 'Show all commentary'
-                          : 'Simulate delayed line'}
-                      </button>
+                  {isRealLiveTransport ? (
+                    <div className="demo__section">
+                      <h3 className="demo__heading">Live commentary</h3>
+                      <p className="demo__note">
+                        Disabled in live mode until the AI commentary slice lands
+                        (A01–A12 open). Fixture commentary is never shown as live.
+                      </p>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="demo__section">
+                      <h3 className="demo__heading">Commentary fixture</h3>
+                      <p className="demo__note">
+                        Toggle simulated AI unavailability to verify that pre-generated
+                        fallback commentary remains intact without a broken or pending
+                        state.
+                      </p>
+                      <div className="demo__actions">
+                        <button
+                          type="button"
+                          className="btn btn--secondary"
+                          aria-pressed={delayedCommentary}
+                          disabled={
+                            !displayedState.hasSnapshot ||
+                            displayedState.balls.length === 0
+                          }
+                          onClick={() => setDelayedCommentary((prev) => !prev)}
+                        >
+                          {delayedCommentary
+                            ? 'Restore AI stream'
+                            : 'Simulate AI unavailable'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="demo__registry">
                     <h3 className="demo__heading">Registry notes</h3>
@@ -618,6 +672,7 @@ export function App({ scenario }: AppProps) {
 
             {activeTab !== 'feed' &&
             activeTab !== 'predictions' &&
+            activeTab !== 'chat' &&
             timelineControlsNode !== null ? (
               <details className="demo">
                 <summary>

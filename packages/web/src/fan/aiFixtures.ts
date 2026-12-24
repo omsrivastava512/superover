@@ -1,11 +1,50 @@
+import { createSeededRng } from '../connection';
+import type { BallRow, Clock } from '../types';
+
 export interface CommentaryEntry {
   readonly ballSeq: number;
-  readonly status: 'ready' | 'pending';
+  readonly status: 'ready';
   readonly text: string;
 }
 
-export const PENDING_COMMENTARY_TEXT =
-  'Commentary pending — ball feed remains live and usable.';
+export type CommentaryStreamStatus =
+  | 'fallback-only'
+  | 'streaming'
+  | 'complete'
+  | 'failed';
+
+export type CommentaryStreamEvent =
+  | { readonly kind: 'chunk'; readonly text: string }
+  | { readonly kind: 'complete' }
+  | {
+      readonly kind: 'error';
+      readonly reason: 'failed' | 'timeout' | 'unavailable';
+    };
+
+export interface CommentaryStreamOptions {
+  readonly clock: Clock;
+  readonly seed?: number | undefined;
+  readonly simulateOutcome?:
+    | 'success'
+    | 'failed'
+    | 'timeout'
+    | 'unavailable'
+    | undefined;
+}
+
+/**
+ * Provider-agnostic seam for fallback-first, progressively streamed AI commentary.
+ * Real backend streaming adapters can implement this contract without UI changes.
+ */
+export interface CommentaryStreamProvider {
+  qualifiesForAi(ball: BallRow): boolean;
+  getFallbackCommentary(ball: BallRow): string;
+  streamAiCommentary(
+    ball: BallRow,
+    onEvent: (event: CommentaryStreamEvent) => void,
+    options: CommentaryStreamOptions,
+  ): () => void;
+}
 
 export const COMMENTARY_BY_SEQ: Readonly<Record<number, string>> = {
   1: '0.1: Dot ball. Score holds at 0/0.',
@@ -26,33 +65,168 @@ export const COMMENTARY_BY_SEQ: Readonly<Record<number, string>> = {
   16: '1.5: 1 run added. Score 18/1 in 1.5 overs (RR 9.82).',
 };
 
-export function getCommentaryForBall(
-  seq: number,
-  delayedSeq?: number,
-): CommentaryEntry {
-  if (delayedSeq === seq) {
-    return {
-      ballSeq: seq,
-      status: 'pending',
-      text: PENDING_COMMENTARY_TEXT,
-    };
+const AI_COMMENTARY_CHUNKS_BY_SEQ: Readonly<Record<number, readonly string[]>> = {
+  4: [
+    ' Key moment:',
+    ' first boundary',
+    ' of the innings',
+    ' lifts the score to 6/0.',
+  ],
+  5: [
+    ' Breakthrough delivery:',
+    ' the batting side loses',
+    ' a wicket with the score at 6/1.',
+  ],
+  15: [
+    ' Key moment:',
+    ' boundary pushes the score',
+    ' to 17/1 in 1.4 overs.',
+  ],
+};
+
+/**
+ * Single isolated boundary for AI commentary qualification.
+ * Decision A03 remains open, so this fixture only qualifies high-impact events
+ * (wickets and boundaries of 4+ runs) rather than every delivery.
+ */
+export function qualifiesForAiCommentary(ball: BallRow): boolean {
+  return ball.wicketDelta === 1 || ball.runsDelta >= 4;
+}
+
+export function getFallbackCommentaryForBall(ball: BallRow): string {
+  const known = COMMENTARY_BY_SEQ[ball.seq];
+  if (known !== undefined) {
+    return known;
   }
 
+  const positionPrefix = ball.overLabel !== undefined ? `${ball.overLabel}: ` : '';
+  if (ball.wicketDelta === 1) {
+    return ball.runsDelta > 0
+      ? `${positionPrefix}${ball.label}. +${ball.runsDelta} run and a wicket recorded.`
+      : `${positionPrefix}${ball.label}. Wicket recorded.`;
+  }
+  if (ball.deliveryType === 'wide' || ball.deliveryType === 'no-ball') {
+    return `${positionPrefix}${ball.label}. +${ball.runsDelta} extra run, delivery to be rebowled.`;
+  }
+  return `${positionPrefix}${ball.label}. +${ball.runsDelta} ${ball.runsDelta === 1 ? 'run' : 'runs'} recorded.`;
+}
+
+export function getCommentaryForBall(seq: number): CommentaryEntry {
   const text = COMMENTARY_BY_SEQ[seq];
-  if (text === undefined) {
+  if (text !== undefined) {
     return {
       ballSeq: seq,
-      status: 'pending',
-      text: PENDING_COMMENTARY_TEXT,
+      status: 'ready',
+      text,
     };
   }
 
   return {
     ballSeq: seq,
     status: 'ready',
-    text,
+    text: 'Delivery recorded in the live timeline.',
   };
 }
+
+function getAiChunksForBall(ball: BallRow): readonly string[] {
+  const specific = AI_COMMENTARY_CHUNKS_BY_SEQ[ball.seq];
+  if (specific !== undefined) {
+    return specific;
+  }
+
+  if (ball.wicketDelta === 1) {
+    return [
+      ' Key moment:',
+      ' wicket recorded',
+      ball.overLabel !== undefined ? ` at ${ball.overLabel}.` : ' on this delivery.',
+    ];
+  }
+
+  return [
+    ' Key moment:',
+    ` ${ball.runsDelta} runs added`,
+    ball.overLabel !== undefined ? ` at ${ball.overLabel}.` : ' on this delivery.',
+  ];
+}
+
+export const fixtureCommentaryProvider: CommentaryStreamProvider = {
+  qualifiesForAi: qualifiesForAiCommentary,
+  getFallbackCommentary: getFallbackCommentaryForBall,
+  streamAiCommentary(ball, onEvent, options) {
+    if (!qualifiesForAiCommentary(ball)) {
+      onEvent({ kind: 'complete' });
+      return () => {};
+    }
+
+    const { clock, seed = ball.seq, simulateOutcome = 'success' } = options;
+    const rng = createSeededRng(seed);
+    const chunks = getAiChunksForBall(ball);
+    let cancelled = false;
+    let activeTimer: unknown = null;
+
+    const clearTimer = (): void => {
+      if (activeTimer !== null) {
+        clock.clearTimeout(activeTimer);
+        activeTimer = null;
+      }
+    };
+
+    if (
+      simulateOutcome === 'failed' ||
+      simulateOutcome === 'timeout' ||
+      simulateOutcome === 'unavailable'
+    ) {
+      const delayMs = 80 + Math.floor(rng() * 80);
+      activeTimer = clock.setTimeout(() => {
+        activeTimer = null;
+        if (cancelled) {
+          return;
+        }
+        onEvent({ kind: 'error', reason: simulateOutcome });
+      }, delayMs);
+
+      return () => {
+        cancelled = true;
+        clearTimer();
+      };
+    }
+
+    let chunkIndex = 0;
+
+    const scheduleNextChunk = (): void => {
+      const delayMs = 110 + Math.floor(rng() * 110);
+      activeTimer = clock.setTimeout(() => {
+        activeTimer = null;
+        if (cancelled) {
+          return;
+        }
+
+        const chunk = chunks[chunkIndex];
+        if (chunk === undefined) {
+          onEvent({ kind: 'complete' });
+          return;
+        }
+
+        chunkIndex += 1;
+        onEvent({ kind: 'chunk', text: chunk });
+
+        if (chunkIndex >= chunks.length) {
+          onEvent({ kind: 'complete' });
+          return;
+        }
+
+        scheduleNextChunk();
+      }, delayMs);
+    };
+
+    scheduleNextChunk();
+
+    return () => {
+      cancelled = true;
+      clearTimer();
+    };
+  },
+};
 
 export type AskStatus =
   | 'idle'
@@ -105,14 +279,14 @@ export const ASK_PRESETS: readonly AskPreset[] = [
     question: 'Simulate AI service unavailable',
     outcome: 'error',
     answer:
-      'Demo error: the scripted AI service is temporarily unavailable. This is a simulated outage — the live scoreboard and ball feed remain usable.',
+      'Demo error: the scripted AI service is temporarily unavailable. This is a simulated outage; the live scoreboard and ball feed remain usable.',
     note: 'AI outage fallback behavior (D13) is still open.',
   },
 ];
 
 const DEFAULT_IDLE_RESULT: AskFixtureResult = {
   status: 'idle',
-  text: 'Ask a question about the demo match fixture or choose a sample question above.',
+  text: 'Ask a question about the demo match fixture or choose a sample question below.',
 };
 
 const DEFAULT_PENDING_RESULT: AskFixtureResult = {
@@ -134,7 +308,7 @@ const DEFAULT_INSUFFICIENT_RESULT: AskFixtureResult = {
 
 const DEFAULT_ERROR_RESULT: AskFixtureResult = {
   status: 'error',
-  text: 'Demo error: unable to reach the scripted Ask handler right now. Try again in a moment — the scoreboard and ball feed stay live.',
+  text: 'Demo error: unable to reach the scripted Ask handler right now. Try again in a moment; the scoreboard and ball feed stay live.',
   note: 'AI outage policy (D13) is open.',
 };
 

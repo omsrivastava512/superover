@@ -10,6 +10,46 @@ export type ChatFeedView = 'populated' | 'empty';
 
 export type ChatSendOutcome = 'accept' | 'sending' | 'moderated' | 'rate-limited';
 
+export const CHAT_RATE_LIMIT_MAX_MESSAGES = 5;
+export const CHAT_RATE_LIMIT_WINDOW_MS = 10_000;
+
+export interface ChatRateLimitResult {
+  readonly allowed: boolean;
+  readonly timestamps: readonly number[];
+  readonly retryAfterMs: number;
+  readonly remaining: number;
+}
+
+/**
+ * Pure deterministic sliding-window rate limiter matching M5 (5 messages / 10s).
+ * Takes injected nowMs so tests and future backend adapters share the exact contract.
+ */
+export function evaluateChatRateLimit(
+  previousTimestamps: readonly number[],
+  nowMs: number,
+  maxMessages: number = CHAT_RATE_LIMIT_MAX_MESSAGES,
+  windowMs: number = CHAT_RATE_LIMIT_WINDOW_MS,
+): ChatRateLimitResult {
+  const active = previousTimestamps.filter((ts) => nowMs - ts < windowMs);
+  if (active.length >= maxMessages) {
+    const oldest = active[0] ?? nowMs;
+    const retryAfterMs = Math.max(0, windowMs - (nowMs - oldest));
+    return {
+      allowed: false,
+      timestamps: active,
+      retryAfterMs,
+      remaining: 0,
+    };
+  }
+  const nextTimestamps = [...active, nowMs];
+  return {
+    allowed: true,
+    timestamps: nextTimestamps,
+    retryAfterMs: 0,
+    remaining: Math.max(0, maxMessages - nextTimestamps.length),
+  };
+}
+
 export const CHAT_MESSAGES_FIXTURE: readonly ChatMessage[] = [
   {
     id: 'fixture-msg-1',
@@ -26,7 +66,7 @@ export const CHAT_MESSAGES_FIXTURE: readonly ChatMessage[] = [
   {
     id: 'fixture-msg-3',
     author: 'Rohan',
-    text: 'Huge wicket right after the four—this contest is heating up.',
+    text: 'Huge wicket right after the four, this contest is heating up.',
     overLabel: '0.5',
   },
   {

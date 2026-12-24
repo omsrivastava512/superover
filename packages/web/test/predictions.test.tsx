@@ -30,7 +30,7 @@ describe('PredictionsPanel — buckets and next-over context', () => {
       /Demo \/ synthetic fixture/i,
     );
     expect(screen.getByText(/D07/)).toBeInTheDocument();
-    expect(screen.getByText(/D08/)).toBeInTheDocument();
+    expect(screen.getAllByText(/D08/).length).toBeGreaterThanOrEqual(2);
 
     const fieldset = screen.getByRole('group', { name: 'Predict runs in Over 3' });
     expect(fieldset.tagName).toBe('FIELDSET');
@@ -134,23 +134,42 @@ describe('PredictionsPanel — all 6 prediction states', () => {
 });
 
 describe('PredictionsPanel — guest prompt', () => {
-  it('shows sign-in prompt calling onRequestAuth and keeps submit disabled while allowing demo state inspection', () => {
+  it('shows a single Sign in to submit prediction CTA calling onRequestAuth while allowing demo state inspection', () => {
     const onRequestAuth = vi.fn();
     render(<PredictionsPanel isSignedIn={false} onRequestAuth={onRequestAuth} />);
 
     const prompt = screen.getByTestId('guest-prompt');
     expect(prompt).toBeInTheDocument();
 
-    fireEvent.click(within(prompt).getByRole('button', { name: 'Sign in to predict' }));
+    const actions = prompt.closest<HTMLElement>('.pick-actions');
+    expect(actions).not.toBeNull();
+    const actionButtons = within(actions!).getAllByRole('button');
+    expect(actionButtons).toHaveLength(1);
+    expect(actionButtons[0]).toHaveTextContent('Sign in to submit prediction');
+    expect(
+      screen.queryByRole('button', { name: 'Submit prediction' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(actionButtons[0]!);
     expect(onRequestAuth).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByLabelText('0–5 runs'));
-    expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeDisabled();
+    expect(within(actions!).getAllByRole('button')).toHaveLength(1);
 
     // Guest can still inspect other demo states inside Demo tools disclosure
     fireEvent.click(screen.getByText('Demo tools & registry notes'));
     fireEvent.click(screen.getByRole('button', { name: 'Locked' }));
     expect(screen.getByTestId('prediction-locked')).toBeInTheDocument();
+    expect(within(actions!).getAllByRole('button')).toHaveLength(1);
+    expect(actionButtons[0]).toHaveTextContent('Sign in to submit prediction');
+
+    // Prediction rules disclosure toggles open cleanly
+    const rulesSummary = screen.getByText('Prediction rules');
+    const rulesDetails = rulesSummary.closest('details');
+    expect(rulesDetails).not.toBeNull();
+    expect(rulesDetails).not.toHaveAttribute('open');
+    fireEvent.click(rulesSummary);
+    expect(rulesDetails).toHaveAttribute('open');
 
     // Guest leaderboard omits (You) marker and current-fan highlight
     const table = screen.getByTestId('leaderboard-table');

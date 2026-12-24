@@ -42,6 +42,7 @@ export function Scoreboard({ state, onRetry }: ScoreboardProps) {
         <ConnectionBadge
           connectionStatus={connectionStatus}
           loadStatus={loadStatus}
+          lastConfirmedScore={hasSnapshot ? `${runs}/${wickets}` : undefined}
         />
       </div>
 
@@ -103,12 +104,6 @@ export function Scoreboard({ state, onRetry }: ScoreboardProps) {
               </div>
             </dl>
           </div>
-
-          {connectionStatus === 'reconnecting' ? (
-            <p className="scoreboard__notice">
-              Holding last confirmed score while reconnecting…
-            </p>
-          ) : null}
         </div>
       ) : null}
     </section>

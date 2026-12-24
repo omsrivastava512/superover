@@ -1,7 +1,14 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
+import {
+  BallFeed,
+  filterCurrentOverBalls,
+  isNearBottom,
+} from '../src/components/BallFeed';
+import { createScenarioState, SNAPSHOT_SEQ_12 } from '../src/fixtures';
+import type { BallRow, Clock, ScoreboardState } from '../src/types';
 
 afterEach(() => {
   cleanup();
@@ -31,7 +38,7 @@ describe('App scenario rendering', () => {
     expect(screen.getByTestId('feed-empty')).toHaveTextContent('No deliveries yet');
   });
 
-  it('renders snapshot-12 with 10/1, 1.2 overs, 7.50 RR, and 12 ordered ball rows', () => {
+  it('renders snapshot-12 with 10/1, 1.2 overs, 7.50 RR, and only current over (Over 2) rows', () => {
     render(<App scenario="snapshot-12" />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Connected');
@@ -39,31 +46,40 @@ describe('App scenario rendering', () => {
     expect(screen.getByTestId('overs-value')).toHaveTextContent('1.2');
     expect(screen.getByTestId('run-rate-value')).toHaveTextContent('7.50');
 
-    const rows = screen.getByTestId('ball-list').querySelectorAll('li');
-    expect(rows).toHaveLength(12);
-    expect(Array.from(rows).map((row) => row.getAttribute('data-seq'))).toEqual(
-      Array.from({ length: 12 }, (_, idx) => String(idx + 1)),
-    );
+    const ballList = screen.getByTestId('ball-list');
+    const rows = ballList.querySelectorAll('li');
+    expect(rows).toHaveLength(4);
+    expect(Array.from(rows).map((row) => row.getAttribute('data-seq'))).toEqual([
+      '9',
+      '10',
+      '11',
+      '12',
+    ]);
+    expect(ballList.textContent).not.toMatch(/Seq\s*\d+|#\d+/);
+    expect(screen.getByRole('heading', { name: 'Over 2' })).toBeInTheDocument();
   });
 
-  it('renders reconnecting state holding 11/1, 1.2 overs, 8.25 RR, Reconnecting badge, and Wide row', () => {
+  it('renders reconnecting state holding 11/1 inside ConnectionBadge without separate notice block', () => {
     render(<App scenario="reconnecting" />);
 
-    expect(screen.getByRole('status')).toHaveTextContent('Reconnecting');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Reconnecting · Last confirmed 11/1',
+    );
     expect(screen.getByTestId('score-value')).toHaveTextContent('11/1');
     expect(screen.getByTestId('overs-value')).toHaveTextContent('1.2');
     expect(screen.getByTestId('run-rate-value')).toHaveTextContent('8.25');
     expect(
-      screen.getByText('Holding last confirmed score while reconnecting…'),
-    ).toBeInTheDocument();
+      screen.queryByText(/Holding last confirmed score/i),
+    ).not.toBeInTheDocument();
+    expect(document.querySelector('.scoreboard__notice')).toBeNull();
 
     const rows = screen.getByTestId('ball-list').querySelectorAll('li');
-    expect(rows).toHaveLength(13);
-    expect(rows[12]).toHaveAttribute('data-seq', '13');
-    expect(rows[12]).toHaveTextContent('Wide');
+    expect(rows).toHaveLength(5);
+    expect(rows[4]).toHaveAttribute('data-seq', '13');
+    expect(rows[4]).toHaveTextContent('Wide');
   });
 
-  it('renders connected converged state (18/1, 1.5 overs, 9.82 RR) without Caught up text', () => {
+  it('renders connected converged state (18/1, 1.5 overs, 9.82 RR) showing current over (seq 9-16) without Caught up text', () => {
     render(<App scenario="connected" />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Connected');
@@ -73,9 +89,9 @@ describe('App scenario rendering', () => {
     expect(screen.getByTestId('run-rate-value')).toHaveTextContent('9.82');
 
     const rows = screen.getByTestId('ball-list').querySelectorAll('li');
-    expect(rows).toHaveLength(16);
+    expect(rows).toHaveLength(8);
     expect(Array.from(rows).map((row) => row.getAttribute('data-seq'))).toEqual(
-      Array.from({ length: 16 }, (_, idx) => String(idx + 1)),
+      Array.from({ length: 8 }, (_, idx) => String(idx + 9)),
     );
   });
 
@@ -164,17 +180,19 @@ describe('App accessibility and live timeline', () => {
       name: 'Inject Duplicate 14',
     });
 
-    // Seq 13 (Wide) -> 11/1, 1.2 overs, 8.25 RR
+    // Seq 13 (Wide) -> 11/1, 1.2 overs, 8.25 RR (Over 2: seq 9..13)
     fireEvent.click(commitButton);
     expect(screen.getByTestId('score-value')).toHaveTextContent('11/1');
     expect(screen.getByTestId('overs-value')).toHaveTextContent('1.2');
     expect(screen.getByTestId('run-rate-value')).toHaveTextContent('8.25');
-    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(13);
+    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(5);
     expect(document.querySelector('.latest__delta')).toHaveClass('latest__delta--extra');
 
-    // Disconnect -> Reconnecting while holding 11/1
+    // Disconnect -> Reconnecting while holding 11/1 inside ConnectionBadge
     fireEvent.click(disconnectButton);
-    expect(screen.getByRole('status')).toHaveTextContent('Reconnecting');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Reconnecting · Last confirmed 11/1',
+    );
     expect(screen.getByTestId('score-value')).toHaveTextContent('11/1');
 
     // Seq 14, 15, 16 commit while disconnected
@@ -182,7 +200,7 @@ describe('App accessibility and live timeline', () => {
     fireEvent.click(commitButton);
     fireEvent.click(commitButton);
     expect(screen.getByTestId('score-value')).toHaveTextContent('11/1');
-    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(13);
+    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(5);
 
     // Browser online event prompts reconnect from cursor 13 -> replays 14, 15, 16
     fireEvent(window, new Event('online'));
@@ -190,11 +208,168 @@ describe('App accessibility and live timeline', () => {
     expect(screen.getByTestId('score-value')).toHaveTextContent('18/1');
     expect(screen.getByTestId('overs-value')).toHaveTextContent('1.5');
     expect(screen.getByTestId('run-rate-value')).toHaveTextContent('9.82');
-    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(16);
+    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(8);
 
     // Inject duplicate seq 14 -> ignored (row count and score unchanged)
     fireEvent.click(duplicateButton);
-    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(16);
+    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(8);
     expect(screen.getByTestId('score-value')).toHaveTextContent('18/1');
+  });
+});
+
+describe('BallFeed current-over filtering, scrolling, and error retry', () => {
+  it('filters to the current over and resets when the over changes', () => {
+    const over1Only = SNAPSHOT_SEQ_12.balls.slice(0, 8);
+    expect(filterCurrentOverBalls(over1Only).map((b) => b.seq)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8,
+    ]);
+
+    const over2Start = SNAPSHOT_SEQ_12.balls.slice(0, 9);
+    expect(filterCurrentOverBalls(over2Start).map((b) => b.seq)).toEqual([9]);
+
+    expect(filterCurrentOverBalls(SNAPSHOT_SEQ_12.balls).map((b) => b.seq)).toEqual([
+      9, 10, 11, 12,
+    ]);
+  });
+
+  it('auto-follows bottom on new deliveries only when user is viewing the bottom', () => {
+    expect(isNearBottom(300, 0, 400)).toBe(true);
+    expect(isNearBottom(600, 290, 300)).toBe(true);
+    expect(isNearBottom(600, 100, 300)).toBe(false);
+
+    const baseState = createScenarioState('snapshot-12');
+    const { rerender } = render(<BallFeed state={baseState} />);
+    const list = screen.getByTestId('ball-list');
+
+    expect(list).toHaveAttribute('tabIndex', '0');
+
+    let currentScrollTop = 0;
+    let currentScrollHeight = 500;
+    Object.defineProperty(list, 'clientHeight', {
+      configurable: true,
+      get: () => 250,
+    });
+    Object.defineProperty(list, 'scrollHeight', {
+      configurable: true,
+      get: () => currentScrollHeight,
+    });
+    Object.defineProperty(list, 'scrollTop', {
+      configurable: true,
+      get: () => currentScrollTop,
+      set: (value: number) => {
+        currentScrollTop = value;
+      },
+    });
+
+    // User scrolls up to read earlier deliveries of Over 2
+    currentScrollTop = 40;
+    fireEvent.scroll(list);
+
+    const newBall13: BallRow = {
+      seq: 13,
+      deliveryType: 'wide',
+      runsDelta: 1,
+      wicketDelta: 0,
+      label: 'Wide',
+      overLabel: '1.2 WD',
+    };
+    currentScrollHeight = 580;
+    rerender(
+      <BallFeed
+        state={{
+          ...baseState,
+          runs: 11,
+          lastAppliedCursor: 13,
+          balls: [...baseState.balls, newBall13],
+        }}
+      />,
+    );
+    // Does not interrupt reading position
+    expect(currentScrollTop).toBe(40);
+
+    // User returns to the bottom -> next delivery auto-follows
+    currentScrollTop = 330;
+    fireEvent.scroll(list);
+    const newBall14: BallRow = {
+      seq: 14,
+      deliveryType: 'legal',
+      runsDelta: 2,
+      wicketDelta: 0,
+      label: '2 runs',
+      overLabel: '1.3',
+    };
+    currentScrollHeight = 660;
+    rerender(
+      <BallFeed
+        state={{
+          ...baseState,
+          runs: 13,
+          legalBalls: 9,
+          lastAppliedCursor: 14,
+          balls: [...baseState.balls, newBall13, newBall14],
+        }}
+      />,
+    );
+    expect(currentScrollTop).toBe(660);
+  });
+
+  it('keeps the bottom row pinned when an earlier qualifying ball streams AI commentary', () => {
+    const tasks: (() => void)[] = [];
+    const fakeClock: Clock = {
+      setTimeout(callback) {
+        tasks.push(callback);
+        return tasks.length;
+      },
+      clearTimeout() {},
+    };
+
+    render(<BallFeed state={createScenarioState('connected')} clock={fakeClock} />);
+    const list = screen.getByTestId('ball-list');
+
+    let currentScrollTop = 0;
+    let currentScrollHeight = 483;
+    Object.defineProperty(list, 'clientHeight', {
+      configurable: true,
+      get: () => 320,
+    });
+    Object.defineProperty(list, 'scrollHeight', {
+      configurable: true,
+      get: () => currentScrollHeight,
+    });
+    Object.defineProperty(list, 'scrollTop', {
+      configurable: true,
+      get: () => currentScrollTop,
+      set: (value: number) => {
+        currentScrollTop = value;
+      },
+    });
+
+    // User is pinned at bottom (483 - 163 - 320 === 0)
+    currentScrollTop = 163;
+    fireEvent.scroll(list);
+
+    // Earlier qualifying row seq 15 wraps and grows list height by 18px
+    currentScrollHeight = 501;
+    const firstChunk = tasks.shift();
+    expect(firstChunk).toBeDefined();
+    act(() => {
+      firstChunk!();
+    });
+
+    expect(currentScrollTop).toBe(501);
+  });
+
+  it('renders skeleton shimmer loading state and retryable feed error state', () => {
+    const loadingState = createScenarioState('loading');
+    const { rerender } = render(<BallFeed state={loadingState} />);
+    expect(screen.getByTestId('feed-loading')).toHaveAttribute('aria-busy', 'true');
+    expect(document.querySelectorAll('.skeleton--row')).toHaveLength(3);
+
+    const onRetry = vi.fn();
+    const errorState: ScoreboardState = createScenarioState('error');
+    rerender(<BallFeed state={errorState} onRetry={onRetry} />);
+    expect(screen.getByTestId('feed-error')).toHaveTextContent('Live feed unavailable');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry feed' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
