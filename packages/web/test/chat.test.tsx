@@ -54,6 +54,31 @@ describe('ChatPanel feed and guest access', () => {
     expect(screen.getByTestId('chat-count')).toHaveTextContent('6 messages');
   });
 
+  it('marks the selected Next send outcome button with aria-pressed', () => {
+    render(<ChatPanel isSignedIn={false} onRequestAuth={vi.fn()} />);
+
+    const acceptButton = screen.getByRole('button', { name: 'Accept' });
+    const sendingButton = screen.getByRole('button', { name: 'Sending' });
+    const moderatedButton = screen.getByRole('button', {
+      name: 'Moderation blocked (422)',
+    });
+    const rateLimitedButton = screen.getByRole('button', {
+      name: 'Rate limited (429)',
+    });
+
+    expect(acceptButton).toHaveAttribute('aria-pressed', 'true');
+    expect(sendingButton).toHaveAttribute('aria-pressed', 'false');
+    expect(moderatedButton).toHaveAttribute('aria-pressed', 'false');
+    expect(rateLimitedButton).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(sendingButton);
+
+    expect(acceptButton).toHaveAttribute('aria-pressed', 'false');
+    expect(sendingButton).toHaveAttribute('aria-pressed', 'true');
+    expect(moderatedButton).toHaveAttribute('aria-pressed', 'false');
+    expect(rateLimitedButton).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('keeps messages visible for guests and calls onRequestAuth when Sign in to chat is clicked', () => {
     const onRequestAuth = vi.fn();
     render(<ChatPanel isSignedIn={false} onRequestAuth={onRequestAuth} />);
@@ -136,6 +161,10 @@ describe('ChatPanel signed-in composer', () => {
     expect(within(screen.getByTestId('chat-list')).getAllByRole('listitem')).toHaveLength(
       CHAT_MESSAGES_FIXTURE.length,
     );
+
+    fireEvent.click(sendingButton);
+    expect(sendButton).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent(CHAT_SCRIPTED_RESPONSES.sending);
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(sendButton).not.toBeDisabled();

@@ -289,6 +289,9 @@ export function ChatPanel({
   }, [isSignedIn, feedback?.kind]);
 
   function handleSelectOutcome(value: ChatSendOutcome) {
+    if (value === nextOutcome) {
+      return;
+    }
     setNextOutcome(value);
     if (feedback?.kind === 'sending') {
       setFeedback(null);
