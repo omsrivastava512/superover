@@ -30,8 +30,9 @@ Planned persistence retains accepted history and authoritative state, verifies
 their agreement by deterministic replay at completed overs, innings and matches
 (including early endings), and on restart. Future production randomness is fresh;
 seeded randomness is used for reproducible tests, not historical reconstruction.
-Historical IPL calibration will compare the first five overs with whole-innings
-data; the final numeric distribution is not yet approved.
+Historical IPL calibration uses a finalized 50/50 blend of opening overs 1–5
+and death overs 16–20. The live weights are in
+`data/krikbuzz_5over_probabilities_final.json`.
 
 ## Verification and development status
 

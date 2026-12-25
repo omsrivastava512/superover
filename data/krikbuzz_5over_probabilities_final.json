@@ -1,25 +1,25 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "2.0.0",
   "simulator": "Krikbuzz Live 5-Over Synthetic Cricket Simulator",
-  "generated_at_utc": "2026-12-22T21:39:05Z",
-  "registry_alignment_status": "provisional_pending_decision_registry_signoff",
+  "generated_at_utc": "2026-12-25T00:33:56Z",
+  "registry_alignment_status": "finalized",
   "authoritative_distribution": "atomic_joint_probabilities",
   "calibration_model": {
     "type": "static_iid_delivery",
-    "selection_basis": "engineering_judgment_over_empirical_candidates",
-    "blend": {
-      "early_over_overs_1_to_5_weight": 0.5,
-      "overall_regulation_innings_weight": 0.5
+    "selection_basis": "engineering_judgment_over_empirical_disjoint_phase_candidates",
+    "phases": {
+      "opening": "IPL overs 1-5 (0-indexed 0-4)",
+      "death": "IPL overs 16-20 (0-indexed 15-19)",
+      "disjoint_samples": true
     },
-    "effective_disjoint_weights": {
-      "overs_1_to_5_effective_weight": 0.630063,
-      "overs_6_to_20_effective_weight": 0.369937,
-      "early_over_share_within_overall_sample": 0.260126
+    "blend": {
+      "opening_overs_1_to_5_weight": 0.5,
+      "death_overs_16_to_20_weight": 0.5
     },
     "precision_decimals": 6,
     "rare_outcome_preservation": true,
     "boundary_interpretation_note": "Cricsheet's non_boundary flag distinguishes non-boundary 4s/6s (all-run scores or overthrows) from boundaries. Mapping non_boundary states to physical running runs is a simulator approximation.",
-    "derived_view_max_reconstruction_drift": 6.62e-08
+    "derived_view_max_reconstruction_drift": 4.29e-08
   },
   "provenance": {
     "source": "Cricsheet Indian Premier League (IPL) JSON Dataset",
@@ -39,11 +39,13 @@
     "super_over_innings_excluded": 4,
     "super_over_deliveries_excluded": 14,
     "sample_sizes": {
-      "early_over_eligible_deliveries": 22305,
-      "early_over_excluded_deliveries": 528,
-      "later_overs_eligible_deliveries": 63442,
-      "overall_eligible_deliveries": 85747,
-      "overall_excluded_deliveries": 1929,
+      "opening_total_deliveries": 22833,
+      "opening_eligible_deliveries": 22305,
+      "opening_excluded_deliveries": 528,
+      "death_total_deliveries": 20042,
+      "death_eligible_deliveries": 19414,
+      "death_excluded_deliveries": 628,
+      "combined_phase_eligible_deliveries": 41719,
       "malformed_records_detected": 0
     },
     "license": {
@@ -53,74 +55,80 @@
     }
   },
   "atomic_joint_probabilities": {
-    "legal_dot": 0.337413,
-    "legal_single": 0.310524,
-    "legal_two": 0.050081,
-    "legal_three": 0.003115,
-    "legal_four__boundary": 0.149262,
-    "legal_four__non_boundary": 0.000142,
-    "legal_six__boundary": 0.064545,
-    "legal_six__non_boundary": 1.2e-05,
-    "legal_wicket__bowled": 0.006903,
-    "legal_wicket__caught": 0.034647,
-    "legal_wicket__lbw": 0.002742,
-    "simple_wide": 0.036577,
-    "noball__0": 0.001759,
-    "noball__1": 0.001003,
-    "noball__2": 0.000161,
-    "noball__3": 6e-06,
-    "noball__4__boundary": 0.000713,
-    "noball__6__boundary": 0.000395
+    "legal_dot": 0.298473,
+    "legal_single": 0.307174,
+    "legal_two": 0.057841,
+    "legal_three": 0.002974,
+    "legal_four__boundary": 0.146321,
+    "legal_four__non_boundary": 0.000141,
+    "legal_six__boundary": 0.079468,
+    "legal_six__non_boundary": 2.6e-05,
+    "legal_wicket__bowled": 0.008102,
+    "legal_wicket__caught": 0.044407,
+    "legal_wicket__lbw": 0.003135,
+    "simple_wide": 0.046694,
+    "noball__0": 0.00231,
+    "noball__1": 0.001147,
+    "noball__2": 0.000248,
+    "noball__3": 2.6e-05,
+    "noball__4__boundary": 0.000922,
+    "noball__6__boundary": 0.000591
   },
   "derived_informational_views": {
     "note": "Non-authoritative convenience views derived from atomic_joint_probabilities. Sample directly from atomic_joint_probabilities to avoid 6-decimal conditional rounding drift.",
     "primary_probabilities": {
-      "legal_dot": 0.337413,
-      "legal_single": 0.310524,
-      "legal_two": 0.050081,
-      "legal_three": 0.003115,
-      "legal_four": 0.149404,
-      "legal_six": 0.064557,
-      "legal_wicket": 0.044292,
-      "simple_wide": 0.036577,
-      "noball": 0.004037
+      "legal_dot": 0.298473,
+      "legal_single": 0.307174,
+      "legal_two": 0.057841,
+      "legal_three": 0.002974,
+      "legal_four": 0.146462,
+      "legal_six": 0.079494,
+      "legal_wicket": 0.055644,
+      "simple_wide": 0.046694,
+      "noball": 0.005244
     },
     "conditional_probabilities": {
       "legal_wicket_mode": {
-        "bowled": 0.155852,
-        "caught": 0.782241,
-        "lbw": 0.061907
+        "bowled": 0.145604,
+        "caught": 0.798056,
+        "lbw": 0.05634
       },
       "noball_batter_runs": {
-        "0": 0.43572,
-        "1": 0.248452,
-        "2": 0.039881,
-        "3": 0.001486,
-        "4": 0.176616,
-        "6": 0.097845
+        "0": 0.440504,
+        "1": 0.218726,
+        "2": 0.047292,
+        "3": 0.004958,
+        "4": 0.17582,
+        "6": 0.1127
       },
       "legal_four_type": {
-        "boundary": 0.99905,
-        "non_boundary": 0.00095
+        "boundary": 0.999037,
+        "non_boundary": 0.000963
       },
       "legal_six_type": {
-        "boundary": 0.999814,
-        "non_boundary": 0.000186
+        "boundary": 0.999673,
+        "non_boundary": 0.000327
       }
     }
   },
   "expected_unconstrained_5_over_innings_metrics": {
     "assumption": "Unconstrained 5-over (30-legal-ball) innings without target-based chase termination (representative of a 1st innings; 2nd-innings chase means are strictly lower).",
-    "legal_delivery_probability": 0.959386,
-    "expected_runs_per_legal_over": 9.0819,
-    "expected_wickets_per_legal_over": 0.277,
-    "expected_illegal_deliveries_per_legal_over": 0.254,
-    "expected_runs_per_5_over_innings_uncapped": 45.4093,
-    "expected_wickets_per_5_over_innings_uncapped": 1.385,
-    "expected_illegal_deliveries_per_5_over_innings_uncapped": 1.27,
-    "expected_runs_per_5_over_innings_10wkt_capped": 45.4093,
-    "expected_wickets_per_5_over_innings_10wkt_capped": 1.385,
-    "expected_illegal_deliveries_per_5_over_innings_10wkt_capped": 1.27,
-    "prob_all_out_within_5_overs": 1e-06
+    "legal_delivery_probability": 0.948062,
+    "expected_runs_per_legal_over": 9.8442,
+    "expected_wickets_per_legal_over": 0.3522,
+    "expected_illegal_deliveries_per_legal_over": 0.3287,
+    "expected_runs_per_5_over_innings_uncapped": 49.2209,
+    "expected_wickets_per_5_over_innings_uncapped": 1.7608,
+    "expected_illegal_deliveries_per_5_over_innings_uncapped": 1.6435,
+    "expected_legal_dots_per_5_over_innings_uncapped": 9.4447,
+    "expected_legal_singles_per_5_over_innings_uncapped": 9.7201,
+    "expected_legal_fours_per_5_over_innings_uncapped": 4.6346,
+    "expected_total_fours_incl_noball_per_5_over_innings_uncapped": 4.6637,
+    "expected_legal_sixes_per_5_over_innings_uncapped": 2.5155,
+    "expected_total_sixes_incl_noball_per_5_over_innings_uncapped": 2.5342,
+    "expected_runs_per_5_over_innings_10wkt_capped": 49.2209,
+    "expected_wickets_per_5_over_innings_10wkt_capped": 1.7608,
+    "expected_illegal_deliveries_per_5_over_innings_10wkt_capped": 1.6435,
+    "prob_all_out_within_5_overs": 5e-06
   }
 }
