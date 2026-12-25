@@ -1,8 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import indexHtml from '../index.html?raw';
 import { App } from '../src/App';
+import { DemoSurface } from '../src/demo/DemoSurface';
 
 const EM_DASH = '\u2014';
 
@@ -15,9 +16,17 @@ const sourceFiles = import.meta.glob<string>(
   },
 );
 
+class FakeWebSocket {
+  addEventListener(): void {}
+  removeEventListener(): void {}
+  close(): void {}
+}
+
 afterEach(() => {
   cleanup();
   window.history.replaceState({}, '', '/');
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('Global copy rules', () => {
@@ -39,7 +48,7 @@ describe('Global copy rules', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('renders no em dash or Commentary pending label across tabs and scenarios', () => {
+  it('renders no em dash or Commentary pending label across tabs and scenarios', async () => {
     const scenarios = [
       'loading',
       'empty',
@@ -50,13 +59,34 @@ describe('Global copy rules', () => {
     ] as const;
 
     for (const scenario of scenarios) {
-      const { unmount } = render(<App scenario={scenario} />);
+      const { unmount } = render(<DemoSurface scenario={scenario} />);
       expect(document.body.textContent ?? '').not.toContain(EM_DASH);
       expect(document.body.textContent ?? '').not.toMatch(/commentary pending/i);
       unmount();
     }
 
-    render(<App scenario="connected" />);
+    render(<DemoSurface scenario="connected" />);
+    for (const tabName of ['Live Feed', 'Predict', 'Chat', 'Ask']) {
+      fireEvent.click(screen.getByRole('tab', { name: tabName }));
+      expect(document.body.textContent ?? '').not.toContain(EM_DASH);
+      expect(document.body.textContent ?? '').not.toMatch(/commentary pending/i);
+    }
+  });
+
+  it('renders production / without em dash or Commentary pending labels', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ balls: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+
+    render(<App route={{ route: 'production', isDemo: false }} />);
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(/Connected|Connecting/);
+    });
+
     for (const tabName of ['Live Feed', 'Predict', 'Chat', 'Ask']) {
       fireEvent.click(screen.getByRole('tab', { name: tabName }));
       expect(document.body.textContent ?? '').not.toContain(EM_DASH);

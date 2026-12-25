@@ -1,7 +1,6 @@
 import {
   type ChangeEvent,
   type FormEvent,
-  type ReactNode,
   useEffect,
   useId,
   useRef,
@@ -11,7 +10,6 @@ import {
   CHAT_EMPTY_FIXTURE,
   CHAT_MESSAGES_FIXTURE,
   CHAT_RATE_LIMIT_MAX_MESSAGES,
-  CHAT_RATE_LIMIT_WINDOW_MS,
   CHAT_SCRIPTED_RESPONSES,
   evaluateChatRateLimit,
   type ChatFeedView,
@@ -24,8 +22,10 @@ export interface ChatPanelProps {
   readonly isSignedIn: boolean;
   readonly fanName?: string | undefined;
   readonly onRequestAuth: () => void;
-  readonly demoTimelineSlot?: ReactNode | undefined;
   readonly now?: (() => number) | undefined;
+  /** Test seam for scripted send outcomes and empty-feed preview. */
+  readonly sendOutcome?: ChatSendOutcome | undefined;
+  readonly previewFeedView?: ChatFeedView | undefined;
 }
 
 type FeedbackState =
@@ -46,13 +46,6 @@ interface ChatComposerProps {
     readonly remaining: number;
   };
 }
-
-const OUTCOME_OPTIONS: readonly { readonly value: ChatSendOutcome; readonly label: string }[] = [
-  { value: 'accept', label: 'Accept' },
-  { value: 'sending', label: 'Sending' },
-  { value: 'moderated', label: 'Moderation blocked (422)' },
-  { value: 'rate-limited', label: 'Rate limited (429)' },
-];
 
 const DEMO_SEND_OVER_LABEL = '1.5';
 
@@ -124,7 +117,7 @@ function ChatComposer({
         kind: 'moderated',
         text: CHAT_SCRIPTED_RESPONSES.moderated,
         detail:
-          'Message was not added to the feed. Demo / scripted outcome: moderation criteria and outage policy (C02-C04) remain open.',
+          'Message was not added to the feed.',
       });
       return;
     }
@@ -134,7 +127,7 @@ function ChatComposer({
         kind: 'rate-limited',
         text: CHAT_SCRIPTED_RESPONSES['rate-limited'],
         detail:
-          'Message was not added to the feed. Demo / scripted outcome: wait before retrying (open D12: which messages count toward 5 in 10s, C01 enforcement).',
+          'Message was not added to the feed. Wait before retrying.',
       });
       return;
     }
@@ -145,7 +138,7 @@ function ChatComposer({
       onFeedbackChange({
         kind: 'rate-limited',
         text: CHAT_SCRIPTED_RESPONSES['rate-limited'],
-        detail: `Message was not added to the feed. Wait ${waitSeconds}s before retrying (demo M5 limit: ${CHAT_RATE_LIMIT_MAX_MESSAGES} messages per ${CHAT_RATE_LIMIT_WINDOW_MS / 1000}s, open D12).`,
+        detail: `Message was not added to the feed. Wait ${waitSeconds}s before retrying.`,
       });
       return;
     }
@@ -153,7 +146,7 @@ function ChatComposer({
     setDraft('');
     onFeedbackChange({
       kind: 'accepted',
-      text: `Message posted to the demo feed (Demo / scripted outcome; ${rateLimit.remaining} of ${CHAT_RATE_LIMIT_MAX_MESSAGES} left in current 10s window).`,
+      text: `Message posted. ${rateLimit.remaining} of ${CHAT_RATE_LIMIT_MAX_MESSAGES} left in the current 10s window.`,
     });
   }
 
@@ -203,9 +196,8 @@ function ChatComposer({
         >
           <div className="chat-feedback__content">
             <strong>{feedback.text}</strong>
-            <p className="chat-feedback__text">Cancel to return to your draft.</p>
             <p className="chat-feedback__detail">
-              Demo / scripted outcome. Switch outcome or select Cancel to try again.
+              Select Cancel to return to your draft.
             </p>
             <button
               type="button"
@@ -269,11 +261,13 @@ export function ChatPanel({
   isSignedIn,
   fanName,
   onRequestAuth,
-  demoTimelineSlot,
   now = defaultNow,
+  sendOutcome,
+  previewFeedView,
 }: ChatPanelProps) {
-  const [feedView, setFeedView] = useState<ChatFeedView>('populated');
-  const [nextOutcome, setNextOutcome] = useState<ChatSendOutcome>('accept');
+  const [internalFeedView, setFeedView] = useState<ChatFeedView>('populated');
+  const feedView = previewFeedView ?? internalFeedView;
+  const nextOutcome = sendOutcome ?? 'accept';
   const [feedback, setFeedback] = useState<FeedbackState>(null);
   const [messages, setMessages] = useState<readonly ChatMessage[]>(CHAT_MESSAGES_FIXTURE);
   const [nextId, setNextId] = useState(1);
@@ -288,15 +282,11 @@ export function ChatPanel({
     }
   }, [isSignedIn, feedback?.kind]);
 
-  function handleSelectOutcome(value: ChatSendOutcome) {
-    if (value === nextOutcome) {
-      return;
-    }
-    setNextOutcome(value);
-    if (feedback?.kind === 'sending') {
+  useEffect(() => {
+    if (feedback?.kind === 'sending' && nextOutcome !== 'sending') {
       setFeedback(null);
     }
-  }
+  }, [feedback?.kind, nextOutcome]);
 
   function handleTryAcceptMessage(author: string, text: string) {
     const result = evaluateChatRateLimit(sendTimestampsRef.current, now());
@@ -333,7 +323,6 @@ export function ChatPanel({
           <div className="ledger__head">
             <div className="chat-ledger__head-left">
               <h3 className="ledger__title">Messages</h3>
-              <span className="chat-ledger__badge">Demo / synthetic chat</span>
             </div>
             <span className="ledger__meta tabular-nums" data-testid="chat-count">
               {countLabel}
@@ -344,8 +333,7 @@ export function ChatPanel({
             <div className="chat-empty" data-testid="chat-empty">
               <p className="chat-empty__title">No chat messages yet</p>
               <p className="chat-empty__text">
-                Start the conversation once play begins or switch back to Messages to
-                preview the demo feed.
+                Start the conversation once play begins.
               </p>
             </div>
           ) : (
@@ -398,8 +386,7 @@ export function ChatPanel({
             >
               <h3 className="chat-action-card__title">Join the chat</h3>
               <p className="chat-action-card__text">
-                Guests can read demo messages alongside the match (guest read policy
-                I02 is still open). Sign in as a demo fan to post messages.
+                Guests can read messages alongside the match. Sign in to post.
               </p>
               <button
                 type="button"
@@ -412,72 +399,6 @@ export function ChatPanel({
           )}
         </div>
       </div>
-
-      <details className="demo">
-        <summary>
-          <span>Demo tools &amp; registry notes</span>
-        </summary>
-        <div className="demo__body">
-          {demoTimelineSlot}
-
-          <div className="demo__section">
-            <h3 className="demo__heading">Chat fixture controls</h3>
-
-            <div className="demo__group" role="group" aria-label="Chat feed preview">
-              <span className="demo__label">Feed</span>
-              <div className="demo__actions">
-                <button
-                  type="button"
-                  className={`btn btn--secondary demo__btn${feedView === 'populated' ? ' demo__btn--active' : ''}`}
-                  aria-pressed={feedView === 'populated'}
-                  onClick={() => setFeedView('populated')}
-                >
-                  Messages
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn--secondary demo__btn${feedView === 'empty' ? ' demo__btn--active' : ''}`}
-                  aria-pressed={feedView === 'empty'}
-                  onClick={() => setFeedView('empty')}
-                >
-                  Empty
-                </button>
-              </div>
-            </div>
-
-            <div
-              className="demo__group"
-              role="group"
-              aria-label="Next send outcome"
-            >
-              <span className="demo__label">Next send outcome</span>
-              <div className="demo__actions">
-                {OUTCOME_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={`btn btn--secondary demo__btn${nextOutcome === option.value ? ' demo__btn--active' : ''}`}
-                    aria-pressed={nextOutcome === option.value}
-                    onClick={() => handleSelectOutcome(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="demo__registry">
-            <h3 className="demo__heading">Registry notes</h3>
-            <p className="demo__note">
-              Deterministic demo rate limit: {CHAT_RATE_LIMIT_MAX_MESSAGES} messages
-              per {CHAT_RATE_LIMIT_WINDOW_MS / 1000} seconds (M5). Backend
-              enforcement, moderation criteria, and guest read rules (C01-C06, D12,
-              I02) remain open.
-            </p>
-          </div>
-        </div>
-      </details>
     </section>
   );
 }

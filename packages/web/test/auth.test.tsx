@@ -34,6 +34,17 @@ function StatefulAuthHarness({
   );
 }
 
+function fillAnanyaCredentials(): void {
+  const account = SYNTHETIC_ACCOUNTS[0];
+  expect(account).toBeDefined();
+  fireEvent.change(screen.getByLabelText('Email'), {
+    target: { value: account!.user.email },
+  });
+  fireEvent.change(screen.getByLabelText('Passphrase'), {
+    target: { value: account!.demoPassphraseHint },
+  });
+}
+
 describe('authenticateFixture', () => {
   it('returns matching synthetic account on valid sign-in without mutating input', () => {
     const input = {
@@ -71,7 +82,7 @@ describe('authenticateFixture', () => {
 });
 
 describe('AuthView', () => {
-  it('shows demo-only disclosure and accessible Sign in validation attributes', () => {
+  it('shows accessible Sign in validation attributes without demo labels', () => {
     const { container } = render(
       <AuthView
         session={GUEST_SESSION}
@@ -80,12 +91,10 @@ describe('AuthView', () => {
       />,
     );
 
-    expect(screen.getByTestId('auth-demo-badge')).toHaveTextContent('Demo session');
+    expect(screen.queryByText('Demo session')).not.toBeInTheDocument();
+    expect(screen.queryByText('Demo tools · Auth')).not.toBeInTheDocument();
     expect(
-      screen.getByText(/I03–I05 and B02 remain open/i),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Minimum 6 characters in this demo. Account rules stay open/i),
+      screen.getByText(/Minimum 6 characters/i),
     ).toBeInTheDocument();
 
     const emailInput = screen.getByLabelText('Email');
@@ -170,14 +179,11 @@ describe('AuthView', () => {
         session={GUEST_SESSION}
         onSessionChange={vi.fn()}
         onContinueAsGuest={vi.fn()}
+        scriptedOutcome="submitting"
       />,
     );
 
-    fireEvent.click(screen.getByText('Demo tools · Auth'));
-    fireEvent.click(screen.getByRole('button', { name: 'Use Ananya' }));
-    fireEvent.change(screen.getByLabelText('Demo outcome'), {
-      target: { value: 'submitting' },
-    });
+    fillAnanyaCredentials();
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
     const submitButton = screen.getByRole('button', { name: 'Submitting…' });
@@ -185,43 +191,41 @@ describe('AuthView', () => {
 
     const status = screen.getByTestId('auth-status-message');
     expect(status).toHaveAttribute('aria-live', 'polite');
-    expect(status).toHaveTextContent('Checking demo fixture session…');
-
-    // Changing outcome clears submitting lock so reviewers can inspect another state.
-    fireEvent.change(screen.getByLabelText('Demo outcome'), {
-      target: { value: 'success' },
-    });
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(status).toHaveTextContent('Checking session…');
   });
 
   it('renders fixture error state as non-color-only alert', () => {
+    const account = SYNTHETIC_ACCOUNTS[1];
+    expect(account).toBeDefined();
+
     render(
       <AuthView
         session={GUEST_SESSION}
         onSessionChange={vi.fn()}
         onContinueAsGuest={vi.fn()}
+        scriptedOutcome="error"
       />,
     );
 
-    fireEvent.click(screen.getByText('Demo tools · Auth'));
-    fireEvent.click(screen.getByRole('button', { name: 'Use Rohan' }));
-    fireEvent.change(screen.getByLabelText('Demo outcome'), {
-      target: { value: 'error' },
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: account!.user.email },
+    });
+    fireEvent.change(screen.getByLabelText('Passphrase'), {
+      target: { value: account!.demoPassphraseHint },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
     const alert = screen.getByTestId('auth-error-alert');
     expect(alert).toHaveAttribute('role', 'alert');
     expect(alert).toHaveTextContent('Error:');
-    expect(alert).toHaveTextContent('Demo fixture error: sign-in failed.');
+    expect(alert).toHaveTextContent('Sign-in failed. Please try again.');
   });
 
   it('completes sign-in flow to signed-in fan view and signs out back to guest', () => {
     const onClose = vi.fn();
     render(<StatefulAuthHarness onClose={onClose} />);
 
-    fireEvent.click(screen.getByText('Demo tools · Auth'));
-    fireEvent.click(screen.getByRole('button', { name: 'Use Ananya' }));
+    fillAnanyaCredentials();
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
     const profile = screen.getByTestId('auth-signed-in');

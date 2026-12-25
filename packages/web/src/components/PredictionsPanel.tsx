@@ -1,11 +1,9 @@
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import {
   LEADERBOARD_FIXTURE_EMPTY,
   LEADERBOARD_FIXTURE_POPULATED,
-  LEADERBOARD_POLICY_NOTE,
   NEXT_OVER_CONTEXT,
   PREDICTION_BUCKETS,
-  PREDICTION_STATE_OPTIONS,
   type LeaderboardView,
   type PredictionBucket,
   type PredictionState,
@@ -19,11 +17,11 @@ export interface PredictionsPanelProps {
   /** 1-based over currently in progress (e.g. 2 during 1.2 overs -> target Over 3). */
   readonly currentOver?: number | undefined;
   readonly matchId?: string | undefined;
-  /** Optional live timeline controls passed from App so Predict renders one disclosure. */
-  readonly demoTimelineSlot?: ReactNode | undefined;
+  /** Test seam for locked/rejected/submitting UI that is otherwise unreachable. */
+  readonly previewState?: PredictionState | undefined;
+  readonly previewBucket?: PredictionBucket | undefined;
+  readonly previewLeaderboardView?: LeaderboardView | undefined;
 }
-
-const DEFAULT_DEMO_BUCKET: PredictionBucket = '6-10';
 
 interface StatusMeta {
   readonly label: string;
@@ -58,11 +56,19 @@ export function PredictionsPanel({
   onRequestAuth,
   currentOver,
   matchId,
-  demoTimelineSlot,
+  previewState,
+  previewBucket,
+  previewLeaderboardView,
 }: PredictionsPanelProps) {
-  const [predictionState, setPredictionState] = useState<PredictionState>('open');
-  const [selectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
-  const [leaderboardView, setLeaderboardView] = useState<LeaderboardView>('populated');
+  const [internalPredictionState, setPredictionState] = useState<PredictionState>('open');
+  const [internalSelectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
+  const predictionState = previewState ?? internalPredictionState;
+  const selectedBucket =
+    previewBucket ??
+    (previewState !== undefined && previewState !== 'open'
+      ? (internalSelectedBucket ?? '6-10')
+      : internalSelectedBucket);
+  const leaderboardView = previewLeaderboardView ?? 'populated';
 
   const targetOver =
     currentOver !== undefined
@@ -82,19 +88,6 @@ export function PredictionsPanel({
     leaderboardView === 'populated'
       ? LEADERBOARD_FIXTURE_POPULATED
       : LEADERBOARD_FIXTURE_EMPTY;
-
-  const handleSelectScenario = (nextState: PredictionState) => {
-    setPredictionState(nextState);
-
-    if (nextState === 'open') {
-      setSelectedBucket(null);
-      return;
-    }
-
-    if (selectedBucket === null) {
-      setSelectedBucket(DEFAULT_DEMO_BUCKET);
-    }
-  };
 
   const handleBucketChange = (bucket: PredictionBucket) => {
     if (inputsDisabled) {
@@ -267,12 +260,7 @@ export function PredictionsPanel({
                 no-ball.
               </li>
               <li>One pick per fan per over. Once accepted, your pick is final.</li>
-              <li>
-                10 points for the exact range.{' '}
-                <span className="open-note">
-                  Neighboring-bucket payout is open (D08).
-                </span>
-              </li>
+              <li>10 points for the exact range.</li>
             </ul>
           </details>
           <p className="lock-rule">
@@ -284,7 +272,7 @@ export function PredictionsPanel({
         <section className="leaderboard" aria-label="Leaderboard">
           <div className="leaderboard__head">
             <h3 className="leaderboard__title">Leaderboard</h3>
-            <p className="leaderboard__sub">Demo match standings</p>
+            <p className="leaderboard__sub">Match standings</p>
           </div>
 
           {leaderboardView === 'empty' || leaderboardRows.length === 0 ? (
@@ -301,9 +289,7 @@ export function PredictionsPanel({
           ) : (
             <div className="leaderboard-table-wrap">
               <table className="leaderboard-table" data-testid="leaderboard-table">
-                <caption className="sr-only">
-                  Demo match leaderboard (supplied fixture ranks and points)
-                </caption>
+                <caption className="sr-only">Match leaderboard</caption>
                 <thead>
                   <tr>
                     <th scope="col" className="leaderboard-table__rank">
@@ -349,75 +335,6 @@ export function PredictionsPanel({
           )}
         </section>
       </div>
-
-      <details className="demo">
-        <summary>
-          <span>Demo tools &amp; registry notes</span>
-        </summary>
-        <div className="demo__body">
-          {demoTimelineSlot}
-
-          <div className="demo__section">
-            <h3 className="demo__heading">Fixture states</h3>
-            <div
-              className="demo__group"
-              role="group"
-              aria-label="Demo prediction states"
-            >
-              <span className="demo__label">Prediction state</span>
-              <div className="demo__actions">
-                {PREDICTION_STATE_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={`btn btn--secondary demo__btn${predictionState === option.value ? ' demo__btn--active' : ''}`}
-                    aria-pressed={predictionState === option.value}
-                    onClick={() => handleSelectScenario(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="demo__group" role="group" aria-label="Leaderboard view">
-              <span className="demo__label">Leaderboard view</span>
-              <div className="demo__actions">
-                <button
-                  type="button"
-                  className={`btn btn--secondary demo__btn${leaderboardView === 'populated' ? ' demo__btn--active' : ''}`}
-                  aria-pressed={leaderboardView === 'populated'}
-                  onClick={() => setLeaderboardView('populated')}
-                >
-                  Populated
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn--secondary demo__btn${leaderboardView === 'empty' ? ' demo__btn--active' : ''}`}
-                  aria-pressed={leaderboardView === 'empty'}
-                  onClick={() => setLeaderboardView('empty')}
-                >
-                  Empty
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="demo__registry">
-            <h3 className="demo__heading">Registry notes</h3>
-            <p className="demo__note" data-testid="demo-fixture-banner">
-              <strong>Demo / synthetic fixture.</strong>{' '}
-              {NEXT_OVER_CONTEXT.identityWindowNote}
-            </p>
-            <ul>
-              <li>{NEXT_OVER_CONTEXT.lockRuleNote}</li>
-              <li>{NEXT_OVER_CONTEXT.immutabilityNote}</li>
-              <li>{NEXT_OVER_CONTEXT.scoringRuleNote}</li>
-              <li>{LEADERBOARD_POLICY_NOTE}</li>
-            </ul>
-          </div>
-        </div>
-      </details>
     </div>
   );
 }

@@ -115,19 +115,19 @@ export function validateAuthInput(
 
   const nameError =
     mode === 'signup' && trimmedName.length === 0
-      ? 'Enter a display name for the demo profile.'
+      ? 'Enter a display name.'
       : undefined;
 
   let emailError: string | undefined;
   if (trimmedEmail.length === 0) {
-    emailError = 'Enter a demo email address.';
+    emailError = 'Enter an email address.';
   } else if (!BASIC_EMAIL_PATTERN.test(trimmedEmail)) {
-    emailError = 'Enter a valid email format (for example, fan@demo.krikbuzz.local).';
+    emailError = 'Enter a valid email format.';
   }
 
   let passwordError: string | undefined;
   if (input.password.length === 0) {
-    passwordError = 'Enter a demo passphrase (not verified against any server).';
+    passwordError = 'Enter a passphrase.';
   } else if (input.password.length < DEMO_MIN_PASSWORD_LENGTH) {
     passwordError = `Enter a passphrase of at least ${DEMO_MIN_PASSWORD_LENGTH} characters.`;
   }
@@ -170,8 +170,8 @@ export function authenticateFixture(
       status: 'submitting',
       message:
         mode === 'signin'
-          ? 'Checking demo fixture session…'
-          : 'Creating synthetic demo profile…',
+          ? 'Checking session…'
+          : 'Creating account…',
     };
   }
 
@@ -180,8 +180,8 @@ export function authenticateFixture(
       status: 'error',
       message:
         mode === 'signin'
-          ? 'Demo fixture error: sign-in failed. No real credentials were checked.'
-          : 'Demo fixture error: sign-up could not be completed. No account was created.',
+          ? 'Sign-in failed. Please try again.'
+          : 'Sign-up could not be completed. No account was created.',
     };
   }
 

@@ -1,12 +1,13 @@
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { App } from '../src/App';
+import { DemoSurface } from '../src/demo/DemoSurface';
 import {
   BallFeed,
   filterCurrentOverBalls,
   isNearBottom,
 } from '../src/components/BallFeed';
+import { fixtureCommentaryProvider } from '../src/fan/aiFixtures';
 import { createScenarioState, SNAPSHOT_SEQ_12 } from '../src/fixtures';
 import type { BallRow, Clock, ScoreboardState } from '../src/types';
 
@@ -15,9 +16,9 @@ afterEach(() => {
   window.history.replaceState({}, '', '/');
 });
 
-describe('App scenario rendering', () => {
+describe('DemoSurface scenario rendering', () => {
   it('renders loading state before snapshot arrives', () => {
-    render(<App scenario="loading" />);
+    render(<DemoSurface scenario="loading" />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Connecting');
     expect(screen.getByTestId('scoreboard-loading')).toHaveTextContent(
@@ -29,7 +30,7 @@ describe('App scenario rendering', () => {
   });
 
   it('renders empty snapshot (lastSeq: 0) with 0/0, 0.0 overs, Unavailable RR, and empty feed message', () => {
-    render(<App scenario="empty" />);
+    render(<DemoSurface scenario="empty" />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Connected');
     expect(screen.getByTestId('score-value')).toHaveTextContent('0/0');
@@ -39,7 +40,7 @@ describe('App scenario rendering', () => {
   });
 
   it('renders snapshot-12 with 10/1, 1.2 overs, 7.50 RR, and only current over (Over 2) rows', () => {
-    render(<App scenario="snapshot-12" />);
+    render(<DemoSurface scenario="snapshot-12" />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Connected');
     expect(screen.getByTestId('score-value')).toHaveTextContent('10/1');
@@ -60,7 +61,7 @@ describe('App scenario rendering', () => {
   });
 
   it('renders reconnecting state holding 11/1 inside ConnectionBadge without separate notice block', () => {
-    render(<App scenario="reconnecting" />);
+    render(<DemoSurface scenario="reconnecting" />);
 
     expect(screen.getByRole('status')).toHaveTextContent(
       'Reconnecting · Last confirmed 11/1',
@@ -80,7 +81,7 @@ describe('App scenario rendering', () => {
   });
 
   it('renders connected converged state (18/1, 1.5 overs, 9.82 RR) showing current over (seq 9-16) without Caught up text', () => {
-    render(<App scenario="connected" />);
+    render(<DemoSurface scenario="connected" />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Connected');
     expect(screen.queryByText(/caught up/i)).not.toBeInTheDocument();
@@ -96,7 +97,7 @@ describe('App scenario rendering', () => {
   });
 
   it('renders first-load error state with Retry button and recovers cleanly when Retry is activated', async () => {
-    render(<App scenario="error" />);
+    render(<DemoSurface scenario="error" />);
 
     expect(screen.getByRole('status')).toHaveTextContent('Disconnected');
     expect(screen.getByTestId('scoreboard-error')).toHaveTextContent(
@@ -123,7 +124,7 @@ describe('App scenario rendering', () => {
 
 describe('App accessibility and live timeline', () => {
   it('scopes aria-live="polite" strictly to ConnectionBadge and never wraps Scoreboard or BallFeed', () => {
-    const { container } = render(<App scenario="connected" />);
+    const { container } = render(<DemoSurface scenario="connected" />);
 
     const politeRegions = container.querySelectorAll('[aria-live="polite"]');
     expect(politeRegions).toHaveLength(1);
@@ -143,7 +144,7 @@ describe('App accessibility and live timeline', () => {
   });
 
   it('preserves focus on interactive controls across live ball rerenders', async () => {
-    render(<App scenario="live" />);
+    render(<DemoSurface />);
 
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent('Connected');
@@ -164,7 +165,7 @@ describe('App accessibility and live timeline', () => {
   });
 
   it('executes full live timeline: seq 13 wide, disconnect holding 11/1, online replay 14-16, and duplicate 14 suppression', async () => {
-    render(<App />);
+    render(<DemoSurface />);
 
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent('Connected');
@@ -323,7 +324,13 @@ describe('BallFeed current-over filtering, scrolling, and error retry', () => {
       clearTimeout() {},
     };
 
-    render(<BallFeed state={createScenarioState('connected')} clock={fakeClock} />);
+    render(
+      <BallFeed
+        state={createScenarioState('connected')}
+        clock={fakeClock}
+        commentaryProvider={fixtureCommentaryProvider}
+      />,
+    );
     const list = screen.getByTestId('ball-list');
 
     let currentScrollTop = 0;

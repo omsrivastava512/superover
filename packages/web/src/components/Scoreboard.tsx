@@ -20,8 +20,7 @@ export function Scoreboard({ state, onRetry }: ScoreboardProps) {
     connectionStatus,
   } = state;
 
-  const matchTitle =
-    matchId !== null ? (matchId === 'demo' ? 'Demo Match' : matchId) : 'Demo Match';
+  const matchTitle = matchId !== null && matchId !== 'demo' ? matchId : 'Match';
   const inningsNumber = innings ?? 1;
 
   return (

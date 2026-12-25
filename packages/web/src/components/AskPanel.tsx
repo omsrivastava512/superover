@@ -5,44 +5,46 @@ import {
   type AskFixtureResult,
   type AskPreset,
   type AskStatus,
-} from '../fan/aiFixtures';
+} from '../fan/askFixtures';
 import '../styles/ai.css';
 
 export interface AskPanelProps {
   readonly isSignedIn: boolean;
   readonly onRequestAuth: () => void;
+  /** Test seam for pending/error preview states. */
+  readonly previewStatus?: AskStatus | undefined;
 }
-
-const PREVIEW_STATES: readonly {
-  readonly value: AskStatus;
-  readonly label: string;
-}[] = [
-  { value: 'idle', label: 'Idle' },
-  { value: 'pending', label: 'Pending' },
-  { value: 'answered', label: 'Answered' },
-  { value: 'insufficient-data', label: 'Insufficient data' },
-  { value: 'error', label: 'Error' },
-];
 
 const STATUS_BADGE_LABELS: Readonly<
   Record<Exclude<AskStatus, 'idle'>, string>
 > = {
   pending: 'Checking',
-  answered: 'Demo fixture',
+  answered: 'Answered',
   'insufficient-data': 'Insufficient data',
-  error: 'Demo service unavailable',
+  error: 'Unavailable',
 };
 
-export function AskPanel({ isSignedIn, onRequestAuth }: AskPanelProps) {
+export function AskPanel({
+  isSignedIn,
+  onRequestAuth,
+  previewStatus,
+}: AskPanelProps) {
   const inputId = useId();
   const errorId = useId();
 
   const [question, setQuestion] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [previewState, setPreviewState] = useState<AskStatus>('idle');
-  const [result, setResult] = useState<AskFixtureResult>(() =>
-    matchAskFixture('', 'idle'),
+  const [previewState, setPreviewState] = useState<AskStatus>(
+    previewStatus ?? 'idle',
   );
+  const [result, setResult] = useState<AskFixtureResult>(() =>
+    matchAskFixture('', previewStatus ?? 'idle'),
+  );
+  const activeStatus = previewStatus ?? previewState;
+  const activeResult =
+    previewStatus !== undefined
+      ? matchAskFixture(question, previewStatus)
+      : result;
 
   function applyState(nextStatus: AskStatus, nextQuestion: string): void {
     setPreviewState(nextStatus);
@@ -70,17 +72,12 @@ export function AskPanel({ isSignedIn, onRequestAuth }: AskPanelProps) {
     setResult(matchAskFixture(preset.question, preset.outcome));
   }
 
-  function handlePreviewClick(status: AskStatus): void {
-    setValidationError(null);
-    applyState(status, question);
-  }
-
   function handleTryAgain(): void {
     setValidationError(null);
     applyState('idle', question);
   }
 
-  const isPending = previewState === 'pending';
+  const isPending = activeStatus === 'pending';
   const activePresetQuestion = question.trim().toLowerCase();
 
   return (
@@ -95,7 +92,6 @@ export function AskPanel({ isSignedIn, onRequestAuth }: AskPanelProps) {
               <label className="ask-form__label" htmlFor={inputId}>
                 Your question
               </label>
-              <span className="ai-badge ai-badge--demo">Demo / scripted Q&amp;A</span>
             </div>
             <div className="input-row">
               <input
@@ -142,39 +138,37 @@ export function AskPanel({ isSignedIn, onRequestAuth }: AskPanelProps) {
         <section
           className="ledger answer"
           aria-label="Match answer"
-          data-state={result.status}
-          data-testid={`ask-response-${result.status}`}
-          data-status={result.status}
-          role={result.status === 'error' ? 'alert' : result.status !== 'idle' ? 'status' : undefined}
-          aria-live={result.status !== 'error' && result.status !== 'idle' ? 'polite' : undefined}
+          data-state={activeResult.status}
+          data-testid={`ask-response-${activeResult.status}`}
+          data-status={activeResult.status}
+          role={activeResult.status === 'error' ? 'alert' : activeResult.status !== 'idle' ? 'status' : undefined}
+          aria-live={activeResult.status !== 'error' && activeResult.status !== 'idle' ? 'polite' : undefined}
         >
           <div className="ledger__head">
             <h3 className="ledger__title">Answer</h3>
-            {result.status !== 'idle' ? (
+            {activeResult.status !== 'idle' ? (
               <span
                 className={`state-tag${
-                  result.status === 'answered'
+                  activeResult.status === 'answered'
                     ? ' state-tag--green'
-                    : result.status === 'error'
+                    : activeResult.status === 'error'
                       ? ' state-tag--rose'
                       : ' state-tag--amber'
                 }`}
               >
-                {STATUS_BADGE_LABELS[result.status]}
+                {STATUS_BADGE_LABELS[activeResult.status]}
               </span>
-            ) : (
-              <span className="state-tag">Demo fixture</span>
-            )}
+            ) : null}
           </div>
 
-          <div className={`answer-body ai-response--${result.status}`}>
-            <p className="answer-body__text">{result.text}</p>
+          <div className={`answer-body ai-response--${activeResult.status}`}>
+            <p className="answer-body__text">{activeResult.text}</p>
 
-            {result.note !== undefined ? (
-              <p className="answer-source">{result.note}</p>
+            {activeResult.note !== undefined ? (
+              <p className="answer-source">{activeResult.note}</p>
             ) : null}
 
-            {result.status === 'error' ? (
+            {activeResult.status === 'error' ? (
               <button
                 type="button"
                 className="btn btn--secondary ai-response__retry"
@@ -221,7 +215,7 @@ export function AskPanel({ isSignedIn, onRequestAuth }: AskPanelProps) {
           {!isSignedIn ? (
             <div className="ask-guest" data-testid="ask-guest-note">
               <p>
-                Guests can ask questions in this demo (D11 open).
+                Guests can ask questions. Sign in to keep your session.
               </p>
               <button
                 type="button"
@@ -233,30 +227,6 @@ export function AskPanel({ isSignedIn, onRequestAuth }: AskPanelProps) {
             </div>
           ) : null}
         </section>
-      </div>
-
-      <div className="ask-preview-strip">
-        <span className="ask-section__label">Preview state</span>
-        <div className="ask-state-switcher" role="group" aria-label="Preview state">
-          {PREVIEW_STATES.map((stateOption) => {
-            const isSelected = previewState === stateOption.value;
-            return (
-              <button
-                key={stateOption.value}
-                type="button"
-                className={
-                  isSelected
-                    ? 'btn btn--secondary ask-state-btn ask-state-btn--active'
-                    : 'btn btn--ghost ask-state-btn'
-                }
-                aria-pressed={isSelected}
-                onClick={() => handlePreviewClick(stateOption.value)}
-              >
-                {stateOption.label}
-              </button>
-            );
-          })}
-        </div>
       </div>
     </section>
   );
