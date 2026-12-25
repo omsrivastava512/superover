@@ -65,7 +65,7 @@ describe('authenticateFixture', () => {
     if (result.status === 'validation-error') {
       expect(result.fieldErrors.name).toBeDefined();
       expect(result.fieldErrors.email).toBeDefined();
-      expect(result.fieldErrors.password).toMatch(/I03 is open/i);
+      expect(result.fieldErrors.password).toMatch(/at least 6 characters/i);
     }
   });
 });
@@ -80,16 +80,16 @@ describe('AuthView', () => {
       />,
     );
 
-    expect(screen.getByTestId('auth-demo-badge')).toHaveTextContent('Demo-only');
+    expect(screen.getByTestId('auth-demo-badge')).toHaveTextContent('Demo session');
     expect(
-      screen.getByText(/Account rules \(I03\).*B02/i),
+      screen.getByText(/I03–I05 and B02 remain open/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/demo-only placeholder; I03 is open/i),
+      screen.getByText(/Minimum 6 characters in this demo. Account rules stay open/i),
     ).toBeInTheDocument();
 
     const emailInput = screen.getByLabelText('Email');
-    const passwordInput = screen.getByLabelText('Passphrase (demo only)');
+    const passwordInput = screen.getByLabelText('Passphrase');
 
     expect(emailInput.id).not.toBe('');
     expect(passwordInput.id).not.toBe('');
@@ -138,11 +138,11 @@ describe('AuthView', () => {
     fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'meera@demo.krikbuzz.local' },
     });
-    fireEvent.change(screen.getByLabelText('Passphrase (demo only)'), {
+    fireEvent.change(screen.getByLabelText('Passphrase'), {
       target: { value: 'demo-pass' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create demo account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
     expect(nameInput).toHaveAttribute('aria-invalid', 'true');
     const nameError = screen.getByTestId('auth-name-error');
@@ -173,6 +173,7 @@ describe('AuthView', () => {
       />,
     );
 
+    fireEvent.click(screen.getByText('Demo tools · Auth'));
     fireEvent.click(screen.getByRole('button', { name: 'Use Ananya' }));
     fireEvent.change(screen.getByLabelText('Demo outcome'), {
       target: { value: 'submitting' },
@@ -202,6 +203,7 @@ describe('AuthView', () => {
       />,
     );
 
+    fireEvent.click(screen.getByText('Demo tools · Auth'));
     fireEvent.click(screen.getByRole('button', { name: 'Use Rohan' }));
     fireEvent.change(screen.getByLabelText('Demo outcome'), {
       target: { value: 'error' },
@@ -218,6 +220,7 @@ describe('AuthView', () => {
     const onClose = vi.fn();
     render(<StatefulAuthHarness onClose={onClose} />);
 
+    fireEvent.click(screen.getByText('Demo tools · Auth'));
     fireEvent.click(screen.getByRole('button', { name: 'Use Ananya' }));
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
@@ -226,7 +229,7 @@ describe('AuthView', () => {
     expect(profile).toHaveTextContent('ananya@demo.krikbuzz.local');
     expect(screen.getByTestId('auth-role-badge')).toHaveTextContent('Role: fan');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Return to match centre' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Return to match' }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
@@ -243,7 +246,7 @@ describe('AuthView', () => {
       />,
     );
 
-    const section = screen.getByRole('region', { name: 'Fan Account (Demo)' });
+    const section = screen.getByRole('region', { name: 'Fan account' });
     expect(section.closest('[aria-live]')).toBeNull();
     expect(container.querySelectorAll('[aria-live]')).toHaveLength(0);
   });

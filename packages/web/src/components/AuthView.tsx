@@ -167,80 +167,115 @@ export function AuthView({
       ? `${passwordHintId} ${passwordErrorId}`
       : passwordHintId;
 
+  const demoTools = (
+    <details className="demo auth-demo">
+      <summary>Demo tools · Auth</summary>
+      <div className="demo__body demo__body--single">
+        {session.status !== 'signed-in' ? (
+          <>
+            <div className="demo__section">
+              <label className="demo__label" htmlFor={outcomeSelectId}>
+                Demo outcome
+              </label>
+              <select
+                id={outcomeSelectId}
+                className="auth-select"
+                value={scriptedOutcome}
+                onChange={(event) =>
+                  handleOutcomeChange(event.target.value as AuthOutcome)
+                }
+              >
+                {(Object.keys(OUTCOME_LABELS) as AuthOutcome[]).map((outcome) => (
+                  <option key={outcome} value={outcome}>
+                    {OUTCOME_LABELS[outcome]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="demo__actions">
+              {SYNTHETIC_ACCOUNTS.map((account, index) => (
+                <button
+                  key={account.user.id}
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => handleFillSyntheticAccount(index)}
+                >
+                  Use {account.user.name.split(' ')[0]}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
+        <p className="demo__note">
+          Synthetic accounts stay in Demo tools. I03–I05 and B02 remain open.
+          Signup cannot assign admin.
+        </p>
+      </div>
+    </details>
+  );
+
   if (session.status === 'signed-in') {
     return (
-      <section className="card auth-card" aria-labelledby={headingId}>
-        <div className="card__header auth-card__header">
-          <div className="auth-card__heading-group">
-            <h2 id={headingId} className="card__title">
-              Demo Fan Session
+      <>
+        <section className="card auth-card" aria-labelledby={headingId}>
+          <div className="auth-card__header">
+            <h2 id={headingId} className="auth-card__title">
+              Signed in
             </h2>
-            <p className="card__meta">
-              Synthetic in-memory session only. No tokens or storage used.
+            <span className="auth-badge auth-badge--fan" data-testid="auth-demo-badge">
+              Fan
+            </span>
+          </div>
+
+          <div className="auth-profile" data-testid="auth-signed-in">
+            <div className="auth-profile__identity">
+              <p className="auth-profile__name">{session.user.name}</p>
+              <p className="auth-profile__email">{session.user.email}</p>
+            </div>
+            <span className="auth-role-badge" data-testid="auth-role-badge">
+              Role: {session.user.role}
+            </span>
+          </div>
+
+          {statusMessage !== null ? (
+            <p className="auth-feedback auth-feedback--info" aria-live="polite">
+              {statusMessage}
             </p>
+          ) : null}
+
+          <div className="auth-actions">
+            <button
+              type="button"
+              className="btn btn--action"
+              onClick={onClose ?? onContinueAsGuest}
+            >
+              Return to match
+            </button>
+            <button
+              type="button"
+              className="btn btn--secondary"
+              onClick={handleSignOut}
+            >
+              Sign out
+            </button>
           </div>
-          <span className="auth-badge" data-testid="auth-demo-badge">
-            Demo-only
-          </span>
-        </div>
-
-        <div className="auth-profile" data-testid="auth-signed-in">
-          <div className="auth-profile__identity">
-            <p className="auth-profile__name">{session.user.name}</p>
-            <p className="auth-profile__email">{session.user.email}</p>
-          </div>
-          <span className="auth-role-badge" data-testid="auth-role-badge">
-            Role: {session.user.role}
-          </span>
-        </div>
-
-        {statusMessage !== null ? (
-          <p className="auth-feedback auth-feedback--info" aria-live="polite">
-            {statusMessage}
-          </p>
-        ) : null}
-
-        <div className="auth-actions">
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={onClose ?? onContinueAsGuest}
-          >
-            Return to match centre
-          </button>
-          <button
-            type="button"
-            className="btn btn--secondary"
-            onClick={handleSignOut}
-          >
-            Sign out
-          </button>
-        </div>
-      </section>
+        </section>
+        {demoTools}
+      </>
     );
   }
 
   return (
+    <>
     <section className="card auth-card" aria-labelledby={headingId}>
-      <div className="card__header auth-card__header">
-        <div className="auth-card__heading-group">
-          <h2 id={headingId} className="card__title">
-            Fan Account (Demo)
-          </h2>
-          <p className="card__meta">
-            Synthetic in-memory session only: no real passwords, tokens,
-            localStorage, or network calls.
-          </p>
-        </div>
+      <div className="auth-card__header">
+        <h2 id={headingId} className="auth-card__title">
+          Fan account
+        </h2>
         <span className="auth-badge" data-testid="auth-demo-badge">
-          Demo-only
+          Demo session
         </span>
       </div>
-
-      <p className="auth-disclosure">
-        Account rules (I03), identity owner (I04), session lifecycle (I05), and
-        view placement (B02) remain open in the decision registry.
-      </p>
 
       <div
         className="auth-tabs"
@@ -371,7 +406,7 @@ export function AuthView({
 
           <div className="auth-field">
             <label className="auth-label" htmlFor={passwordInputId}>
-              Passphrase (demo only)
+              Passphrase
             </label>
             <input
               id={passwordInputId}
@@ -393,8 +428,8 @@ export function AuthView({
               }}
             />
             <p id={passwordHintId} className="auth-field-hint">
-              Minimum {DEMO_MIN_PASSWORD_LENGTH} characters (demo-only
-              placeholder; I03 is open).
+              Minimum {DEMO_MIN_PASSWORD_LENGTH} characters in this demo. Account
+              rules stay open.
             </p>
             {fieldErrors.password !== undefined ? (
               <p
@@ -408,26 +443,6 @@ export function AuthView({
                 {fieldErrors.password}
               </p>
             ) : null}
-          </div>
-
-          <div className="auth-field auth-field--outcome">
-            <label className="auth-label" htmlFor={outcomeSelectId}>
-              Demo outcome
-            </label>
-            <select
-              id={outcomeSelectId}
-              className="auth-select"
-              value={scriptedOutcome}
-              onChange={(event) =>
-                handleOutcomeChange(event.target.value as AuthOutcome)
-              }
-            >
-              {(Object.keys(OUTCOME_LABELS) as AuthOutcome[]).map((outcome) => (
-                <option key={outcome} value={outcome}>
-                  {OUTCOME_LABELS[outcome]}
-                </option>
-              ))}
-            </select>
           </div>
 
           {errorMessage !== null ? (
@@ -459,14 +474,14 @@ export function AuthView({
           <div className="auth-actions">
             <button
               type="submit"
-              className="btn btn--primary"
+              className="btn btn--action"
               disabled={isSubmitting}
             >
               {isSubmitting
                 ? 'Submitting…'
                 : mode === 'signin'
                   ? 'Sign in'
-                  : 'Create demo account'}
+                  : 'Create account'}
             </button>
             <button
               type="button"
@@ -481,33 +496,14 @@ export function AuthView({
                 className="btn btn--ghost"
                 onClick={onClose}
               >
-                Close
+                Back to match
               </button>
             ) : null}
           </div>
         </form>
-
-        <div className="auth-fixtures" aria-label="Synthetic demo accounts">
-          <p className="auth-fixtures__title">Synthetic demo accounts</p>
-          <ul className="auth-fixtures__list">
-            {SYNTHETIC_ACCOUNTS.map((account, index) => (
-              <li key={account.user.id} className="auth-fixtures__item">
-                <span className="auth-fixtures__meta">
-                  <strong>{account.user.name}</strong> ({account.user.email}) ·
-                  hint: <code>{account.demoPassphraseHint}</code>
-                </span>
-                <button
-                  type="button"
-                  className="btn btn--ghost auth-fixtures__fill"
-                  onClick={() => handleFillSyntheticAccount(index)}
-                >
-                  Use {account.user.name.split(' ')[0]}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
       </div>
     </section>
+    {demoTools}
+    </>
   );
 }

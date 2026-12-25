@@ -64,12 +64,13 @@ describe('Match centre integration', () => {
 
     // Sign in with synthetic demo account
     const authWorkspace = screen.getByTestId('auth-workspace');
+    fireEvent.click(within(authWorkspace).getByText('Demo tools · Auth'));
     fireEvent.click(within(authWorkspace).getByRole('button', { name: 'Use Ananya' }));
     fireEvent.click(within(authWorkspace).getByRole('button', { name: 'Sign in' }));
     expect(screen.getByTestId('auth-signed-in')).toHaveTextContent('Ananya Rao');
 
-    // Return to match centre -> Predictions unlocked
-    fireEvent.click(screen.getByRole('button', { name: 'Return to match centre' }));
+    // Return to match -> Predictions unlocked
+    fireEvent.click(screen.getByRole('button', { name: 'Return to match' }));
     expect(screen.getByTestId('session-control')).toHaveTextContent('Ananya Rao');
     expect(screen.getByTestId('predictions-panel')).toBeInTheDocument();
     expect(screen.queryByTestId('guest-prompt')).not.toBeInTheDocument();

@@ -264,46 +264,61 @@ export function BallFeed({
   return (
     <section className="live-feed" aria-label="Live feed">
       {!hasSnapshot && loadStatus === 'loading' ? (
-        <div
-          className="card state-panel state-panel--loading"
-          data-testid="feed-loading"
-          aria-busy="true"
-        >
-          <div className="skeleton skeleton--row" aria-hidden="true" />
-          <div className="skeleton skeleton--row" aria-hidden="true" />
-          <div className="skeleton skeleton--row" aria-hidden="true" />
-          <p className="state-panel__text">Waiting for ball-by-ball timeline…</p>
-        </div>
+        <section className="ledger" aria-label="Delivery history">
+          <div className="ledger__head">
+            <h3 className="ledger__title">Ball by ball</h3>
+            <span className="ledger__meta">Waiting</span>
+          </div>
+          <div
+            className="state-block"
+            data-testid="feed-loading"
+            aria-busy="true"
+          >
+            <h4 className="state-block__title">Waiting for ball-by-ball timeline…</h4>
+            <p className="state-block__text">
+              Deliveries appear here after the snapshot loads.
+            </p>
+          </div>
+        </section>
       ) : null}
 
       {!hasSnapshot && loadStatus === 'error' ? (
-        <div className="card state-panel state-panel--error" data-testid="feed-error">
-          <p className="state-panel__title">Live feed unavailable</p>
-          <p className="state-panel__text">
-            {errorMessage ?? 'Live feed is unavailable until the match snapshot loads.'}
-          </p>
-          {onRetry !== undefined ? (
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={onRetry}
-            >
-              Retry feed
-            </button>
-          ) : null}
-        </div>
+        <section className="ledger" aria-label="Delivery history">
+          <div className="ledger__head">
+            <h3 className="ledger__title">Ball by ball</h3>
+            <span className="ledger__meta">Unavailable</span>
+          </div>
+          <div className="state-block state-block--error" data-testid="feed-error">
+            <h4 className="state-block__title">Live feed unavailable</h4>
+            <p className="state-block__text">
+              {errorMessage ?? 'Unable to load match snapshot.'}
+            </p>
+            {onRetry !== undefined ? (
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={onRetry}
+              >
+                Retry feed
+              </button>
+            ) : null}
+          </div>
+        </section>
       ) : null}
 
       {hasSnapshot && currentOverBalls.length === 0 ? (
-        <div
-          className="ledger card state-panel state-panel--empty"
-          data-testid="feed-empty"
-        >
-          <p className="state-panel__title">No deliveries yet</p>
-          <p className="state-panel__text">
-            Ball-by-ball updates for the current over will appear here once play begins.
-          </p>
-        </div>
+        <section className="ledger" aria-label="Delivery history">
+          <div className="ledger__head">
+            <h3 className="ledger__title">Ball by ball</h3>
+            <span className="ledger__meta">0 deliveries</span>
+          </div>
+          <div className="empty-block" data-testid="feed-empty">
+            <h4 className="state-block__title">No deliveries yet</h4>
+            <p className="state-block__text">
+              Ball-by-ball updates for the current over will appear here once play begins.
+            </p>
+          </div>
+        </section>
       ) : null}
 
       {hasSnapshot &&

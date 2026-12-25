@@ -50,10 +50,11 @@ export function Scoreboard({ state, onRetry }: ScoreboardProps) {
         <div
           className="scoreboard__state scoreboard__state--loading"
           data-testid="scoreboard-loading"
+          aria-busy="true"
         >
           <div className="scoreboard__skeleton scoreboard__skeleton--score" aria-hidden="true" />
           <div className="scoreboard__skeleton scoreboard__skeleton--meta" aria-hidden="true" />
-          <p className="scoreboard__state-text">Loading match snapshot…</p>
+          <p className="sr-only">Loading match snapshot…</p>
         </div>
       ) : null}
 
@@ -62,17 +63,23 @@ export function Scoreboard({ state, onRetry }: ScoreboardProps) {
           className="scoreboard__state scoreboard__state--error"
           data-testid="scoreboard-error"
         >
-          <p className="scoreboard__state-title">Unable to load match</p>
+          <div className="scoreboard__error-head">
+            <h2 className="scoreboard__state-title">Unable to load match</h2>
+            <button
+              type="button"
+              className="scoreboard__retry"
+              aria-label="Retry"
+              onClick={onRetry}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M20 12a8 8 0 1 1-2.2-5.5" />
+                <path d="M20 5v5h-5" />
+              </svg>
+            </button>
+          </div>
           <p className="scoreboard__state-text">
             {errorMessage ?? 'Unable to load match snapshot.'}
           </p>
-          <button
-            type="button"
-            className="btn btn--action"
-            onClick={onRetry}
-          >
-            Retry
-          </button>
         </div>
       ) : null}
 

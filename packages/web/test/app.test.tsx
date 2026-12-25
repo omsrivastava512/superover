@@ -359,11 +359,16 @@ describe('BallFeed current-over filtering, scrolling, and error retry', () => {
     expect(currentScrollTop).toBe(501);
   });
 
-  it('renders skeleton shimmer loading state and retryable feed error state', () => {
+  it('renders waiting feed loading state and retryable feed error state', () => {
     const loadingState = createScenarioState('loading');
     const { rerender } = render(<BallFeed state={loadingState} />);
     expect(screen.getByTestId('feed-loading')).toHaveAttribute('aria-busy', 'true');
-    expect(document.querySelectorAll('.skeleton--row')).toHaveLength(3);
+    expect(screen.getByTestId('feed-loading')).toHaveTextContent(
+      'Waiting for ball-by-ball timeline…',
+    );
+    expect(screen.getByTestId('feed-loading')).toHaveTextContent(
+      'Deliveries appear here after the snapshot loads.',
+    );
 
     const onRetry = vi.fn();
     const errorState: ScoreboardState = createScenarioState('error');

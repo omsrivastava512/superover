@@ -456,23 +456,21 @@ export function App({ scenario }: AppProps) {
         {isAuthOpen ? (
           <div className="auth-workspace" data-testid="auth-workspace">
             <section
-              className="card compact-score-bar"
+              className="compact-score-bar"
               aria-label="Live score summary"
               data-testid="compact-score-bar"
             >
               {displayedState.hasSnapshot ? (
                 <div className="compact-score-bar__metrics">
-                  <span
+                  <strong
                     className="compact-score-bar__score tabular-nums"
                     data-testid="compact-score-value"
                   >
                     {displayedState.runs}/{displayedState.wickets}
-                  </span>
+                  </strong>
                   <span className="compact-score-bar__meta tabular-nums">
-                    {formatOvers(displayedState.legalBalls)} ov
-                  </span>
-                  <span className="compact-score-bar__meta tabular-nums">
-                    RR {formatRunRate(displayedState.runs, displayedState.legalBalls)}
+                    {formatOvers(displayedState.legalBalls)} ov · RR{' '}
+                    {formatRunRate(displayedState.runs, displayedState.legalBalls)}
                   </span>
                 </div>
               ) : (

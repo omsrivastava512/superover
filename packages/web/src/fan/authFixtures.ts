@@ -129,7 +129,7 @@ export function validateAuthInput(
   if (input.password.length === 0) {
     passwordError = 'Enter a demo passphrase (not verified against any server).';
   } else if (input.password.length < DEMO_MIN_PASSWORD_LENGTH) {
-    passwordError = `Use at least ${DEMO_MIN_PASSWORD_LENGTH} characters (demo-only placeholder; I03 is open).`;
+    passwordError = `Enter a passphrase of at least ${DEMO_MIN_PASSWORD_LENGTH} characters.`;
   }
 
   return {
