@@ -19,7 +19,7 @@ describe('PredictionsPanel — buckets and next-over context', () => {
         isSignedIn
         fanName="Ananya"
         onRequestAuth={vi.fn()}
-        currentOver={2}
+        legalBalls={8}
         matchId="m-demo-1"
       />,
     );
@@ -241,5 +241,163 @@ describe('PredictionsPanel — leaderboard views', () => {
       'No rankings yet',
     );
     expect(screen.queryByTestId('leaderboard-table')).not.toBeInTheDocument();
+  });
+});
+
+describe('PredictionsPanel — target-over calculation and innings-complete guard', () => {
+  it('renders the correct upcoming target over for legalBalls counts including final-over and completion boundaries', () => {
+    const cases: Array<[number, number | null, string?]> = [
+      [0, 2],
+      [1, 2],
+      [5, 2],
+      [6, 3],
+      [8, 3],
+      [12, 4],
+      [18, 5],
+      [23, 5],
+      [24, null, 'Final over in progress'],
+      [29, null, 'Final over in progress'],
+      [30, null, 'Innings complete'],
+      [31, null, 'Innings complete'],
+    ];
+
+    for (const [legalBalls, expectedOver, expectedClosedHeading] of cases) {
+      const { unmount } = render(
+        <PredictionsPanel
+          isSignedIn
+          onRequestAuth={vi.fn()}
+          legalBalls={legalBalls}
+        />,
+      );
+
+      if (expectedOver === null) {
+        expect(screen.getByText(expectedClosedHeading!)).toBeInTheDocument();
+        expect(screen.queryByTestId('prediction-status-badge')).not.toBeInTheDocument();
+        expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+      } else {
+        expect(screen.getByText(/Runs in Over/)).toHaveTextContent(
+          `Runs in Over ${expectedOver}`,
+        );
+      }
+
+      unmount();
+    }
+  });
+
+  it('shows Innings complete cleanly without leaking Open badge, stale prompts, or Over - copy', () => {
+    const { rerender } = render(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={30}
+      />,
+    );
+
+    expect(screen.getByText('Innings complete')).toBeInTheDocument();
+    expect(
+      screen.getByText('All overs are complete. No more predictions this innings.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('prediction-status-badge')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Choose a range to prepare your prediction/i),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Submit prediction' })).not.toBeInTheDocument();
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={30}
+        previewState="selected"
+      />,
+    );
+    expect(screen.queryByText(/Submit to lock in your pick/i)).not.toBeInTheDocument();
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={30}
+        previewState="submitted"
+      />,
+    );
+    expect(screen.getByTestId('prediction-submitted')).toHaveTextContent(
+      'Your pick is final.',
+    );
+    expect(screen.getByTestId('prediction-submitted')).not.toHaveTextContent('Over -');
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={30}
+        previewState="locked"
+      />,
+    );
+    expect(screen.getByTestId('prediction-locked')).toHaveTextContent(
+      'Picks are closed for this innings.',
+    );
+    expect(screen.getByTestId('prediction-locked')).not.toHaveTextContent('Over -');
+  });
+
+  it('closes predictions when all out (wickets >= 10) before 30 balls', () => {
+    render(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={12}
+        wickets={10}
+      />,
+    );
+
+    expect(screen.getByText('Innings complete')).toBeInTheDocument();
+    expect(
+      screen.getByText('All out. No more predictions this innings.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('prediction-status-badge')).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  });
+
+  it('handles non-finite inputs and currentOver >= 5 without rendering Over NaN or Over 6', () => {
+    const { rerender } = render(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={Number.NaN}
+      />,
+    );
+    expect(screen.getByText('Prediction unavailable')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Over NaN');
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        currentOver={Number.NaN}
+      />,
+    );
+    expect(screen.getByText('Prediction unavailable')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Over NaN');
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        currentOver={5}
+      />,
+    );
+    expect(screen.getByText('Final over in progress')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Over 6');
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        currentOver={6}
+      />,
+    );
+    expect(screen.getByText('Final over in progress')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Over 6');
   });
 });

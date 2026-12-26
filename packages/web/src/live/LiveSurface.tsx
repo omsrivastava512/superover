@@ -354,9 +354,14 @@ export function LiveSurface() {
                   isSignedIn={isSignedIn}
                   fanName={fanName}
                   onRequestAuth={handleOpenAuth}
-                  currentOver={
+                  legalBalls={
                     liveState.hasSnapshot
-                      ? Math.floor(liveState.legalBalls / 6) + 1
+                      ? liveState.legalBalls
+                      : undefined
+                  }
+                  wickets={
+                    liveState.hasSnapshot
+                      ? liveState.wickets
                       : undefined
                   }
                   matchId={liveState.matchId ?? undefined}

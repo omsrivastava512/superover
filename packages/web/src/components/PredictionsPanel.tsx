@@ -8,14 +8,27 @@ import {
   type PredictionBucket,
   type PredictionState,
 } from '../fan/predictionsFixtures';
+import {
+  ALL_OUT_WICKETS,
+  getNextTargetOver,
+  TOTAL_LEGAL_BALLS,
+  TOTAL_OVERS,
+} from '../scoreboard-metrics';
 import '../styles/predictions.css';
 
 export interface PredictionsPanelProps {
   readonly isSignedIn: boolean;
   readonly fanName?: string | undefined;
   readonly onRequestAuth: () => void;
-  /** 1-based over currently in progress (e.g. 2 during 1.2 overs -> target Over 3). */
+  /**
+   * 1-based over currently in progress (e.g. 2 during 1.2 overs -> targets Over 3).
+   * Ignored when `legalBalls` is supplied.
+   */
   readonly currentOver?: number | undefined;
+  /** Raw legal-balls count; when supplied, upcoming target over is derived from this (preferred). */
+  readonly legalBalls?: number | undefined;
+  /** Current wickets fallen; when 10 or more, the innings is complete (all out). */
+  readonly wickets?: number | undefined;
   readonly matchId?: string | undefined;
   /** Test seam for locked/rejected/submitting UI that is otherwise unreachable. */
   readonly previewState?: PredictionState | undefined;
@@ -50,11 +63,25 @@ function getBucketLabel(bucket: PredictionBucket | null): string {
   return match ? match.label : 'None selected';
 }
 
+/**
+ * Derive the next upcoming target over from a 1-based in-progress over number.
+ * Returns null for invalid values or once the final over is underway (no Over 6 in a 5-over innings).
+ */
+function deriveTargetOverFromCurrentOver(currentOver: number): number | null {
+  if (!Number.isFinite(currentOver) || currentOver < 1) {
+    return null;
+  }
+  const nextOver = Math.floor(currentOver) + 1;
+  return nextOver > TOTAL_OVERS ? null : nextOver;
+}
+
 export function PredictionsPanel({
   isSignedIn,
   fanName,
   onRequestAuth,
   currentOver,
+  legalBalls,
+  wickets,
   matchId,
   previewState,
   previewBucket,
@@ -70,19 +97,65 @@ export function PredictionsPanel({
       : internalSelectedBucket);
   const leaderboardView = previewLeaderboardView ?? 'populated';
 
-  const targetOver =
-    currentOver !== undefined
-      ? Math.floor(currentOver) + 1
-      : NEXT_OVER_CONTEXT.targetOver;
+  const isAllOut =
+    wickets !== undefined &&
+    Number.isFinite(wickets) &&
+    Math.floor(wickets) >= ALL_OUT_WICKETS;
+  const isBallsComplete =
+    legalBalls !== undefined &&
+    Number.isFinite(legalBalls) &&
+    Math.floor(legalBalls) >= TOTAL_LEGAL_BALLS;
+  const isInvalidLegalBalls =
+    legalBalls !== undefined && (!Number.isFinite(legalBalls) || legalBalls < 0);
+  const isInvalidWickets =
+    wickets !== undefined && (!Number.isFinite(wickets) || wickets < 0);
+  const isInvalidCurrentOver =
+    legalBalls === undefined &&
+    currentOver !== undefined &&
+    (!Number.isFinite(currentOver) || currentOver < 1);
+  const inningsComplete = isAllOut || isBallsComplete;
 
+  const targetOver = inningsComplete
+    ? null
+    : legalBalls !== undefined
+      ? getNextTargetOver(legalBalls, wickets)
+      : isInvalidWickets
+        ? null
+        : currentOver !== undefined
+          ? deriveTargetOverFromCurrentOver(currentOver)
+          : NEXT_OVER_CONTEXT.targetOver;
+
+  const predictionsClosed = targetOver === null;
+  const noUpcomingOver =
+    predictionsClosed &&
+    !inningsComplete &&
+    !isInvalidLegalBalls &&
+    !isInvalidWickets &&
+    !isInvalidCurrentOver;
+  const closedTitle = inningsComplete
+    ? 'Innings complete'
+    : noUpcomingOver
+      ? 'Final over in progress'
+      : 'Prediction unavailable';
+  const closedMessage = isAllOut && !isBallsComplete
+    ? 'All out. No more predictions this innings.'
+    : isBallsComplete
+      ? 'All overs are complete. No more predictions this innings.'
+      : noUpcomingOver
+        ? 'No more upcoming overs to predict this innings.'
+        : 'Target over is unavailable.';
   const statusMeta = getStatusMeta(predictionState);
   const inputsDisabled =
+    predictionsClosed ||
     predictionState === 'submitting' ||
     predictionState === 'submitted' ||
     predictionState === 'locked';
 
   const canSubmit =
-    isSignedIn && predictionState === 'selected' && selectedBucket !== null;
+    !predictionsClosed &&
+    isSignedIn &&
+    predictionState === 'selected' &&
+    selectedBucket !== null;
 
   const leaderboardRows =
     leaderboardView === 'populated'
@@ -110,55 +183,65 @@ export function PredictionsPanel({
       <div className="predict-grid">
         <section className="pick" aria-label="Next-over prediction">
           <div className="pick__head">
-            <h3 className="pick__title">Runs in Over {targetOver}</h3>
-            <span
-              className={`prediction-status ${statusMeta.modifier}`}
-              data-testid="prediction-status-badge"
-            >
-              <span>{statusMeta.label}</span>
-            </span>
+            <h3 className="pick__title">
+              {targetOver === null ? closedTitle : `Runs in Over ${targetOver}`}
+            </h3>
+            {targetOver !== null ? (
+              <span
+                className={`prediction-status ${statusMeta.modifier}`}
+                data-testid="prediction-status-badge"
+              >
+                <span>{statusMeta.label}</span>
+              </span>
+            ) : null}
           </div>
-          <p className="pick__context tabular-nums">
-            Innings {NEXT_OVER_CONTEXT.innings} · Target: Over {targetOver}
-            {matchId ? ` · Match ${matchId}` : ''}
-          </p>
+          {targetOver !== null ? (
+            <p className="pick__context tabular-nums">
+              Innings {NEXT_OVER_CONTEXT.innings} · Target: Over {targetOver}
+              {matchId ? ` · Match ${matchId}` : ''}
+            </p>
+          ) : null}
 
           <form className="pick__form" onSubmit={handleSubmit} noValidate>
-            <fieldset className="pred-buckets" disabled={inputsDisabled}>
-              <legend className="sr-only">Predict runs in Over {targetOver}</legend>
-              <div className="bucket-grid">
-                {PREDICTION_BUCKETS.map((bucket) => {
-                  const isChecked = selectedBucket === bucket.value;
-                  const stateModifier =
-                    isChecked && predictionState === 'submitted'
-                      ? ' bucket--accepted'
-                      : isChecked && predictionState === 'submitting'
-                        ? ' bucket--submitting'
-                        : '';
-                  return (
-                    <label
-                      key={bucket.value}
-                      className={`bucket${isChecked ? ' bucket--selected' : ''}${inputsDisabled ? ' bucket--disabled' : ''}${stateModifier}`}
-                    >
-                      <input
-                        type="radio"
-                        name="prediction-bucket"
-                        value={bucket.value}
-                        checked={isChecked}
-                        onChange={() => handleBucketChange(bucket.value)}
-                        className="bucket__input"
-                      />
-                      <span className="bucket__text tabular-nums">
-                        <b>{bucket.shortLabel}</b>{' '}
-                        <small>runs</small>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+            {targetOver === null ? (
+              <p className="pick-feedback">{closedMessage}</p>
+            ) : (
+              <fieldset className="pred-buckets" disabled={inputsDisabled}>
+                <legend className="sr-only">Predict runs in Over {targetOver}</legend>
+                <div className="bucket-grid">
+                  {PREDICTION_BUCKETS.map((bucket) => {
+                    const isChecked = selectedBucket === bucket.value;
+                    const stateModifier =
+                      isChecked && predictionState === 'submitted'
+                        ? ' bucket--accepted'
+                        : isChecked && predictionState === 'submitting'
+                          ? ' bucket--submitting'
+                          : '';
+                    return (
+                      <label
+                        key={bucket.value}
+                        className={`bucket${isChecked ? ' bucket--selected' : ''}${inputsDisabled ? ' bucket--disabled' : ''}${stateModifier}`}
+                      >
+                        <input
+                          type="radio"
+                          name="prediction-bucket"
+                          value={bucket.value}
+                          checked={isChecked}
+                          onChange={() => handleBucketChange(bucket.value)}
+                          className="bucket__input"
+                        />
+                        <span className="bucket__text tabular-nums">
+                          <b>{bucket.shortLabel}</b>{' '}
+                          <small>runs</small>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
 
-            {predictionState === 'open' ? (
+            {targetOver !== null && predictionState === 'open' ? (
               <p className="pick-feedback" aria-live="polite">
                 {isSignedIn
                   ? 'Choose a range to prepare your prediction.'
@@ -166,7 +249,7 @@ export function PredictionsPanel({
               </p>
             ) : null}
 
-            {predictionState === 'selected' ? (
+            {targetOver !== null && predictionState === 'selected' ? (
               <p className="pick-feedback pick-feedback--selected" aria-live="polite">
                 Selected: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
                 {isSignedIn
@@ -193,8 +276,10 @@ export function PredictionsPanel({
                 aria-live="polite"
                 data-testid="prediction-submitted"
               >
-                Accepted pick: <strong>{getBucketLabel(selectedBucket)}</strong>. Your
-                pick for Over {targetOver} is final.
+                Accepted pick: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
+                {targetOver !== null
+                  ? `Your pick for Over ${targetOver} is final.`
+                  : 'Your pick is final.'}
               </div>
             ) : null}
 
@@ -205,8 +290,9 @@ export function PredictionsPanel({
                 aria-live="polite"
                 data-testid="prediction-locked"
               >
-                Over {targetOver} has started. Picks lock on the first delivery,
-                including a wide or no-ball.
+                {targetOver !== null
+                  ? `Over ${targetOver} has started. Picks lock on the first delivery, including a wide or no-ball.`
+                  : 'Picks are closed for this innings.'}
               </div>
             ) : null}
 
@@ -221,52 +307,58 @@ export function PredictionsPanel({
               </div>
             ) : null}
 
-            <div className="pick-actions">
-              {!isSignedIn ? (
-                <span className="pick-actions__guest" data-testid="guest-prompt">
+            {targetOver !== null ? (
+              <div className="pick-actions">
+                {!isSignedIn ? (
+                  <span className="pick-actions__guest" data-testid="guest-prompt">
+                    <button
+                      type="button"
+                      className="btn btn--action"
+                      onClick={onRequestAuth}
+                    >
+                      Sign in to submit prediction
+                    </button>
+                  </span>
+                ) : (
                   <button
-                    type="button"
+                    type="submit"
                     className="btn btn--action"
-                    onClick={onRequestAuth}
+                    disabled={!canSubmit}
                   >
-                    Sign in to submit prediction
+                    {predictionState === 'submitting'
+                      ? 'Submitting prediction…'
+                      : predictionState === 'submitted'
+                        ? 'Prediction submitted'
+                        : predictionState === 'locked'
+                          ? 'Prediction closed'
+                          : 'Submit prediction'}
                   </button>
-                </span>
-              ) : (
-                <button
-                  type="submit"
-                  className="btn btn--action"
-                  disabled={!canSubmit}
-                >
-                  {predictionState === 'submitting'
-                    ? 'Submitting prediction…'
-                    : predictionState === 'submitted'
-                      ? 'Prediction submitted'
-                      : predictionState === 'locked'
-                        ? 'Prediction closed'
-                        : 'Submit prediction'}
-                </button>
-              )}
-            </div>
+                )}
+              </div>
+            ) : null}
           </form>
 
-          <details className="rules">
-            <summary>
-              <span>Prediction rules</span>
-            </summary>
-            <ul className="rules__list">
-              <li>
-                Locks on the first delivery of Over {targetOver}, including a wide or
-                no-ball.
-              </li>
-              <li>One pick per fan per over. Once accepted, your pick is final.</li>
-              <li>10 points for the exact range.</li>
-            </ul>
-          </details>
-          <p className="lock-rule">
-            Locks on the first delivery, including a wide or no-ball. Accepted picks
-            are final.
-          </p>
+          {targetOver !== null ? (
+            <>
+              <details className="rules">
+                <summary>
+                  <span>Prediction rules</span>
+                </summary>
+                <ul className="rules__list">
+                  <li>
+                    Locks on the first delivery of Over {targetOver}, including a wide or
+                    no-ball.
+                  </li>
+                  <li>One pick per fan per over. Once accepted, your pick is final.</li>
+                  <li>10 points for the exact range.</li>
+                </ul>
+              </details>
+              <p className="lock-rule">
+                Locks on the first delivery, including a wide or no-ball. Accepted picks
+                are final.
+              </p>
+            </>
+          ) : null}
         </section>
 
         <section className="leaderboard" aria-label="Leaderboard">

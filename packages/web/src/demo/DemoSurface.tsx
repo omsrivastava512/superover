@@ -487,9 +487,14 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                   isSignedIn={isSignedIn}
                   fanName={fanName}
                   onRequestAuth={handleOpenAuth}
-                  currentOver={
+                  legalBalls={
                     displayedState.hasSnapshot
-                      ? Math.floor(displayedState.legalBalls / 6) + 1
+                      ? displayedState.legalBalls
+                      : undefined
+                  }
+                  wickets={
+                    displayedState.hasSnapshot
+                      ? displayedState.wickets
                       : undefined
                   }
                   matchId={displayedState.matchId ?? undefined}
