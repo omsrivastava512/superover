@@ -26,6 +26,7 @@ export interface ChatPanelProps {
   /** Test seam for scripted send outcomes and empty-feed preview. */
   readonly sendOutcome?: ChatSendOutcome | undefined;
   readonly previewFeedView?: ChatFeedView | undefined;
+  readonly onFeedViewChange?: ((view: ChatFeedView) => void) | undefined;
 }
 
 type FeedbackState =
@@ -264,6 +265,7 @@ export function ChatPanel({
   now = defaultNow,
   sendOutcome,
   previewFeedView,
+  onFeedViewChange,
 }: ChatPanelProps) {
   const [internalFeedView, setFeedView] = useState<ChatFeedView>('populated');
   const feedView = previewFeedView ?? internalFeedView;
@@ -309,6 +311,7 @@ export function ChatPanel({
     setMessages((current) => [...current, newMessage]);
     setNextId((current) => current + 1);
     setFeedView('populated');
+    onFeedViewChange?.('populated');
     return {
       allowed: true,
       retryAfterMs: 0,
