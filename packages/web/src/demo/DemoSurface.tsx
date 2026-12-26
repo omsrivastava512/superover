@@ -401,6 +401,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           fanName={fanName}
           onRequestAuth={handleOpenAuth}
           previewFeedView={chatFeedView}
+          onFeedViewChange={setChatFeedView}
           sendOutcome={chatSendOutcome}
         />
       );
