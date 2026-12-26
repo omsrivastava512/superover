@@ -26,9 +26,7 @@ On this machine `npm.cmd` is the working command (Windows).
 `?scenario=` URL switch renders each state deterministically
 (`src/fixtures.ts → parseScenario`): `live` (default, interactive
 timeline), `loading`, `empty`, `snapshot-12`, `reconnecting`,
-`connected`, `error`. Dev-only browser-capture evidence lives in
-`screenshots/<width>-<scenario>.png` at 320/390/1280 CSS px (dev-only
-evidence, not contract-test evidence; no capture dependency is installed).
+`connected`, `error`.
 
 ## Behavior summary (what the fixture exercises)
 
