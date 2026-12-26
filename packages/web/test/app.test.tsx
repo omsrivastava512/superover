@@ -25,7 +25,7 @@ describe('DemoSurface scenario rendering', () => {
       'Loading match snapshot…',
     );
     expect(screen.getByTestId('feed-loading')).toHaveTextContent(
-      'Waiting for ball-by-ball timeline…',
+      'Loading deliveries…',
     );
   });
 
@@ -368,20 +368,29 @@ describe('BallFeed current-over filtering, scrolling, and error retry', () => {
 
   it('renders waiting feed loading state and retryable feed error state', () => {
     const loadingState = createScenarioState('loading');
-    const { rerender } = render(<BallFeed state={loadingState} />);
+    const { container, rerender } = render(<BallFeed state={loadingState} />);
     expect(screen.getByTestId('feed-loading')).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByTestId('feed-loading')).toHaveTextContent(
-      'Waiting for ball-by-ball timeline…',
-    );
-    expect(screen.getByTestId('feed-loading')).toHaveTextContent(
-      'Deliveries appear here after the snapshot loads.',
-    );
+    expect(screen.getByTestId('feed-loading')).toHaveTextContent(/^Loading deliveries…$/);
+    const skeletonRows = container.querySelectorAll('.skeleton--row');
+    expect(skeletonRows).toHaveLength(3);
+    skeletonRows.forEach((row) => {
+      expect(row.closest('[aria-hidden="true"]')).not.toBeNull();
+    });
 
     const onRetry = vi.fn();
     const errorState: ScoreboardState = createScenarioState('error');
     rerender(<BallFeed state={errorState} onRetry={onRetry} />);
     expect(screen.getByTestId('feed-error')).toHaveTextContent('Live feed unavailable');
+    expect(container.querySelector('.skeleton--row')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry feed' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+
+    rerender(<BallFeed state={createScenarioState('empty')} />);
+    expect(screen.getByTestId('feed-empty')).toBeInTheDocument();
+    expect(container.querySelector('.skeleton--row')).toBeNull();
+
+    rerender(<BallFeed state={createScenarioState('snapshot-12')} />);
+    expect(screen.getByTestId('ball-list')).toBeInTheDocument();
+    expect(container.querySelector('.skeleton--row')).toBeNull();
   });
 });

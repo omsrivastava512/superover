@@ -31,6 +31,10 @@ The live route at `/` fetches `GET /api/matches/:id/balls?since=0` to derive a s
 
 The lazy-loaded `/demo` route runs on deterministic fixtures. Both routes share the match-centre layout. At 900 px and above, predictions appear in a sticky sidebar. At smaller widths, they appear in a tab. Redline tokens support dark and light themes.
 
+The demo surface owns the fixture controls and passes only the selected previews and scripted outcomes to the shared panels. Demo predictions arm a target on the first click and submit the selected bucket on confirmation. The fixture response either displays the recorded bucket or locks the window with an over-started alert. The flow has no live prediction endpoint or countdown.
+
+BallFeed shows three decorative skeleton rows and a short loading message during the first snapshot request. Empty and retryable error states have their own presentations, and reconnect keeps the last confirmed feed visible.
+
 Live scoring requires a compatible backend. The live route suppresses scripted commentary. Fan interactions and Ask the Match still use local UI or fixtures. The ball response lacks innings and chase metadata, so the client defaults to innings 1 and leaves chase figures unavailable. Web tests exercise fixtures and mocked transport.
 
 ## Data model

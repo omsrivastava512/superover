@@ -282,17 +282,18 @@ export function BallFeed({
         <section className="ledger" aria-label="Delivery history">
           <div className="ledger__head">
             <h3 className="ledger__title">Ball by ball</h3>
-            <span className="ledger__meta">Waiting</span>
           </div>
           <div
             className="state-block"
             data-testid="feed-loading"
             aria-busy="true"
           >
-            <h4 className="state-block__title">Waiting for ball-by-ball timeline…</h4>
-            <p className="state-block__text">
-              Deliveries appear here after the snapshot loads.
-            </p>
+            <p className="state-block__title">Loading deliveries…</p>
+            <div aria-hidden="true" style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+              <div className="skeleton skeleton--row" />
+              <div className="skeleton skeleton--row" />
+              <div className="skeleton skeleton--row" />
+            </div>
           </div>
         </section>
       ) : null}

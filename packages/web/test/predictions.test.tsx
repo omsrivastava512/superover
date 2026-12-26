@@ -140,6 +140,70 @@ describe('PredictionsPanel — all 6 prediction states', () => {
   });
 });
 
+describe('Demo prediction confirmation', () => {
+  it('arms the same button, requires reconfirmation after a bucket change, and shows the accepted bucket', async () => {
+    const submitDemoPrediction = vi.fn().mockResolvedValue('accepted');
+    render(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={8}
+        matchId="demo"
+        submitDemoPrediction={submitDemoPrediction}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText('0–5 runs'));
+    const button = screen.getByRole('button', { name: 'Submit prediction' });
+    button.focus();
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { name: 'Confirm prediction' })).toBe(button);
+    expect(button).toHaveFocus();
+    expect(submitDemoPrediction).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText('11+ runs'));
+    expect(button).toHaveAccessibleName('Submit prediction');
+    fireEvent.click(button);
+    expect(button).toHaveAccessibleName('Confirm prediction');
+    expect(submitDemoPrediction).not.toHaveBeenCalled();
+
+    fireEvent.click(button);
+    expect(submitDemoPrediction).toHaveBeenCalledExactlyOnceWith(3, '11+');
+    expect(button).toHaveAccessibleName('Submitting prediction…');
+    expect(button).toBeDisabled();
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+
+    expect(await screen.findByTestId('prediction-submitted')).toHaveTextContent(
+      /Prediction logged.*11\+ runs/,
+    );
+  });
+
+  it('ends submission with an over-started alert and prevents another pick', async () => {
+    const submitDemoPrediction = vi.fn().mockResolvedValue('over-started');
+    render(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={8}
+        matchId="demo"
+        submitDemoPrediction={submitDemoPrediction}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText('6–10 runs'));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm prediction' }));
+    expect(screen.getByTestId('prediction-submitting')).toBeInTheDocument();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Over already started.');
+    expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent('Locked');
+    expect(screen.queryByTestId('prediction-submitting')).not.toBeInTheDocument();
+    expect(screen.queryByText('Prediction logged')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Prediction closed' })).toBeDisabled();
+    expect(screen.getByLabelText('6–10 runs')).toBeDisabled();
+  });
+});
+
 describe('PredictionsPanel — guest prompt', () => {
   it('shows a single Sign in to submit prediction CTA calling onRequestAuth', () => {
     const onRequestAuth = vi.fn();

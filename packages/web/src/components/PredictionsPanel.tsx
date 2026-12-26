@@ -30,6 +30,10 @@ export interface PredictionsPanelProps {
   /** Current wickets fallen; when 10 or more, the innings is complete (all out). */
   readonly wickets?: number | undefined;
   readonly matchId?: string | undefined;
+  readonly submitDemoPrediction?: (
+    targetOver: number,
+    bucket: PredictionBucket,
+  ) => Promise<'accepted' | 'over-started'>;
   /** Test seam for locked/rejected/submitting UI that is otherwise unreachable. */
   readonly previewState?: PredictionState | undefined;
   readonly readOnlyPreview?: boolean | undefined;
@@ -84,6 +88,7 @@ export function PredictionsPanel({
   legalBalls,
   wickets,
   matchId,
+  submitDemoPrediction,
   previewState,
   readOnlyPreview = false,
   previewBucket,
@@ -91,6 +96,7 @@ export function PredictionsPanel({
 }: PredictionsPanelProps) {
   const [internalPredictionState, setPredictionState] = useState<PredictionState>('open');
   const [internalSelectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
+  const [armedTargetOver, setArmedTargetOver] = useState<number | null>(null);
   const predictionState = previewState ?? internalPredictionState;
   const selectedBucket =
     previewBucket ??
@@ -128,6 +134,7 @@ export function PredictionsPanel({
           : NEXT_OVER_CONTEXT.targetOver;
 
   const predictionsClosed = targetOver === null;
+  const isArmed = armedTargetOver !== null && armedTargetOver === targetOver;
   const noUpcomingOver =
     predictionsClosed &&
     !inningsComplete &&
@@ -157,6 +164,7 @@ export function PredictionsPanel({
   const canSubmit =
     !inputsDisabled &&
     isSignedIn &&
+    (submitDemoPrediction === undefined || matchId !== undefined) &&
     predictionState === 'selected' &&
     selectedBucket !== null;
 
@@ -170,15 +178,28 @@ export function PredictionsPanel({
       return;
     }
     setSelectedBucket(bucket);
+    setArmedTargetOver(null);
     setPredictionState('selected');
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!canSubmit) {
+    if (!canSubmit || targetOver === null || selectedBucket === null) {
       return;
     }
-    setPredictionState('submitted');
+    if (submitDemoPrediction === undefined) {
+      setPredictionState('submitted');
+      return;
+    }
+    if (!isArmed) {
+      setArmedTargetOver(targetOver);
+      return;
+    }
+
+    setPredictionState('submitting');
+    const outcome = await submitDemoPrediction(targetOver, selectedBucket);
+    setArmedTargetOver(null);
+    setPredictionState(outcome === 'accepted' ? 'submitted' : 'locked');
   };
 
   return (
@@ -256,7 +277,11 @@ export function PredictionsPanel({
               <p className="pick-feedback pick-feedback--selected">
                 Selected: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
                 {isSignedIn
-                  ? 'Submit to lock in your pick.'
+                  ? isArmed
+                    ? 'Confirm to submit your pick.'
+                    : submitDemoPrediction === undefined
+                      ? 'Submit to lock in your pick.'
+                      : 'Review your pick before confirming.'
                   : 'Sign in to submit your pick.'}
               </p>
             ) : null}
@@ -275,14 +300,28 @@ export function PredictionsPanel({
                 className="pick-feedback pick-feedback--submitted"
                 data-testid="prediction-submitted"
               >
-                Accepted pick: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
-                {targetOver !== null
-                  ? `Your pick for Over ${targetOver} is final.`
-                  : 'Your pick is final.'}
+                {submitDemoPrediction === undefined ? (
+                  <>
+                    Accepted pick: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
+                    {targetOver !== null
+                      ? `Your pick for Over ${targetOver} is final.`
+                      : 'Your pick is final.'}
+                  </>
+                ) : (
+                  <>
+                    <strong>Prediction logged</strong>
+                    <br />
+                    {getBucketLabel(selectedBucket)}
+                  </>
+                )}
               </div>
             ) : null}
 
-            {predictionState === 'locked' ? (
+            {predictionState === 'locked' && submitDemoPrediction !== undefined && previewState === undefined ? (
+              <p className="pick-feedback pick-feedback--rejected" role="alert">
+                Over already started.
+              </p>
+            ) : predictionState === 'locked' ? (
               <div
                 className="pick-feedback pick-feedback--locked"
                 data-testid="prediction-locked"
@@ -328,7 +367,9 @@ export function PredictionsPanel({
                         ? 'Prediction submitted'
                         : predictionState === 'locked'
                           ? 'Prediction closed'
-                          : 'Submit prediction'}
+                          : isArmed
+                            ? 'Confirm prediction'
+                            : 'Submit prediction'}
                   </button>
                 )}
               </div>

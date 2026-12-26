@@ -43,7 +43,7 @@ const ASK_PREVIEW_OPTIONS = [
   { value: 'error', label: 'Error' },
 ] as const;
 const PREDICTION_PREVIEW_OPTIONS = [
-  { value: undefined, label: 'Use prediction form' },
+  { value: undefined, label: 'Use two-click flow' },
   ...PREDICTION_STATE_OPTIONS,
 ];
 const LEADERBOARD_OPTIONS = [
@@ -100,6 +100,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [session, setSession] = useState<FanSession>(GUEST_SESSION);
   const [delayedCommentary, setDelayedCommentary] = useState(false);
+  const [simulatePredictionLock, setSimulatePredictionLock] = useState(false);
   const [chatFeedView, setChatFeedView] = useState<ChatFeedView>('populated');
   const [chatSendOutcome, setChatSendOutcome] = useState<ChatSendOutcome>('accept');
   const [askPreview, setAskPreview] = useState<AskStatus | undefined>();
@@ -231,6 +232,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   }, []);
 
   const handleReset = useCallback(() => {
+    setSimulatePredictionLock(false);
     setLiveGeneration((prev) => prev + 1);
     setActionNote('Timeline reset to snapshot seq 12.');
   }, []);
@@ -333,11 +335,22 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           ))}
         </div>
       </div>
+      <div className="demo__actions">
+        <button
+          type="button"
+          className="btn btn--secondary"
+          aria-pressed={simulatePredictionLock}
+          onClick={() => setSimulatePredictionLock((prev) => !prev)}
+        >
+          Simulate over already started
+        </button>
+      </div>
     </div>
   );
 
   const predictionsPanelNode = (
     <PredictionsPanel
+      key={liveGeneration}
       isSignedIn={isSignedIn}
       fanName={fanName}
       onRequestAuth={handleOpenAuth}
@@ -355,6 +368,11 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
       previewState={predictionPreview}
       readOnlyPreview={predictionPreview !== undefined}
       previewLeaderboardView={leaderboardView}
+      submitDemoPrediction={() => new Promise((resolve) => {
+        browserClock.setTimeout(() => {
+          resolve(simulatePredictionLock ? 'over-started' : 'accepted');
+        }, 350);
+      })}
     />
   );
 

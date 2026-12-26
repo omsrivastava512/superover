@@ -16,6 +16,8 @@ npm run dev
 
 Open `/demo` at the local URL printed by Vite to use deterministic fixtures without credentials or environment variables. The live match centre at `/` requires a compatible backend.
 
+To try a prediction, open **Sign in**, expand **Demo tools · Auth** below the form, and select **Use Ananya**. Sign in, return to the match, and pick a range in Predict. Select **Submit prediction**, then **Confirm prediction**. Use **Simulate over already started** in the prediction tools to exercise the rejection. Chat and Ask each have their own fixture controls.
+
 **Cricket domain**
 
 ```sh
@@ -44,3 +46,5 @@ See [Architecture](ARCHITECTURE.md) for data flow and trade-offs, and the [crick
 ## AI assistance
 
 Codex helped validate and fix the WP4 review findings, add regression checks, and prepare this documentation. Cursor Bugbot supplied review findings. The run-rate rounding finding was closed after checking it against the approved truncation decision. [WP4 review and verification](https://github.com/omsrivastava512/superover/pull/4)
+
+Codex added and tested the demo prediction confirmation and restored the button-based fixture controls. Verification covered both prediction outcomes, mobile and desktop layouts, and the live route's existing behavior.

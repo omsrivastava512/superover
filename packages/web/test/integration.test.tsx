@@ -57,9 +57,10 @@ describe('Match centre integration', () => {
     expect(screen.getByTestId('score-value')).toHaveTextContent('18/1');
   });
 
-  it('fills the demo sign-in form and applies the selected Chat send outcome', () => {
-    render(<DemoSurface scenario="snapshot-12" />);
+  it('signs in a demo fan, accepts or locks a confirmed prediction, and signs out', async () => {
+    render(<DemoSurface scenario="live" />);
 
+    expect(await screen.findByTestId('score-value')).toHaveTextContent('10/1');
     expect(screen.getByTestId('session-control')).toHaveTextContent('Guest');
 
     // Guest prompt from Predict opens focused AuthView with compact live score bar
@@ -89,6 +90,26 @@ describe('Match centre integration', () => {
     expect(screen.getByTestId('session-control')).toHaveTextContent('Ananya Rao');
     expect(screen.getByTestId('predictions-panel')).toBeInTheDocument();
     expect(screen.queryByTestId('guest-prompt')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: '11+ runs' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm prediction' }));
+    expect(await screen.findByTestId('prediction-submitted')).toHaveTextContent(
+      /Prediction logged.*11\+ runs/,
+    );
+
+    fireEvent.click(screen.getByText('Demo tools & registry notes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(await screen.findByTestId('score-value')).toHaveTextContent('10/1');
+    const lockToggle = screen.getByRole('button', { name: 'Simulate over already started' });
+    fireEvent.click(lockToggle);
+    expect(lockToggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('radio', { name: '6–10 runs' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm prediction' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Over already started.');
+    expect(screen.getByRole('button', { name: 'Prediction closed' })).toBeDisabled();
 
     // Chat composer unlocked for signed-in fan
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
@@ -284,6 +305,7 @@ describe('Match centre integration', () => {
     expect(screen.queryByText('Demo tools & registry notes')).toBeNull();
     expect(screen.queryByText('Commit Next Ball')).toBeNull();
     expect(screen.queryByText('Inject Duplicate 14')).toBeNull();
+    expect(screen.queryByText('Simulate over already started')).toBeNull();
     expect(screen.queryByText('Demo session')).toBeNull();
     expect(screen.queryByTestId('latest-commentary')).toBeNull();
 
