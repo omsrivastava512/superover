@@ -214,3 +214,35 @@ describe('scoreboard-metrics - formatChaseStatement', () => {
     );
   });
 });
+
+describe('scoreboard-metrics - all-out innings', () => {
+  it('retains live metrics at nine wickets', () => {
+    const state = makeState({ innings: 2, runs: 42, wickets: 9, legalBalls: 18 });
+    expect(computeBallsRemaining(state)).toBe(12);
+    expect(computeCurrentRunRate(state)).toBe(14);
+    expect(computeProjectedTotal(state)).toBe(70);
+    expect(computeRequiredRunRate(state, 65)).toBe(11.5);
+    expect(formatChaseStatement(state, 65, 'Blasters')).toBe('Blasters need 23 runs off 2.0 overs.');
+    expect(getNextTargetOver(state.legalBalls, state.wickets)).toBe(5);
+  });
+
+  it('ends forward-looking metrics at ten wickets while retaining the final score and run rate', () => {
+    const state = makeState({ innings: 2, runs: 42, wickets: 10, legalBalls: 18 });
+    expect(computeBallsRemaining(state)).toBe(0);
+    expect(computeCurrentRunRate(state)).toBe(14);
+    expect(computeProjectedTotal(state)).toBe(42);
+    expect(computeRequiredRunRate(state, 65)).toBeNull();
+    expect(formatChaseStatement(state, 65, 'Blasters')).toBeNull();
+    expect(getNextTargetOver(state.legalBalls, state.wickets)).toBeNull();
+  });
+
+  it('handles all out without legal deliveries and preserves invalid-run validation', () => {
+    const state = makeState({ innings: 2, runs: 10, wickets: 10, legalBalls: 0 });
+    expect(computeBallsRemaining(state)).toBe(0);
+    expect(computeCurrentRunRate(state)).toBeNull();
+    expect(computeProjectedTotal(state)).toBe(10);
+    expect(computeProjectedTotal({ ...state, runs: Number.NaN })).toBeNull();
+    expect(computeRequiredRunRate(state, 20)).toBeNull();
+    expect(formatChaseStatement(state, 20, 'Blasters')).toBeNull();
+  });
+});
