@@ -19,6 +19,30 @@ afterEach(() => {
 });
 
 describe('Match centre integration', () => {
+  it.each([
+    ['loading', 'Loading deliveries…'],
+    ['empty', 'No deliveries yet'],
+    ['error', 'Unable to load match snapshot.'],
+  ])('honors the demo URL scenario %s', async (scenario, expectedText) => {
+    window.history.replaceState({}, '', '/demo?scenario=' + scenario);
+    render(<App route={{ route: 'demo', isDemo: true }} />);
+    expect((await screen.findAllByText(expectedText)).length).toBeGreaterThan(0);
+  });
+
+  it('preserves explicit demo scenario overrides', () => {
+    window.history.replaceState({}, '', '/demo?scenario=error');
+    render(<DemoSurface scenario="empty" />);
+    expect(screen.getByTestId('feed-empty')).toBeInTheDocument();
+  });
+
+  it.each(['', '?scenario=unknown'])('defaults to live demo for query %s', async (search) => {
+    window.history.replaceState({}, '', '/demo' + search);
+    render(<App route={{ route: 'demo', isDemo: true }} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('score-value')).toHaveTextContent('10/1');
+    });
+  });
+
   it('keeps Scoreboard updating live while Predictions, Chat, and Ask panels are open', async () => {
     render(<DemoSurface scenario="live" />);
 
