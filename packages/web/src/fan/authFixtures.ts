@@ -61,7 +61,7 @@ export const SYNTHETIC_ACCOUNTS: readonly SyntheticAccount[] = [
     user: {
       id: 'fan-demo-ananya',
       name: 'Ananya Rao',
-      email: 'ananya@demo.krikbuzz.local',
+      email: 'ananya@demo.superover.local',
       role: 'fan',
     },
     demoPassphraseHint: 'demo-pass-1',
@@ -70,7 +70,7 @@ export const SYNTHETIC_ACCOUNTS: readonly SyntheticAccount[] = [
     user: {
       id: 'fan-demo-rohan',
       name: 'Rohan Kulkarni',
-      email: 'rohan@demo.krikbuzz.local',
+      email: 'rohan@demo.superover.local',
       role: 'fan',
     },
     demoPassphraseHint: 'demo-pass-2',

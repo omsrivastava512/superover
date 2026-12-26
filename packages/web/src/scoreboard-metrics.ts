@@ -3,7 +3,7 @@ import type { ScoreboardState } from './types';
 
 /** Legal deliveries per over. */
 export const BALLS_PER_OVER = 6;
-/** Total overs in a Krikbuzz Live Super Over. */
+/** Total overs in a SuperOver match. */
 export const TOTAL_OVERS = 5;
 /** Total legal balls in one innings. */
 export const TOTAL_LEGAL_BALLS = 30;

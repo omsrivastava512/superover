@@ -48,7 +48,7 @@ function fillAnanyaCredentials(): void {
 describe('authenticateFixture', () => {
   it('returns matching synthetic account on valid sign-in without mutating input', () => {
     const input = {
-      email: '  ANANYA@demo.krikbuzz.local  ',
+      email: '  ANANYA@demo.superover.local  ',
       password: 'demo-pass-1',
     };
     const snapshot = { ...input };
@@ -145,7 +145,7 @@ describe('AuthView', () => {
 
     const nameInput = screen.getByLabelText('Display name');
     fireEvent.change(screen.getByLabelText('Email'), {
-      target: { value: 'meera@demo.krikbuzz.local' },
+      target: { value: 'meera@demo.superover.local' },
     });
     fireEvent.change(screen.getByLabelText('Passphrase'), {
       target: { value: 'demo-pass' },
@@ -230,7 +230,7 @@ describe('AuthView', () => {
 
     const profile = screen.getByTestId('auth-signed-in');
     expect(profile).toHaveTextContent('Ananya Rao');
-    expect(profile).toHaveTextContent('ananya@demo.krikbuzz.local');
+    expect(profile).toHaveTextContent('ananya@demo.superover.local');
     expect(screen.getByTestId('auth-role-badge')).toHaveTextContent('Role: fan');
 
     fireEvent.click(screen.getByRole('button', { name: 'Return to match' }));

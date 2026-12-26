@@ -16,7 +16,7 @@ import type { Clock, OnlineEvents, ScenarioName, ScoreboardState } from '../type
 type MatchCentreTab = 'feed' | 'predictions' | 'chat' | 'ask';
 type ThemeMode = 'dark' | 'light';
 
-const THEME_STORAGE_KEY = 'krikbuzz-theme';
+const THEME_STORAGE_KEY = 'superover-theme';
 
 function resolveInitialTheme(): ThemeMode {
   try {
@@ -296,9 +296,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                 strokeLinecap="round"
               />
             </svg>
-            <h1 className="mast__title">
-              Krikbuzz <span>Live</span>
-            </h1>
+            <h1 className="mast__title">Super<span>Over</span></h1>
           </div>
 
           <div className="mast__controls">

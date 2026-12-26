@@ -166,7 +166,7 @@ export interface LiveTransportOptions {
 }
 
 /**
- * Live `MatchTransport` backed by the real Krikbuzz backend:
+ * Live `MatchTransport` backed by the real SuperOver backend:
  * - `fetchSnapshot()` -> `GET /api/matches/:id/balls?since=0`
  * - `connectSocket()` -> `WS /ws?matchId=:id&since=<cursor>`
  *

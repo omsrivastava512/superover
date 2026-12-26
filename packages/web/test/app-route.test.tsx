@@ -36,7 +36,7 @@ describe('App routing', () => {
     render(<App route={{ route: 'production', isDemo: false }} />);
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /Krikbuzz/ })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Super\s*Over/ })).toBeInTheDocument();
     });
     expect(screen.queryByText('Demo tools & registry notes')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Commit Next Ball' })).toBeNull();

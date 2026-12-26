@@ -1,6 +1,6 @@
-# @krikbuzz/web — scoreboard + live feed (frontend slice 01)
+# @superover/web — scoreboard + live feed (frontend slice 01)
 
-First frontend slice of Krikbuzz Live: one mobile-first demo match screen.
+First frontend slice of SuperOver: one mobile-first demo match screen.
 Scoreboard above the ordered ball feed on mobile; side by side on desktop
 (≥768px). React + TypeScript (Vite), semantic TSX + CSS, no UI library.
 

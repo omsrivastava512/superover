@@ -36,7 +36,7 @@ describe('Theme mode', () => {
     fireEvent.click(toLight);
 
     expect(document.documentElement.dataset.theme).toBe('light');
-    expect(window.localStorage.getItem('krikbuzz-theme')).toBe('light');
+    expect(window.localStorage.getItem('superover-theme')).toBe('light');
 
     const toDark = screen.getByRole('button', { name: 'Switch to dark mode' });
     expect(toDark).toHaveAttribute('aria-pressed', 'false');
@@ -44,14 +44,14 @@ describe('Theme mode', () => {
 
     fireEvent.click(toDark);
     expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(window.localStorage.getItem('krikbuzz-theme')).toBe('dark');
+    expect(window.localStorage.getItem('superover-theme')).toBe('dark');
     expect(
       screen.getByRole('button', { name: 'Switch to light mode' }),
     ).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('respects ?theme=dark URL parameter over default and localStorage', () => {
-    window.localStorage.setItem('krikbuzz-theme', 'light');
+    window.localStorage.setItem('superover-theme', 'light');
     window.history.replaceState({}, '', '/?theme=dark');
 
     render(<DemoSurface scenario="connected" />);
@@ -63,7 +63,7 @@ describe('Theme mode', () => {
   });
 
   it('respects ?theme=light URL parameter over localStorage dark, including trim and case', () => {
-    window.localStorage.setItem('krikbuzz-theme', 'dark');
+    window.localStorage.setItem('superover-theme', 'dark');
     window.history.replaceState({}, '', '/?theme=%20LIGHT%20');
 
     render(<DemoSurface scenario="connected" />);
@@ -90,7 +90,7 @@ describe('Theme mode', () => {
     });
     unmount();
 
-    window.localStorage.setItem('krikbuzz-theme', 'dark');
+    window.localStorage.setItem('superover-theme', 'dark');
     window.history.replaceState({}, '', '/?theme=light');
     render(<LiveSurface />);
     expect(document.documentElement.dataset.theme).toBe('light');
