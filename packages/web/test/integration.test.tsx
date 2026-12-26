@@ -139,11 +139,25 @@ describe('Match centre integration', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
     expect(screen.queryByTestId('chat-guest-prompt')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Send$/ })).toBeInTheDocument();
+    const chatFeed = screen.getByRole('group', { name: 'Chat feed preview' });
+    fireEvent.click(within(chatFeed).getByRole('button', { name: 'Empty' }));
+    expect(screen.getByTestId('chat-empty')).toBeInTheDocument();
     const chatOutcomes = screen.getByRole('group', { name: 'Next send outcome' });
     fireEvent.click(within(chatOutcomes).getByRole('button', { name: 'Moderation blocked (422)' }));
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Demo chat message' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Message blocked');
+    expect(screen.getByTestId('chat-empty')).toBeInTheDocument();
+    expect(within(chatFeed).getByRole('button', { name: 'Empty' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(within(chatOutcomes).getByRole('button', { name: 'Accept' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(screen.queryByTestId('chat-empty')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('chat-list')).getByText('Demo chat message')).toBeInTheDocument();
+    expect(within(chatFeed).getByRole('button', { name: 'Messages' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(within(chatFeed).getByRole('button', { name: 'Empty' }));
+    expect(screen.getByTestId('chat-empty')).toBeInTheDocument();
 
     // Sign out via header Account button -> returns to guest state
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));
