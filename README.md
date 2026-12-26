@@ -1,63 +1,46 @@
-# Superover (Krikbuzz Live)
+# SuperOver
 
-A mobile-first cricket match centre for **AccioJob India AI Open**, Round 2.
-Fans will follow a continuously simulated match, catch up after losing their
-connection and predict the next over's runs.
+SuperOver is a mobile-first cricket match centre for the AccioJob India AI Open Round 2. The merged code includes an isolated cricket scoring engine and a browser demo.
 
-## Planned demo
+## Run locally
 
-- Continuous, two-innings matches: five overs per innings and 11 players per team,
-  targeting a delivery every 2.7 seconds (2.5 if needed for measured compliance).
-- Live scorecards, ball-by-ball history and ordered reconnect replay.
-- Guest viewing, authenticated fan interactions and server-authorized admin simulation.
-- Next-over predictions, actual-run settlement for started overs (including partial
-  overs), and a per-match leaderboard.
-- Match chat with rate limits and AI moderation; AI commentary and Ask the Match
-  using authoritative match facts.
+Use Node.js 24 or later and npm. Run each command block from the repository root.
 
-## Cricket domain design
+**Browser demo**
 
-The first implementation workstream is the isolated cricket domain in TypeScript.
-A static, historically calibrated weighted generator proposes supported outcomes;
-a deterministic, immutable scorer validates them, applies cricket rules and returns
-canonical credited deliveries, next state and structured closure facts. Supported
-outcomes include ordinary bat runs, wides, no-balls with supported bat runs, and
-legal bowled, caught and LBW dismissals. Byes, leg-byes, run-outs, complex extras
-and free-hit behavior are deliberately outside the baseline. The design permits
-later explicitly approved extensions.
+```sh
+cd packages/web
+npm ci
+npm run dev
+```
 
-Planned persistence retains accepted history and authoritative state, verifies
-their agreement by deterministic replay at completed overs, innings and matches
-(including early endings), and on restart. Future production randomness is fresh;
-seeded randomness is used for reproducible tests, not historical reconstruction.
-Historical IPL calibration uses a finalized 50/50 blend of opening overs 1–5
-and death overs 16–20. The live weights are in
-`data/krikbuzz_5over_probabilities_final.json`.
+Open the local URL printed by Vite. The default demo uses deterministic fixtures and needs no credentials or environment variables. The opt-in live client requires a compatible server, which this revision does not ship.
 
-## Verification and development status
+**Cricket domain**
 
-Planning and decision consolidation are complete for the isolated-domain policy
-checkpoint. No application implementation, executable tests, setup instructions
-or live deployment are present yet. Exact shared domain interfaces and work packages
-are next; backend, storage, scheduler, API, prediction points, AI/provider and
-deployment choices still have separately scoped outstanding work.
+```sh
+cd packages/cricket-domain
+npm ci
+npm run typecheck
+npm test
+npm exec -- tsc --noEmit -p verification/tsconfig.json
+npm exec -- vitest run --config verification/vitest.config.ts
+npm run build
+```
 
-The planned verification combines example-based, invariant-based and seeded
-randomized simulation tests (strict TypeScript, Node.js and Vitest for isolated
-domain tests). Independent verification follows the implementation against the
-approved requirements, with remediation and reruns as needed. HTTP/WebSocket
-contract testing is planned separately when the service is ready.
+The domain verification report records the [213 passing tests on the merged WP4 revision](packages/cricket-domain/VERIFICATION_REPORT.md), including 1,000 seeded matches with replay and invariant checks. On that same revision, the web package passed 104 tests, type checking, and the build. Run those checks from `packages/web` with `npm test`, `npm run typecheck`, and `npm run build`.
 
-## Working references
+## Feature status
 
-- [Round 2 requirements](requirements/ROUND_2_STEP_2_REQUIREMENTS.md)
-- [Decision registry](requirements/ROUND_2_DECISION_REGISTRY.md) — authoritative
-  private planning record, including approved and open decisions.
-- [Invariant catalogue](requirements/KRIKBUZZ_LIVE_INVARIANT_CATALOG.md) —
-  subordinate verification reference; coverage candidates, not passing test evidence.
-- [Agent guidance](AGENTS.md) and [implementation agent guidance](CLAUDE.md).
+| Area | Status on the merged code |
+| --- | --- |
+| Scoring and replay | The pure domain implements five-over innings, weighted delivery proposals, immutable scoring, closure facts, and deterministic replay of credited history. Historical IPL calibration uses a finalized 50/50 blend of opening overs 1–5 and death overs 16–20 (see `data/krikbuzz_5over_probabilities_final.json`). |
+| Scoreboard and reconnect | The browser demo shows the scorecard and delivery feed, preserves the last confirmed score during reconnect, and handles duplicate or out-of-order frames. An opt-in HTTP/WebSocket client is available for integration. |
+| Fan features | Sign-in, predictions, leaderboard, chat, commentary, and Ask the Match use browser fixtures or scripted responses. |
+| Backend and deployment | Server-side authentication, persistence, the always-running scheduler, live settlement, moderation/provider integration, and deployed operation remain follow-on work. |
 
-This is a private development repository. Review working documents and the entire
-Git history before any public release; remove private planning records and
-credentials from public materials. Setup, architecture documentation, environment
-examples and deployment links will be added when the corresponding work is ready.
+See [Architecture](ARCHITECTURE.md) for data flow and trade-offs, and the [cricket-domain contract](packages/cricket-domain/CONTRACT.md) for module interfaces and supported deliveries.
+
+## AI assistance
+
+Codex helped validate and fix the WP4 review findings, add regression checks, and prepare this documentation. Cursor Bugbot supplied review findings. The run-rate rounding finding was closed after checking it against the approved truncation decision. [WP4 review and verification](https://github.com/omsrivastava512/superover/pull/4)

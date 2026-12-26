@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceInnings,
+  applyCredited,
   createMatchState,
   replay,
   scoreDelivery,
@@ -22,6 +23,7 @@ import type {
   MatchState,
   TransitionResult,
 } from '../src/index.js';
+
 
 const legal = (runs: 0 | 1 | 2 | 3 | 4 | 6, q = false): DeliveryProposal => ({
   kind: 'legal',
@@ -100,19 +102,27 @@ describe('adversarial histories are reported, never passed (REPL-023)', () => {
     const mutated = [...seqed.slice(0, k + 1), seqed[k]!, ...seqed.slice(k + 1)];
     const out = replay(config, mutated);
     expect(out.ok).toBe(false);
-    expect(out.discrepancy).toMatch(/seq .* not contiguous/);
+    expect(out.discrepancy).toMatch(/seq .* not strictly increasing/);
     // And verifyReplay must not call this a verified match.
     expect(verifyReplay(config, mutated, out.state).verified).toBe(false);
   });
 
-  it('a missing sequenced record is rejected', () => {
+  it('a missing sequenced record is rejected when the remaining history no longer fits', () => {
     const { config, credits } = driveFullMatch(FIRST, CHASE, 'miss1');
     const seqed = credits.map((c, i) => ({ ...c, seq: i + 1 }));
     const k = Math.floor(seqed.length / 2);
     const mutated = seqed.filter((_, i) => i !== k);
     const out = replay(config, mutated);
     expect(out.ok).toBe(false);
-    expect(out.discrepancy).toMatch(/seq .* not contiguous/);
+    expect(out.discrepancy).toBeTruthy();
+  });
+
+  it('a gapped but strictly increasing seq is accepted (ASM-06)', () => {
+    const { config, credits, state } = driveFullMatch(FIRST, CHASE, 'gap1');
+    const gapped = credits.map((c, i) => ({ ...c, seq: i + 10 }));
+    const out = replay(config, gapped);
+    expect(out.ok).toBe(true);
+    expect(verifyReplay(config, gapped, state).verified).toBe(true);
   });
 
   it('an out-of-order pair of sequenced records is rejected', () => {
@@ -125,7 +135,7 @@ describe('adversarial histories are reported, never passed (REPL-023)', () => {
     mutated[k + 1] = tmp;
     const out = replay(config, mutated);
     expect(out.ok).toBe(false);
-    expect(out.discrepancy).toMatch(/seq .* not contiguous/);
+    expect(out.discrepancy).toMatch(/seq .* not strictly increasing/);
   });
 
   it('a history longer than the match (a repeated credit after completion) is rejected, not passed', () => {
@@ -146,5 +156,49 @@ describe('adversarial histories are reported, never passed (REPL-023)', () => {
     expect(verifyReplay(config, credits, state).verified).toBe(true);
     // And the mutated history is NOT verified against the live state.
     expect(verifyReplay(config, mutated, state).verified).toBe(false);
+  });
+});
+
+describe('applyCredited refuses a bad saved record cleanly (ASM-03)', () => {
+  it('rejects wrong match, bad striker, fractional runs, impossible type, and omitted chase flag', () => {
+    const start = createMatchState(makeConfig('asm03'));
+    const live = scoreDelivery(start, legal(1));
+    expect(live.ok).toBe(true);
+    const good = live.facts!.delivery;
+
+    const cases: Array<[string, CreditedDelivery]> = [
+      ['wrong matchId', { ...good, matchId: 'other' }],
+      ['unknown striker', { ...good, striker: 'Z9' }],
+      ['fractional runs', { ...good, teamDelta: 1.5, batterDelta: 1.5 }],
+      ['unsupported type', { ...good, deliveryType: 'bye' as CreditedDelivery['deliveryType'] }],
+      ['wide marked legal', { ...good, deliveryType: 'wide', legalBall: true, batterDelta: 0, extrasDelta: 1, teamDelta: 1, qualifier: 'none' }],
+      ['wide with extras > 1', { ...good, deliveryType: 'wide', legalBall: false, batterDelta: 0, extrasDelta: 5, teamDelta: 5, qualifier: 'none' }],
+      ['noball with extras > 1', { ...good, deliveryType: 'noball', legalBall: false, batterDelta: 0, extrasDelta: 2, teamDelta: 2, qualifier: 'none' }],
+      ['noball with batterDelta 5', { ...good, deliveryType: 'noball', legalBall: false, batterDelta: 5, extrasDelta: 1, teamDelta: 6, qualifier: 'running' }],
+      ['legal with batterDelta 99', { ...good, batterDelta: 99, teamDelta: 99, qualifier: 'running' }],
+      ['legal with non-terminal batterDelta 5', { ...good, batterDelta: 5, teamDelta: 5, qualifier: 'running' }],
+      ['non-boolean legalBall', { ...good, legalBall: 1 as unknown as boolean }],
+      ['non-winning isChaseEnded false', { ...good, isChaseEnded: false }],
+    ];
+    for (const [label, bad] of cases) {
+      const r = applyCredited(start, bad);
+      expect(r.ok, label).toBe(false);
+      expect(r.rejection, label).toBe('invalid_delivery');
+      expect(r.state, label).toBe(start);
+    }
+
+    const missingStriker = { ...good, striker: undefined } as unknown as CreditedDelivery;
+    expect(() => applyCredited(start, missingStriker)).not.toThrow();
+    expect(applyCredited(start, missingStriker).ok).toBe(false);
+
+    const { config, credits } = driveFullMatch(FIRST, CHASE, 'asm03-chase');
+    const replayed = replay(config, credits.slice(0, -1));
+    expect(replayed.ok).toBe(true);
+    const last = { ...credits[credits.length - 1]! };
+    expect(last.isChaseEnded).toBe(true);
+    delete last.isChaseEnded;
+    const omitted = applyCredited(replayed.state, last);
+    expect(omitted.ok).toBe(false);
+    expect(omitted.rejection).toBe('invalid_delivery');
   });
 });

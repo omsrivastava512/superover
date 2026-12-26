@@ -4,14 +4,25 @@
   "private": true,
   "type": "module",
   "description": "Isolated Krikbuzz Live cricket domain: immutable scoring transitions, weighted delivery generation and deterministic replay.",
-  "main": "src/index.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
+    "@types/node": "^24.19.5",
     "typescript": "^5.5.0",
     "vitest": "^3.2.4"
   }
