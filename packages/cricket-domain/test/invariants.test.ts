@@ -141,6 +141,14 @@ describe('invariants hold across supported delivery sequences', () => {
 });
 
 describe('malformed external state is reported, not thrown (ASM-48)', () => {
+  it('reports a missing completed-innings array as an INNI-011 violation', () => {
+    const state = newMatch();
+    const { completedInnings: _completedInnings, ...missingSnapshots } = state;
+    expect(invariantViolations(missingSnapshots as typeof state)).toContain(
+      'INNI-011: completed-innings snapshots are missing or malformed',
+    );
+  });
+
   it('a missing batterStats entry yields a violation instead of a TypeError', () => {
     const s = newMatch();
     const missingUnintroduced = structuredClone(s);

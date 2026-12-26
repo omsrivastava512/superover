@@ -108,6 +108,9 @@ export function statePreconditionError(state: MatchState): string | null {
   if (inn.striker === inn.nonStriker) {
     return 'striker and non-striker are the same player';
   }
+  if (!Number.isInteger(inn.legalBalls) || inn.legalBalls < 0) {
+    return 'legal-ball count must be a nonnegative integer';
+  }
   if (inn.wickets > MAX_WICKETS || inn.legalBalls > BALLS_PER_INNINGS) {
     return 'wicket or legal-ball count beyond the format limit';
   }

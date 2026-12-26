@@ -209,7 +209,9 @@ export function invariantViolations(state: MatchState): string[] {
   }
 
   // Completed-innings snapshots and result (S05/S13).
-  if (state.inningsNumber === 1) {
+  if (!Array.isArray(state.completedInnings)) {
+    v.push('INNI-011: completed-innings snapshots are missing or malformed');
+  } else if (state.inningsNumber === 1) {
     if (state.result) {
       v.push('INNI-008: a match result cannot exist before innings 2');
     }

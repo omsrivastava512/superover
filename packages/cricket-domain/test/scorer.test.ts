@@ -563,6 +563,17 @@ describe('rejection and immutability', () => {
     expect(r.facts).toBeNull();
   });
 
+  it('rejects a negative legal-ball count before looking up the bowler (CRIC-003)', () => {
+    const state = newMatch();
+    state.innings.legalBalls = -1;
+    state.innings.currentOverIndex = -1;
+    state.innings.currentOverLegalBalls = -1;
+
+    const r = scoreDelivery(state, legal(0));
+    expect(r).toMatchObject({ ok: false, facts: null, rejection: 'malformed_state' });
+    expect(r.state).toBe(state);
+  });
+
   it('succeeds on a frozen caller-owned state without mutating it (S10, CRIC-041)', () => {
     const s = newMatch();
     const sTeamRunsBefore = s.innings.teamRuns; // 0 — a fresh match
