@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AskPanel } from '../components/AskPanel';
 import { AuthView } from '../components/AuthView';
 import { BallFeed } from '../components/BallFeed';
@@ -12,8 +12,8 @@ import { createMatchConnection, createSeededRng } from '../connection';
 import { GUEST_SESSION, type FanSession } from '../fan/authFixtures';
 import { formatOvers, formatRunRate } from '../reducer';
 import type { Clock, OnlineEvents, ScenarioName, ScoreboardState } from '../types';
+import { useMatchCentreLayout, type MatchCentreTab } from '../hooks/useMatchCentreLayout';
 
-type MatchCentreTab = 'feed' | 'predictions' | 'chat' | 'ask';
 type ThemeMode = 'dark' | 'light';
 
 const THEME_STORAGE_KEY = 'superover-theme';
@@ -42,18 +42,6 @@ interface DemoSurfaceProps {
   readonly scenario?: ScenarioName | undefined;
 }
 
-const MATCH_CENTRE_TABS: readonly {
-  readonly id: MatchCentreTab;
-  readonly label: string;
-}[] = [
-  { id: 'feed', label: 'Live Feed' },
-  { id: 'predictions', label: 'Predict' },
-  { id: 'chat', label: 'Chat' },
-  { id: 'ask', label: 'Ask' },
-];
-
-const TAB_IDS: readonly MatchCentreTab[] = MATCH_CENTRE_TABS.map((tab) => tab.id);
-
 const browserClock: Clock = {
   setTimeout(callback, delayMs) {
     return window.setTimeout(callback, delayMs);
@@ -73,12 +61,9 @@ const browserOnlineEvents: OnlineEvents = {
 };
 
 export function DemoSurface({ scenario }: DemoSurfaceProps) {
-  const navBaseId = useId();
-  const panelId = `${navBaseId}-panel`;
   const scenarioValue: ScenarioName = scenario ?? 'live';
 
   const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
-  const [activeTab, setActiveTab] = useState<MatchCentreTab>('feed');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [session, setSession] = useState<FanSession>(GUEST_SESSION);
   const [delayedCommentary, setDelayedCommentary] = useState(false);
@@ -97,7 +82,6 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
     readonly demo: DemoTransports | null;
     readonly controller: ReturnType<typeof createMatchConnection>;
   } | null>(null);
-  const tabButtonRefs = useRef<Partial<Record<MatchCentreTab, HTMLButtonElement | null>>>({});
 
   const isLiveMode =
     scenarioValue === 'live' ||
@@ -231,7 +215,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   const isSignedIn = session.status === 'signed-in';
   const fanName = session.status === 'signed-in' ? session.user.name : undefined;
 
-  const activeTabButtonId = `${navBaseId}-tab-${activeTab}`;
+  const layout = useMatchCentreLayout('feed');
 
   const timelineControlsNode =
     scenarioValue === 'live' ? (
@@ -275,6 +259,63 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
         </div>
       </div>
     ) : null;
+
+  const predictionsPanelNode = (
+    <PredictionsPanel
+      isSignedIn={isSignedIn}
+      fanName={fanName}
+      onRequestAuth={handleOpenAuth}
+      legalBalls={
+        displayedState.hasSnapshot
+          ? displayedState.legalBalls
+          : undefined
+      }
+      wickets={
+        displayedState.hasSnapshot
+          ? displayedState.wickets
+          : undefined
+      }
+      matchId={displayedState.matchId ?? undefined}
+    />
+  );
+
+  const activeTab = layout.activeTab;
+
+  const renderTabPanel = () => {
+    if (activeTab === 'feed') {
+      return (
+        <BallFeed
+          state={displayedState}
+          delayedCommentary={delayedCommentary}
+          disableCommentary={false}
+          onRetry={handleRetry}
+          commentaryProvider={fixtureCommentaryProvider}
+          clock={browserClock}
+        />
+      );
+    }
+    if (activeTab === 'predictions') {
+      return predictionsPanelNode;
+    }
+    if (activeTab === 'chat') {
+      return (
+        <ChatPanel
+          isSignedIn={isSignedIn}
+          fanName={fanName}
+          onRequestAuth={handleOpenAuth}
+        />
+      );
+    }
+    if (activeTab === 'ask') {
+      return (
+        <AskPanel
+          isSignedIn={isSignedIn}
+          onRequestAuth={handleOpenAuth}
+        />
+      );
+    }
+    return null;
+  };
 
   return (
     <div className="app-frame">
@@ -411,40 +452,52 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
 
             <nav aria-label="Match centre" className="match-centre-nav">
               <div
-                className="match-centre-tabs"
                 role="tablist"
                 aria-label="Match centre views"
+                className="match-centre-tabs"
               >
-                {MATCH_CENTRE_TABS.map((tab) => {
-                  const isSelected = activeTab === tab.id;
+                {layout.visibleTabs.map((tab) => {
+                  const fullTabId = `${layout.navBaseId}-tab-${tab}`;
+                  const isSelected = layout.activeTab === tab;
                   return (
                     <button
-                      key={tab.id}
+                      key={tab}
                       ref={(element) => {
-                        tabButtonRefs.current[tab.id] = element;
+                        layout.tabButtonRefs.current[tab] = element;
                       }}
-                      id={`${navBaseId}-tab-${tab.id}`}
+                      id={fullTabId}
                       type="button"
                       role="tab"
                       aria-selected={isSelected}
-                      aria-controls={panelId}
+                      aria-controls={layout.tabPanelId}
                       tabIndex={isSelected ? 0 : -1}
+                      data-tab-id={tab}
                       className={`match-centre-tab${
                         isSelected ? ' match-centre-tab--active' : ''
                       }`}
-                      onClick={() => setActiveTab(tab.id)}
+                      onClick={() => layout.setActiveTab(tab)}
                       onKeyDown={(event) => {
-                        const currentIndex = TAB_IDS.indexOf(tab.id);
+                        const currentIndex = layout.visibleTabs.indexOf(tab);
                         let nextTab: MatchCentreTab | undefined;
 
                         if (event.key === 'ArrowRight') {
-                          nextTab = TAB_IDS[(currentIndex + 1) % TAB_IDS.length];
+                          nextTab =
+                            layout.visibleTabs[
+                              (currentIndex + 1) % layout.visibleTabs.length
+                            ];
                         } else if (event.key === 'ArrowLeft') {
-                          nextTab = TAB_IDS[(currentIndex - 1 + TAB_IDS.length) % TAB_IDS.length];
+                          nextTab =
+                            layout.visibleTabs[
+                              (currentIndex - 1 + layout.visibleTabs.length) %
+                                layout.visibleTabs.length
+                            ];
                         } else if (event.key === 'Home') {
-                          nextTab = TAB_IDS[0];
+                          nextTab = layout.visibleTabs[0];
                         } else if (event.key === 'End') {
-                          nextTab = TAB_IDS[TAB_IDS.length - 1];
+                          nextTab =
+                            layout.visibleTabs[
+                              layout.visibleTabs.length - 1
+                            ];
                         }
 
                         if (nextTab === undefined) {
@@ -452,69 +505,47 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                         }
 
                         event.preventDefault();
-                        setActiveTab(nextTab);
-                        tabButtonRefs.current[nextTab]?.focus();
+                        layout.setActiveTab(nextTab);
+                        layout.tabButtonRefs.current[nextTab]?.focus();
                       }}
                     >
-                      {tab.label}
+                      {tab === 'feed'
+                        ? 'Live Feed'
+                        : tab === 'predictions'
+                          ? 'Predict'
+                          : tab === 'chat'
+                            ? 'Chat'
+                            : 'Ask'}
                     </button>
                   );
                 })}
               </div>
             </nav>
 
+            {/* Match-centre grid on desktop; single column on mobile/tablet */}
             <div
-              id={panelId}
-              role="tabpanel"
-              aria-labelledby={activeTabButtonId}
-              className="match-centre-panel"
+              className={layout.isDesktop ? 'match-centre-grid' : undefined}
             >
-              {activeTab === 'feed' ? (
-                <BallFeed
-                  state={displayedState}
-                  delayedCommentary={delayedCommentary}
-                  disableCommentary={false}
-                  onRetry={handleRetry}
-                  commentaryProvider={fixtureCommentaryProvider}
-                  clock={browserClock}
-                />
-              ) : null}
+              <div
+                id={layout.tabPanelId}
+                role="tabpanel"
+                aria-labelledby={layout.activeTabButtonId}
+                className={layout.isDesktop ? 'match-centre-grid__main match-centre-panel' : 'match-centre-panel'}
+              >
+                {renderTabPanel()}
+              </div>
 
-              {activeTab === 'predictions' ? (
-                <PredictionsPanel
-                  isSignedIn={isSignedIn}
-                  fanName={fanName}
-                  onRequestAuth={handleOpenAuth}
-                  legalBalls={
-                    displayedState.hasSnapshot
-                      ? displayedState.legalBalls
-                      : undefined
-                  }
-                  wickets={
-                    displayedState.hasSnapshot
-                      ? displayedState.wickets
-                      : undefined
-                  }
-                  matchId={displayedState.matchId ?? undefined}
-                />
-              ) : null}
-
-              {activeTab === 'chat' ? (
-                <ChatPanel
-                  isSignedIn={isSignedIn}
-                  fanName={fanName}
-                  onRequestAuth={handleOpenAuth}
-                />
-              ) : null}
-
-              {activeTab === 'ask' ? (
-                <AskPanel
-                  isSignedIn={isSignedIn}
-                  onRequestAuth={handleOpenAuth}
-                />
+              {layout.isDesktop ? (
+                <aside
+                  className="match-centre-sidebar"
+                  aria-label="Predictions"
+                >
+                  {predictionsPanelNode}
+                </aside>
               ) : null}
             </div>
 
+            {/* Demo tools panel stays full-width below the grid */}
             {activeTab === 'feed' ? (
               <details className="demo">
                 <summary>

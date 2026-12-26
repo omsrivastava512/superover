@@ -1630,6 +1630,89 @@ input {
   color: var(--ink-primary);
 }
 
+/* ─── DESKTOP MATCH CENTRE LAYOUT (>= 900px) ─────────── */
+
+@media (min-width: 900px) {
+  .match-centre-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 16px;
+    align-items: start;
+    margin-top: 16px;
+  }
+
+  .match-centre-grid__main {
+    min-width: 0;
+    margin-top: 0;
+  }
+
+  .match-centre-sidebar {
+    min-width: 0;
+    position: sticky;
+    top: 8px;
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+  }
+
+  .match-centre-sidebar .predict-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .match-centre-sidebar .pick {
+    padding: 14px;
+  }
+
+  .match-centre-sidebar .bucket-grid {
+    margin-top: 12px;
+    gap: 6px;
+  }
+
+  .match-centre-sidebar .bucket {
+    min-height: 74px;
+    gap: 6px;
+  }
+
+  .match-centre-sidebar .bucket__text b {
+    font-size: 24px;
+  }
+
+  .match-centre-sidebar .leaderboard__head {
+    padding: 11px 12px;
+  }
+
+  .match-centre-sidebar .leaderboard-table th,
+  .match-centre-sidebar .leaderboard-table td {
+    padding: 8px 10px;
+  }
+
+  .match-centre-sidebar .leaderboard-table .leaderboard-table__rank {
+    width: 44px;
+    padding-left: 12px;
+  }
+
+  .match-centre-sidebar .leaderboard-table .leaderboard-table__points {
+    padding-right: 12px;
+  }
+}
+
+@media (min-width: 900px) and (max-width: 1159px) {
+  .match-centre-grid__main .chat-grid,
+  .match-centre-grid__main .ask-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .match-centre-grid__main .chat-grid .chat-ledger,
+  .match-centre-grid__main .chat-side,
+  .match-centre-grid__main .ask-form-panel,
+  .match-centre-grid__main .ask-examples,
+  .match-centre-grid__main .answer {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+
 /* ─── RESPONSIVE: <= 760px ──────────────────────────── */
 
 @media (max-width: 760px) {

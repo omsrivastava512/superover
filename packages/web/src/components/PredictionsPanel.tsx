@@ -242,7 +242,7 @@ export function PredictionsPanel({
             )}
 
             {targetOver !== null && predictionState === 'open' ? (
-              <p className="pick-feedback" aria-live="polite">
+              <p className="pick-feedback">
                 {isSignedIn
                   ? 'Choose a range to prepare your prediction.'
                   : 'Choose a range. Sign in to submit your pick.'}
@@ -250,7 +250,7 @@ export function PredictionsPanel({
             ) : null}
 
             {targetOver !== null && predictionState === 'selected' ? (
-              <p className="pick-feedback pick-feedback--selected" aria-live="polite">
+              <p className="pick-feedback pick-feedback--selected">
                 Selected: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
                 {isSignedIn
                   ? 'Submit to lock in your pick.'
@@ -261,8 +261,6 @@ export function PredictionsPanel({
             {predictionState === 'submitting' ? (
               <p
                 className="pick-feedback pick-feedback--submitting"
-                role="status"
-                aria-live="polite"
                 data-testid="prediction-submitting"
               >
                 Submitting prediction…
@@ -272,8 +270,6 @@ export function PredictionsPanel({
             {predictionState === 'submitted' ? (
               <div
                 className="pick-feedback pick-feedback--submitted"
-                role="status"
-                aria-live="polite"
                 data-testid="prediction-submitted"
               >
                 Accepted pick: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
@@ -286,8 +282,6 @@ export function PredictionsPanel({
             {predictionState === 'locked' ? (
               <div
                 className="pick-feedback pick-feedback--locked"
-                role="status"
-                aria-live="polite"
                 data-testid="prediction-locked"
               >
                 {targetOver !== null
