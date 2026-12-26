@@ -496,7 +496,7 @@ describe('PredictionsPanel — target-scoped state', () => {
     expect(props.submitDemoPrediction).not.toHaveBeenCalled();
   });
 
-  it('ignores late submission results from a previous target', async () => {
+  it.each(['accepted', 'over-started'] as const)('ignores late %s results from a previous target', async (outcome) => {
     let resolve!: (value: 'accepted' | 'over-started') => void;
     const pending = new Promise<'accepted' | 'over-started'>((done) => { resolve = done; });
     const props = { isSignedIn: true, onRequestAuth: vi.fn(), matchId: 'demo', submitDemoPrediction: vi.fn(() => pending) };
@@ -507,7 +507,7 @@ describe('PredictionsPanel — target-scoped state', () => {
     expect(screen.getByTestId('prediction-submitting')).toBeInTheDocument();
     rerender(<PredictionsPanel {...props} legalBalls={12} />);
     fireEvent.click(screen.getByLabelText('0–5 runs'));
-    await act(async () => { resolve('accepted'); await pending; });
+    await act(async () => { resolve(outcome); await pending; });
     expect(screen.getByLabelText('0–5 runs')).toBeChecked();
     expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeEnabled();
@@ -529,6 +529,22 @@ describe('PredictionsPanel — missing match data', () => {
     rerender(<PredictionsPanel {...props} matchId="demo" legalBalls={8} />);
     expect(screen.queryByText('Predictions are unavailable until match data is loaded.')).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('11+ runs'));
+    expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeEnabled();
+  });
+});
+
+describe('PredictionsPanel — match identity', () => {
+  it('resets a submitted pick when the match changes at the same target over', () => {
+    const props = { isSignedIn: true, onRequestAuth: vi.fn(), legalBalls: 8 };
+    const { rerender } = render(<PredictionsPanel {...props} matchId="first" />);
+    fireEvent.click(screen.getByLabelText('11+ runs'));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    expect(screen.getByTestId('prediction-submitted')).toBeInTheDocument();
+    rerender(<PredictionsPanel {...props} matchId="second" />);
+    expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent('Open');
+    expect(screen.getByLabelText('11+ runs')).not.toBeChecked();
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('0–5 runs'));
     expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeEnabled();
   });
 });

@@ -150,6 +150,12 @@ describe('Match centre integration', () => {
     expect(screen.getByTestId('chat-empty')).toBeInTheDocument();
     expect(within(chatFeed).getByRole('button', { name: 'Empty' })).toHaveAttribute('aria-pressed', 'true');
 
+    fireEvent.click(within(chatOutcomes).getByRole('button', { name: 'Rate limited (429)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/not added to the feed/i);
+    expect(screen.getByTestId('chat-empty')).toBeInTheDocument();
+    expect(within(chatFeed).getByRole('button', { name: 'Empty' })).toHaveAttribute('aria-pressed', 'true');
+
     fireEvent.click(within(chatOutcomes).getByRole('button', { name: 'Accept' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(screen.queryByTestId('chat-empty')).not.toBeInTheDocument();
