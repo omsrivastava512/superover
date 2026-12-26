@@ -1,3 +1,4 @@
+import { retainBallHistory } from './ball-history';
 import type {
   BallFrame,
   BallRow,
@@ -154,7 +155,7 @@ export function deriveSnapshotFromBalls(
     wickets: Math.min(10, wickets),
     legalBalls,
     lastSeq,
-    balls: currentInningsBalls.slice(-MAX_SNAPSHOT_BALLS).map(toBallRow),
+    balls: retainBallHistory(currentInningsBalls.map(toBallRow), MAX_SNAPSHOT_BALLS),
   };
 }
 
