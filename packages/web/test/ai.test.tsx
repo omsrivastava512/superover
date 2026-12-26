@@ -8,15 +8,14 @@ import {
   InlineCommentaryNote,
 } from '../src/components/CommentaryPanel';
 import {
-  ASK_PRESETS,
   COMMENTARY_BY_SEQ,
   fixtureCommentaryProvider,
   getCommentaryForBall,
   getFallbackCommentaryForBall,
-  matchAskFixture,
   qualifiesForAiCommentary,
   type CommentaryStreamEvent,
 } from '../src/fan/aiFixtures';
+import { ASK_PRESETS, matchAskFixture } from '../src/fan/askFixtures';
 import {
   BALL_13_WIDE,
   BALL_14,
@@ -212,7 +211,11 @@ describe('BallFeed commentary fallback and progressive streaming', () => {
     const streamSpy = vi.spyOn(fixtureCommentaryProvider, 'streamAiCommentary');
 
     const { rerender } = render(
-      <BallFeed state={createScenarioState('connected')} clock={fakeClock} />,
+      <BallFeed
+        state={createScenarioState('connected')}
+        clock={fakeClock}
+        commentaryProvider={fixtureCommentaryProvider}
+      />,
     );
 
     // Only qualifying ball in Over 2 (seq 15: boundary 4) invokes AI commentary
@@ -248,6 +251,7 @@ describe('BallFeed commentary fallback and progressive streaming', () => {
         state={createScenarioState('connected')}
         delayedCommentary={true}
         clock={fakeClock}
+        commentaryProvider={fixtureCommentaryProvider}
       />,
     );
     expect(screen.getByTestId('inline-commentary-15')).toHaveAttribute(
@@ -270,10 +274,16 @@ describe('BallFeed commentary fallback and progressive streaming', () => {
 
 describe('CommentaryPanel', () => {
   it('renders clearly labeled fallback commentary without exposing internal sequence numbers', () => {
-    render(<CommentaryPanel balls={FULL_BALLS} clock={createFakeClock()} />);
+    render(
+      <CommentaryPanel
+        balls={FULL_BALLS}
+        clock={createFakeClock()}
+        commentaryProvider={fixtureCommentaryProvider}
+      />,
+    );
 
-    expect(screen.getByText('Ball Commentary (Demo)')).toBeInTheDocument();
-    expect(screen.getByText('Demo fixture')).toBeInTheDocument();
+    expect(screen.getByText('Ball Commentary')).toBeInTheDocument();
+    expect(screen.queryByText('Demo fixture')).not.toBeInTheDocument();
 
     const list = screen.getByTestId('commentary-list');
     const items = list.querySelectorAll('li');
@@ -288,7 +298,13 @@ describe('CommentaryPanel', () => {
   });
 
   it('renders empty state panel when balls is empty', () => {
-    render(<CommentaryPanel balls={[]} clock={createFakeClock()} />);
+    render(
+      <CommentaryPanel
+        balls={[]}
+        clock={createFakeClock()}
+        commentaryProvider={fixtureCommentaryProvider}
+      />,
+    );
 
     const empty = screen.getByTestId('commentary-empty');
     expect(empty).toHaveClass('state-panel--empty');
@@ -300,7 +316,13 @@ describe('CommentaryPanel', () => {
 
   it('toggles simulated AI unavailability while retaining fallback commentary and never showing Pending', () => {
     const fakeClock = createFakeClock();
-    render(<CommentaryPanel balls={FULL_BALLS} clock={fakeClock} />);
+    render(
+      <CommentaryPanel
+        balls={FULL_BALLS}
+        clock={fakeClock}
+        commentaryProvider={fixtureCommentaryProvider}
+      />,
+    );
 
     act(() => {
       fakeClock.advanceAll();
@@ -336,6 +358,7 @@ describe('CommentaryPanel', () => {
         delayedSeq={15}
         onDelayedToggle={onDelayedToggle}
         clock={fakeClock}
+        commentaryProvider={fixtureCommentaryProvider}
       />,
     );
 
@@ -379,11 +402,11 @@ describe('InlineCommentaryNote', () => {
 });
 
 describe('AskPanel', () => {
-  it('renders Demo / scripted Q&A badge, accessible form, and guest note with D11', () => {
+  it('renders an accessible Ask form and guest note without demo labels', () => {
     const onRequestAuth = vi.fn();
     render(<AskPanel isSignedIn={false} onRequestAuth={onRequestAuth} />);
 
-    expect(screen.getByText('Demo / scripted Q&A')).toBeInTheDocument();
+    expect(screen.queryByText('Demo / scripted Q&A')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Your question')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ask' })).toHaveAttribute(
       'type',
@@ -391,7 +414,8 @@ describe('AskPanel', () => {
     );
 
     const guestNote = screen.getByTestId('ask-guest-note');
-    expect(guestNote).toHaveTextContent('D11');
+    expect(guestNote).toHaveTextContent('Guests can ask questions');
+    expect(guestNote).not.toHaveTextContent('D11');
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(onRequestAuth).toHaveBeenCalledTimes(1);
@@ -403,49 +427,56 @@ describe('AskPanel', () => {
   });
 
   it('supports previewing all 5 Ask states including Try again recovery', () => {
-    render(<AskPanel isSignedIn={true} onRequestAuth={vi.fn()} />);
+    const { rerender } = render(<AskPanel isSignedIn={true} onRequestAuth={vi.fn()} />);
 
     // Idle default
     expect(screen.getByTestId('ask-response-idle')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Idle' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    expect(screen.queryByRole('button', { name: 'Idle' })).not.toBeInTheDocument();
 
     // Pending
-    fireEvent.click(screen.getByRole('button', { name: 'Pending' }));
+    rerender(
+      <AskPanel isSignedIn={true} onRequestAuth={vi.fn()} previewStatus="pending" />,
+    );
     expect(screen.getByTestId('ask-response-pending')).toHaveTextContent(
       'Checking stored match facts…',
     );
     expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled();
 
     // Answered
-    fireEvent.click(screen.getByRole('button', { name: 'Answered' }));
+    rerender(
+      <AskPanel isSignedIn={true} onRequestAuth={vi.fn()} previewStatus="answered" />,
+    );
     const answered = screen.getByTestId('ask-response-answered');
-    expect(answered).toHaveTextContent('Demo fixture');
+    expect(answered).toHaveTextContent('Answered');
     expect(answered).toHaveTextContent('Snapshot note');
     expect(answered).toHaveTextContent('18/1');
     expect(answered).toHaveTextContent('9.82');
 
     // Insufficient data
-    fireEvent.click(screen.getByRole('button', { name: 'Insufficient data' }));
+    rerender(
+      <AskPanel
+        isSignedIn={true}
+        onRequestAuth={vi.fn()}
+        previewStatus="insufficient-data"
+      />,
+    );
     const insufficient = screen.getByTestId('ask-response-insufficient-data');
     expect(insufficient).toHaveTextContent('Insufficient data');
     expect(insufficient).toHaveTextContent('Insufficient stored data');
     expect(insufficient).not.toHaveAttribute('role', 'alert');
 
     // Error + Try again -> Idle
-    fireEvent.click(screen.getByRole('button', { name: 'Error' }));
+    rerender(<AskPanel isSignedIn={true} onRequestAuth={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Your question'), {
+      target: { value: 'Simulate AI service unavailable' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
     const errorBox = screen.getByTestId('ask-response-error');
     expect(errorBox).toHaveAttribute('role', 'alert');
-    expect(errorBox).toHaveTextContent('Demo error');
+    expect(errorBox).toHaveTextContent('temporarily unavailable');
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(screen.getByTestId('ask-response-idle')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Idle' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
   });
 
   it('populates input and runs scripted outcome when sample question chips are clicked', () => {

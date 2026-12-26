@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  fixtureCommentaryProvider,
-  type CommentaryStreamProvider,
-  type CommentaryStreamStatus,
+import type {
+  CommentaryStreamProvider,
+  CommentaryStreamStatus,
 } from '../fan/aiFixtures';
 import type { BallRow, Clock } from '../types';
 import '../styles/ai.css';
@@ -23,7 +22,7 @@ const defaultBrowserClock: Clock = {
 
 export function useCommentaryStreams(
   balls: readonly BallRow[],
-  provider: CommentaryStreamProvider = fixtureCommentaryProvider,
+  provider: CommentaryStreamProvider,
   clock: Clock = defaultBrowserClock,
   simulateOutcome: 'success' | 'failed' | 'timeout' | 'unavailable' = 'success',
   targetSeq?: number | undefined,
@@ -167,7 +166,7 @@ export interface CommentaryPanelProps {
   readonly delayed?: boolean | undefined;
   readonly delayedSeq?: number | undefined;
   readonly onDelayedToggle?: ((delayed: boolean) => void) | undefined;
-  readonly commentaryProvider?: CommentaryStreamProvider | undefined;
+  readonly commentaryProvider: CommentaryStreamProvider;
   readonly clock?: Clock | undefined;
 }
 
@@ -203,7 +202,7 @@ export function CommentaryPanel({
   delayed,
   delayedSeq,
   onDelayedToggle,
-  commentaryProvider = fixtureCommentaryProvider,
+  commentaryProvider,
   clock,
 }: CommentaryPanelProps) {
   const [internalUnavailable, setInternalUnavailable] = useState(false);
@@ -234,8 +233,7 @@ export function CommentaryPanel({
     >
       <div className="card__header ai-panel__header">
         <div className="ai-panel__title-group">
-          <h2 className="card__title">Ball Commentary (Demo)</h2>
-          <span className="ai-badge ai-badge--demo">Demo fixture</span>
+          <h2 className="card__title">Ball Commentary</h2>
         </div>
         <button
           type="button"
@@ -251,8 +249,7 @@ export function CommentaryPanel({
       <p className="ai-panel__disclosure">
         Pre-generated fallback lines appear immediately. Qualifying events
         (wickets and boundaries) append fixture-driven AI commentary progressively
-        without replacing the fallback (no live LLM calls; policies A01-A12 remain
-        open).
+        without replacing the fallback.
       </p>
 
       {balls.length === 0 ? (
