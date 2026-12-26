@@ -111,7 +111,7 @@ describe('one closure per started over (S13, D09)', () => {
 });
 
 describe('coincident checkpoints emit one closure, not two (S13, INNI-016)', () => {
-  it('the final ball of the final over that wins the chase: one over closure, one innings closure, one match closure', () => {
+  it('the sixth legal ball of the first chase over that wins the chase: one over closure, one innings closure, one match closure', () => {
     const { state } = startChase(seqFirst(10));
     const s = drive(state, seqChaseTo(10, 0, 5));
     const r = scoreDelivery(s, legal(1));
@@ -134,7 +134,7 @@ describe('coincident checkpoints emit one closure, not two (S13, INNI-016)', () 
     expect(r.facts!.over).toEqual({
       overIndex: 4,
       kind: 'completed',
-      actualRuns: expect.any(Number),
+      actualRuns: 0, // seqFirst(12) places the 12 runs in the first two balls
       legalBalls: 6,
     });
     expect(r.facts!.innings?.reason).toBe('over_limit');
@@ -176,8 +176,7 @@ describe('completed-innings snapshots (S09/S13)', () => {
     expect(advanceInnings(adv.state).rejection).toBe('not_first_innings');
     // A completed match:
     const { state } = startChase(seqFirst(0));
-    const done = drive(state, seqChaseTo(0, 0, 0));
-    const r = scoreDelivery(done, { kind: 'wide' });
+    const r = scoreDelivery(state, { kind: 'wide' });
     expect(r.state.result).toBeDefined();
     expect(advanceInnings(r.state).rejection).toBe('match_complete');
   });

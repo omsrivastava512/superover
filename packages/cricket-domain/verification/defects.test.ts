@@ -1,11 +1,8 @@
 /**
  * WP4 (T16 Pass 2) — documented findings (see VERIFICATION_REPORT.md §4).
  *
- * These tests intentionally assert *current* behavior at the boundary, so
- * the suite documents the findings reproducibly and, after a scoped
- * remediation grant, can be flipped to assert the intended rejection with a
- * one-line edit. They are NOT assertions that the current behavior is
- * approved — see the report's severity classification.
+ * F1 is now asserted as the intended S02 rejection after ASM-17. F2 remains
+ * an informational record of the Option A vocabulary, not a defect.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -17,36 +14,33 @@ import { drive, legal, makeConfig, wide } from './helpers.js';
 
 const fresh = () => createMatchState(makeConfig());
 
-describe('Finding F1 (minor): structurally inconsistent *supported-kind* payloads are accepted, not rejected', () => {
-  // S02 requires the scorer to reject "unsupported or invalid input" such as
-  // "a no-ball hitting the stumps adjudicated as no dismissal is supported"
-  // vs. K14 (no-ball + dismissal → invalid, rejected ✓ — covered in
-  // examples.test.ts). But the *wide* kind carries no runs/boundary fields
-  // in the contract; a payload that smuggles K07-style "wide-to-boundary"
-  // extras behind a supported kind is silently ignored, not rejected:
-  it('a wide payload carrying K07-style extra runs is scored as a plain wide (extras silently dropped)', () => {
+describe('Finding F1: structurally inconsistent *supported-kind* payloads are rejected', () => {
+  it('a wide payload carrying K07-style extra runs is rejected as invalid_delivery', () => {
     const s = drive(fresh(), legal(1));
+    const before = structuredClone(s);
     const smuggled = { kind: 'wide', runs: 4, qualifyingBoundary: true } as unknown as DeliveryProposal;
     const r = scoreDelivery(s, smuggled);
-    // CURRENT behavior (finding): accepted; only the 1-wide extra is credited.
-    expect(r.ok).toBe(true);
-    expect(r.facts!.delivery.extrasDelta).toBe(1);
-    expect(r.facts!.delivery.teamDelta).toBe(1);
+    expect(r.ok).toBe(false);
+    expect(r.rejection).toBe('invalid_delivery');
+    expect(r.state).toBe(s);
+    expect(r.facts).toBeNull();
+    expect(s).toEqual(before);
   });
 
-  it('the same payload from the generator is impossible — the gap is boundary-only', () => {
-    // The generator's 18-atomic vocabulary (CRIC-026) can never produce a
-    // wide with runs; the gap matters only for the scorer's own boundary,
-    // which S02 says validates "independently of the generator".
+  it('the same payload from the generator is impossible — the gap was boundary-only', () => {
     expect(wide()).toEqual({ kind: 'wide' });
   });
 
-  it('a no-ball payload with an out-of-vocabulary byes field is accepted as a plain no-ball', () => {
+  it('a no-ball payload with an out-of-vocabulary byes field is rejected as invalid_delivery', () => {
     const s = drive(fresh(), legal(1));
+    const before = structuredClone(s);
     const smuggled = { kind: 'noball', batRuns: 0, qualifyingBoundary: false, byes: 2 } as unknown as DeliveryProposal;
     const r = scoreDelivery(s, smuggled);
-    expect(r.ok).toBe(true);
-    expect(r.facts!.delivery.teamDelta).toBe(1);
+    expect(r.ok).toBe(false);
+    expect(r.rejection).toBe('invalid_delivery');
+    expect(r.state).toBe(s);
+    expect(r.facts).toBeNull();
+    expect(s).toEqual(before);
   });
 });
 

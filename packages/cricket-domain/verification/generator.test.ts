@@ -116,6 +116,15 @@ describe('validateWeights (CRIC-042)', () => {
     expect(r.ok).toBe(false);
     expect(r.reason).toMatch(/no legal-ball mass/);
   });
+
+  it('rejects a table whose finite weights overflow the total to Infinity (ASM-19)', () => {
+    const r = validateWeights({
+      ...ALL_POSITIVE,
+      legal_dot: 1e308,
+      legal_single: 1e308,
+    } as OutcomeWeights);
+    expect(r.ok).toBe(false);
+  });
 });
 
 describe('constructor rejects an invalid table (a non-progressing generator must not hang)', () => {
@@ -170,6 +179,20 @@ describe('CRIC-043 sampling boundaries (CONTRACT item 8, lower-inclusive)', () =
       expect(key, `zero-weight outcome drawn at i=${i}`).not.toMatch(/legal_two|\"runs\":\s*2\b/);
     }
     expect(seen.size).toBe(3); // only the three non-zero outcomes
+  });
+
+  it('a leading zero-weight bucket is never selected at u=0 (ASM-08)', () => {
+    const t = zeroExcept({ legal_single: 1 });
+    const p = new WeightedDeliveryGenerator(scriptedRng([0]), t).propose();
+    expect(p).toEqual({ kind: 'legal', runs: 1, qualifyingBoundary: false });
+  });
+
+  it('a trailing zero-weight bucket is never selected near u=1 (ASM-08)', () => {
+    // Last atomic outcome has weight 0; a draw just below 1 must still land
+    // on a positive-weight bucket, not the trailing zero.
+    const t = zeroExcept({ legal_dot: 1, legal_single: 4, legal_two: 1, legal_three: 1 });
+    const p = new WeightedDeliveryGenerator(scriptedRng([0.9999999999999999]), t).propose();
+    expect(p).toEqual({ kind: 'legal', runs: 3, qualifyingBoundary: false });
   });
 });
 

@@ -48,8 +48,9 @@ function stateCorpus(): Array<{ label: string; state: MatchState }> {
   // B: chase prefixes of a live target.
   out.push({ label: 'chase 0/0', state: startChase(cfg(), 10) });
   out.push({ label: 'chase 5/2 @ 8', state: drive(startChase(cfg(), 15), ...legalTrace(5, 2, 8)) });
-  // C: a terminal state (match over).
-  out.push({ label: 'match ended', state: drive(startChase(cfg(), 5), wide()) });
+  // C: a live chase prefix. Target is 6, so an opening wide leaves 1/0 and
+  // does not end the match.
+  out.push({ label: 'chase 1/0 after opening wide', state: drive(startChase(cfg(), 5), wide()) });
   return out;
 }
 
@@ -137,9 +138,11 @@ describe('state invariants hold on every reachable state in the corpus', () => {
     }
   });
 
-  it('INNI-003/INNI-011: a completed innings 2 resets active facts but keeps the target reachable only via the advance step', () => {
+  it('INNI-003/INNI-011: advancing a completed innings 1 resets active facts and sets the chase target', () => {
     const s1 = drive(fresh(), ...firstInningsProposals(15, 4));
-    const s2 = advanceInnings(s1).state!;
+    const adv = advanceInnings(s1);
+    expect(adv.ok).toBe(true);
+    const s2 = adv.state;
     expect(s2.inningsNumber).toBe(2);
     expect(s2.innings.teamRuns).toBe(0);
     expect(s2.innings.wickets).toBe(0);

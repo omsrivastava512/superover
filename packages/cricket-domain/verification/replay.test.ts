@@ -182,15 +182,17 @@ describe('corrupted / adversarial history is reported, never passed (REPL-023)',
     expect(out.ok).toBe(false);
     // The rejection is reported by applyCredited as a canonical-credit fault.
     expect(out.discrepancy).toMatch(/credit rejected|invalid_delivery/);
+    expect(out.state.innings.teamRuns).toBe(0);
   });
 
   it('a history claiming to end the chase with isChaseEnded out of sync with the totals is a discrepancy', () => {
     const { config, credits } = runFullMatch();
-    // Flip the terminal wide’s flag off: the totals say the chase ended, so a
-    // record claiming it did not is non-canonical.
+    // The terminal delivery is legal(2), not a wide. The totals say the chase
+    // ended, so a record that omits isChaseEnded is non-canonical (S12).
     const last = structuredClone(credits[credits.length - 1]!);
-    if (last.isChaseEnded) last.isChaseEnded = false;
-    else delete last.isChaseEnded;
+    expect(last.deliveryType).toBe('legal');
+    expect(last.isChaseEnded).toBe(true);
+    delete last.isChaseEnded;
     const flipped = [...credits.slice(0, -1), last];
     expect(replay(config, flipped).ok).toBe(false);
   });

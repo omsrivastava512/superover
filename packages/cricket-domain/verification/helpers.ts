@@ -34,7 +34,7 @@ export function makeTeam(
   return { name, battingOrder: [...batting], bowlingOrder: [...bowling] };
 }
 
-/** `tossDecision:'bat'`, winner 0 ⇒ team 0 (Alpha) bats first, F* bowl first. */
+/** `tossDecision:'bat'`, winner 0 ⇒ team 0 (Alpha) bats first, G* bowl first. */
 export function makeConfig(
   matchId = 'demo',
   tossWinner: 0 | 1 = 0,
@@ -105,13 +105,13 @@ export function firstInningsProposals(runs: number, wickets: number): DeliveryPr
   if (wickets > 10) throw new Error('first innings cannot take more than ten wickets');
   const scoring = runDecomposition(runs);
   const wicketBalls: DeliveryProposal[] = Array.from({ length: wickets }, () => wicket());
+  if (30 - wickets - scoring.length < 0) {
+    throw new Error('cannot fit the runs/wickets into 30 balls for this fixture');
+  }
   const dotBalls: DeliveryProposal[] = Array.from(
     { length: 30 - wickets - scoring.length },
     () => legal(0),
   );
-  if (dotBalls.length < 0) {
-    throw new Error('cannot fit the runs/wickets into 30 balls for this fixture');
-  }
   return [...wicketBalls, ...scoring.map((n) => legal(n, n >= 4)), ...dotBalls];
 }
 
@@ -140,11 +140,13 @@ export function chaseTo(
   if (runs === 0 && wickets === 0 && balls === 0) return chaseState;
   const scoring = runDecomposition(runs);
   const wicketBalls: DeliveryProposal[] = Array.from({ length: wickets }, () => wicket());
+  if (balls - wickets - scoring.length < 0) {
+    throw new Error('chase fixture does not fit in `balls` legal balls');
+  }
   const dots: DeliveryProposal[] = Array.from(
     { length: balls - wickets - scoring.length },
     () => legal(0),
   );
-  if (dots.length < 0) throw new Error('chase fixture does not fit in `balls` legal balls');
   return drive(chaseState, ...wicketBalls, ...scoring.map((n) => legal(n, n >= 4)), ...dots);
 }
 

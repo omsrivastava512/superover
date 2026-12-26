@@ -127,6 +127,21 @@ describe('invariants hold across supported delivery sequences', () => {
   });
 });
 
+describe('malformed external state is reported, not thrown (ASM-48)', () => {
+  it('a missing batterStats entry yields a violation instead of a TypeError', () => {
+    const s = newMatch();
+    const missingUnintroduced = structuredClone(s);
+    delete (missingUnintroduced.innings.batterStats as Record<string, unknown>)['A03'];
+    expect(() => invariantViolations(missingUnintroduced)).not.toThrow();
+    expect(invariantViolations(missingUnintroduced).some((x) => x.includes('A03'))).toBe(true);
+
+    const missingIntroduced = structuredClone(s);
+    delete (missingIntroduced.innings.batterStats as Record<string, unknown>)['A01'];
+    expect(() => invariantViolations(missingIntroduced)).not.toThrow();
+    expect(invariantViolations(missingIntroduced).some((x) => x.includes('A01'))).toBe(true);
+  });
+});
+
 describe('rejection paths never break invariants (CRIC-030)', () => {
   it('each unsupported/invalid proposal leaves a mid-innings state invariant-clean', () => {
     const s = drive(newMatch(), [legal(2), { kind: 'wide' }]);

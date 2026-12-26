@@ -20,10 +20,10 @@ baseline and must be rejected by the scorer, not implemented.
 | Module | File | Owns | Consumes |
 | --- | --- | --- | --- |
 | Types | `src/types.ts` | All shared data shapes | — |
-| State | `src/state.ts` | `createMatchState`, `createMatch`, initial config, strike/rotation helpers | types |
+| State | `src/state.ts` | `createMatchState`, initial config, strike/rotation helpers | types |
 | Scorer | `src/scorer.ts` | `scoreDelivery` pure immutable transition, validation, terminal facts | types, state |
 | Generator | `src/generator.ts` | `WeightedDeliveryGenerator`, `validateWeights`, atomic vocab, proposal building | types |
-| RNG | `src/rng.ts` | `RngSource` implementations: `SeededRng` (mulberry32), `FreshRng` | types |
+| RNG | `src/rng.ts` | `RngSource` implementations: `seededRng` (mulberry32), `freshRng` | types |
 | Replay | `src/replay.ts` | `replay`, `verifyReplay`, field comparison | types, state, scorer |
 | Index | `src/index.ts` | Public exports | all |
 | Tests | `test/*.test.ts` | Example/invariant/seeded-randomized tests (V12) | all |

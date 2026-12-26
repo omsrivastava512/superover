@@ -89,6 +89,25 @@ function runTrial(seed: number, config: ReturnType<typeof makeConfig>): TrialRes
   const checkOracle = (label: string, state: MatchState, ref: RefInnings): void => {
     const rv = refView(ref);
     const inn = state.innings;
+    const fielding = config.teams[(1 - state.battingTeam) as 0 | 1];
+    const expectedBowler = fielding.bowlingOrder[inn.currentOverIndex % fielding.bowlingOrder.length];
+    let batterMismatch = false;
+    for (const id of ref.battingOrder) {
+      const stat = inn.batterStats[id];
+      if (
+        !stat ||
+        stat.runs !== (rv.batterRuns[id] ?? 0) ||
+        stat.dismissed !== rv.dismissed.has(id)
+      ) {
+        batterMismatch = true;
+        break;
+      }
+    }
+    const expectedBattingTeam = state.inningsNumber === 1 ? 0 : 1;
+    const expectedChase = state.inningsNumber === 2;
+    const expectedCompleted = state.inningsNumber === 1 ? 0 : 1;
+    const expectedTarget =
+      state.inningsNumber === 2 ? (state.completedInnings[0]?.teamRuns ?? -1) + 1 : undefined;
     const mismatch =
       inn.teamRuns !== rv.teamRuns ||
       inn.wickets !== rv.wickets ||
@@ -99,7 +118,14 @@ function runTrial(seed: number, config: ReturnType<typeof makeConfig>): TrialRes
       inn.nextBatterIndex !== rv.nextBatterIndex ||
       inn.currentOverIndex !== rv.currentOverIndex ||
       inn.currentOverLegalBalls !== rv.currentOverLegalBalls ||
-      inn.currentOverRuns !== rv.currentOverRuns;
+      inn.currentOverRuns !== rv.currentOverRuns ||
+      inn.bowler !== expectedBowler ||
+      batterMismatch ||
+      state.battingTeam !== expectedBattingTeam ||
+      inn.isChase !== expectedChase ||
+      inn.target !== expectedTarget ||
+      state.completedInnings.length !== expectedCompleted ||
+      state.result !== undefined;
     if (mismatch) {
       throw new Error(
         `seed ${seed} ${label}: oracle mismatch domain=${JSON.stringify({
@@ -113,6 +139,14 @@ function runTrial(seed: number, config: ReturnType<typeof makeConfig>): TrialRes
           ovi: inn.currentOverIndex,
           obl: inn.currentOverLegalBalls,
           cor: inn.currentOverRuns,
+          bowler: inn.bowler,
+          battingTeam: state.battingTeam,
+          inningsNumber: state.inningsNumber,
+          isChase: inn.isChase,
+          target: inn.target,
+          completed: state.completedInnings.length,
+          result: state.result,
+          batterStats: inn.batterStats,
         })} ref=${JSON.stringify({
           t: rv.teamRuns,
           w: rv.wickets,
@@ -124,6 +158,9 @@ function runTrial(seed: number, config: ReturnType<typeof makeConfig>): TrialRes
           ovi: rv.currentOverIndex,
           obl: rv.currentOverLegalBalls,
           cor: rv.currentOverRuns,
+          bowler: expectedBowler,
+          batterRuns: rv.batterRuns,
+          dismissed: [...rv.dismissed],
         })}`,
       );
     }
@@ -211,7 +248,7 @@ function runTrial(seed: number, config: ReturnType<typeof makeConfig>): TrialRes
     resultType: second.result!.type,
     innings1Reason: in1Reason,
     innings2Reason: second.completedInnings[1]!.reason,
-    hitDeliveryCap: deliveries >= DELIVERY_CAP,
+    hitDeliveryCap: deliveries > DELIVERY_CAP,
   };
 }
 
@@ -250,11 +287,11 @@ describe(`seeded simulation × ${TRIALS} reproducible matches`, () => {
       }
       expect(byResult.wickets + byResult.runs + byResult.tie).toBe(TRIALS);
       expect(byResult.wickets).toBeGreaterThan(0); // successful chases occurred
-      // The fixed table's wicket mass (10/187 ≈ 5.35% per legal ball, ~1.6
-      // expected wickets per innings) makes a first-innings all-out within 30
-      // balls effectively impossible, so it is witnessed DETERMINISTICALLY in
-      // examples.test.ts (K24, INNI-019) rather than by this sweep. Record
-      // the count as evidence; require only the distributional facts the table
+      // The fixed table's wicket mass is 10/94 ≈ 10.64% per legal ball
+      // (~3.19 expected wickets per innings). P(Bin(30, 10/94) ≥ 10) ≈ 0.000744,
+      // so a first-innings all-out is rare on this seed set and is witnessed
+      // DETERMINISTICALLY in examples.test.ts (K24, INNI-019). Record the
+      // count as evidence; require only the distributional facts the table
       // actually guarantees.
       expect(in1AllOut + in1OverLimit).toBe(TRIALS); // every innings 1 ended
       expect(in1OverLimit).toBeGreaterThan(0); // over-limit first innings occurred
@@ -277,7 +314,7 @@ describe('generator determinism across independent runs (CRIC-038)', () => {
   it('identical seed + weights → identical 2,000-step proposal stream', () => {
     const stream = (seed: number) => {
       const g = new WeightedDeliveryGenerator(seededRng(seed), WEIGHTS);
-      return Array.from({ length: 2000 }, () => g.propose().kind);
+      return Array.from({ length: 2000 }, () => g.propose());
     };
     expect(stream(31337)).toEqual(stream(31337));
   });

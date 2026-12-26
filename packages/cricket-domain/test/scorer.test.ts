@@ -378,7 +378,16 @@ describe('K-matrix whole-over and finish cases', () => {
   });
 
   it('K34 — clean legal catch: 0/1 on ball one; on ball six the survivor faces the next over', () => {
-    let s = drive(newMatch(), [legal(0), legal(0), legal(0), legal(0), legal(0)]);
+    const first = scoreDelivery(newMatch(), { kind: 'wicket', dismissal: 'caught' });
+    expect(first.ok).toBe(true);
+    expect(first.state.innings.wickets).toBe(1);
+    expect(first.state.innings.teamRuns).toBe(0);
+    expect(first.state.innings.legalBalls).toBe(1);
+    // Ball one: the new batter faces; the surviving opener stays at the other end.
+    expect(first.state.innings.striker).toBe('A03');
+    expect(first.state.innings.nonStriker).toBe('A02');
+
+    const s = drive(newMatch(), [legal(0), legal(0), legal(0), legal(0), legal(0)]);
     const r = scoreDelivery(s, { kind: 'wicket', dismissal: 'caught' });
     expect(r.ok).toBe(true);
     const st = r.state;
@@ -457,9 +466,90 @@ describe('rejection and immutability', () => {
   });
 
   it('rejects a no-ball with a qualifyingBoundary flag on bat runs below four', () => {
-    const r = scoreDelivery(newMatch(), { kind: 'noball', batRuns: 1, qualifyingBoundary: true });
+    const s = newMatch();
+    const before = structuredClone(s);
+    const r = scoreDelivery(s, { kind: 'noball', batRuns: 1, qualifyingBoundary: true });
     expect(r.ok).toBe(false);
     expect(r.rejection).toBe('invalid_delivery');
+    expect(r.state).toBe(s);
+    expect(r.facts).toBeNull();
+    expect(s).toEqual(before);
+  });
+
+  it.each([
+    ['K06 combined wide/no-ball', { kind: 'combined_wide_noball' }],
+    ['K07 wide to the boundary', { kind: 'wide_boundary', runs: 4 }],
+    ['K08 bye', { kind: 'bye', runs: 1 }],
+    ['K09 leg-bye', { kind: 'legbye', runs: 2 }],
+    ['K10 raw pad/attempted-run adjudication', { kind: 'disallowed_legbye' }],
+    ['K11 no-ball plus byes', { kind: 'noball_with_byes', byes: 2 }],
+    ['K21 bye in a mixed over', { kind: 'bye', runs: 1 }],
+    ['K32 run-out', { kind: 'runout' }],
+    ['K33 stumping', { kind: 'stumping' }],
+    ['K35 dead ball', { kind: 'deadball' }],
+  ] as const)('Option A baseline rejects %s with the state unchanged', (_, p) => {
+    const s = newMatch();
+    const before = structuredClone(s);
+    const r = scoreDelivery(s, p as unknown as P);
+    expect(r.ok).toBe(false);
+    expect(r.rejection).toBe('unsupported_delivery');
+    expect(r.state).toBe(s);
+    expect(r.facts).toBeNull();
+    expect(s).toEqual(before);
+  });
+
+  it('rejects extra fields on every supported proposal kind (S02, ASM-17)', () => {
+    const s = newMatch();
+    const before = structuredClone(s);
+    const cases: P[] = [
+      { kind: 'legal', runs: 1, qualifyingBoundary: false, byes: 1 } as unknown as P,
+      { kind: 'wide', runs: 4, qualifyingBoundary: true } as unknown as P,
+      { kind: 'noball', batRuns: 0, qualifyingBoundary: false, byes: 2 } as unknown as P,
+      { kind: 'wicket', dismissal: 'bowled', runs: 1 } as unknown as P,
+    ];
+    for (const p of cases) {
+      const r = scoreDelivery(s, p);
+      expect(r.ok, JSON.stringify(p)).toBe(false);
+      expect(r.rejection, JSON.stringify(p)).toBe('invalid_delivery');
+      expect(r.state).toBe(s);
+      expect(r.facts).toBeNull();
+      expect(s).toEqual(before);
+    }
+  });
+
+  it('rejects a missing or non-boolean qualifyingBoundary (S02, ASM-17)', () => {
+    const s = newMatch();
+    const before = structuredClone(s);
+    const cases: P[] = [
+      { kind: 'legal', runs: 4 } as unknown as P,
+      { kind: 'legal', runs: 4, qualifyingBoundary: 'false' } as unknown as P,
+      { kind: 'noball', batRuns: 0 } as unknown as P,
+      { kind: 'noball', batRuns: 4, qualifyingBoundary: 1 } as unknown as P,
+    ];
+    for (const p of cases) {
+      const r = scoreDelivery(s, p);
+      expect(r.ok, JSON.stringify(p)).toBe(false);
+      expect(r.rejection, JSON.stringify(p)).toBe('invalid_delivery');
+      expect(r.state).toBe(s);
+      expect(r.facts).toBeNull();
+      expect(s).toEqual(before);
+    }
+  });
+
+  it('rejects an innings-1 state that carries a match result (ASM-46)', () => {
+    const completed = drive(newMatch(), seqFirst(0));
+    expect(completed.inningsNumber).toBe(1);
+    expect(completed.completedInnings).toHaveLength(1);
+    expect(completed.result).toBeUndefined();
+    const stillAdvanceable = scoreDelivery(completed, legal(0));
+    expect(stillAdvanceable.rejection).toBe('innings_complete');
+
+    const corrupt = { ...completed, result: { type: 'tie' as const } };
+    const r = scoreDelivery(corrupt, legal(0));
+    expect(r.ok).toBe(false);
+    expect(r.rejection).toBe('malformed_state');
+    expect(r.state).toBe(corrupt);
+    expect(r.facts).toBeNull();
   });
 
   it('succeeds on a frozen caller-owned state without mutating it (S10, CRIC-041)', () => {

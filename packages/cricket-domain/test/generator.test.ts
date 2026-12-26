@@ -176,7 +176,15 @@ describe('seeded reproducibility (CRIC-038) and RNG independence (CRIC-040)', ()
     expect(a.state.result).toBeDefined();
     // ...never the scoring rules: the state is fully explained by the
     // credit sequence, which the replay package verifies field by field.
-    void freshRng; // the production source is exercised only for existence.
+  });
+
+  it('freshRng yields draws in [0, 1) (S06)', () => {
+    const rng = freshRng();
+    for (let i = 0; i < 32; i++) {
+      const u = rng.next();
+      expect(u).toBeGreaterThanOrEqual(0);
+      expect(u).toBeLessThan(1);
+    }
   });
 });
 
@@ -203,13 +211,31 @@ describe('scripted RNG boundary draws (CRIC-043)', () => {
   });
 
   it('never selects a zero-weight outcome for any valid draw', () => {
-    // Sweep across all 18 buckets of the full table: every draw maps to
-    // exactly one supported outcome, and none is an excluded one.
-    const gen = new WeightedDeliveryGenerator(seededRng(1234), fullTable());
-    for (let i = 0; i < 5000; i++) {
+    // CRIC-043: a table with leading, interior and trailing zero-weight
+    // buckets. Every valid draw must land on a positive-weight outcome.
+    const table = weightsOf({
+      legal_single: 1,
+      legal_two: 1,
+      legal_wicket__bowled: 1,
+    });
+    const allowed = [
+      EXPECTED_PROPOSAL.legal_single,
+      EXPECTED_PROPOSAL.legal_two,
+      EXPECTED_PROPOSAL.legal_wicket__bowled,
+    ];
+    const draws = [0, 0.000001, 0.333333, 0.333334, 0.666666, 0.666667, 0.999999];
+    for (const u of draws) {
+      const rng: RngSource = { next: () => u };
+      const p = new WeightedDeliveryGenerator(rng, table).propose();
+      expect(
+        allowed.some((e) => JSON.stringify(e) === JSON.stringify(p)),
+        `u=${u} selected ${JSON.stringify(p)}`,
+      ).toBe(true);
+    }
+    const gen = new WeightedDeliveryGenerator(seededRng(1234), table);
+    for (let i = 0; i < 2000; i++) {
       const p = gen.propose();
-      const expected = Object.values(EXPECTED_PROPOSAL);
-      expect(expected.some((e) => JSON.stringify(e) === JSON.stringify(p))).toBe(true);
+      expect(allowed.some((e) => JSON.stringify(e) === JSON.stringify(p)), JSON.stringify(p)).toBe(true);
     }
   });
 });

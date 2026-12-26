@@ -35,17 +35,16 @@ data; the final numeric distribution is not yet approved.
 
 ## Verification and development status
 
-Planning and decision consolidation are complete for the isolated-domain policy
-checkpoint. No application implementation, executable tests, setup instructions
-or live deployment are present yet. Exact shared domain interfaces and work packages
-are next; backend, storage, scheduler, API, prediction points, AI/provider and
-deployment choices still have separately scoped outstanding work.
+The isolated cricket domain lives in `packages/cricket-domain`: TypeScript
+source, implementation tests under `test/`, and an independent verification
+suite under `verification/`. From that package, `npm run typecheck` and
+`npm test` run the implementation suite; the verification suite uses
+`npx vitest run --config verification/vitest.config.ts`.
 
-The planned verification combines example-based, invariant-based and seeded
-randomized simulation tests (strict TypeScript, Node.js and Vitest for isolated
-domain tests). Independent verification follows the implementation against the
-approved requirements, with remediation and reruns as needed. HTTP/WebSocket
-contract testing is planned separately when the service is ready.
+Backend, storage, scheduler, API, prediction points, AI/provider and
+deployment work are still separately scoped. There is no live deployment
+from this repository yet. HTTP/WebSocket contract testing remains planned
+for when the service is ready.
 
 ## Working references
 

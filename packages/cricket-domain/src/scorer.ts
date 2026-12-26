@@ -47,15 +47,29 @@ const LEGAL_RUNS: readonly number[] = [0, 1, 2, 3, 4, 6];
 const NOBALL_BAT_RUNS: readonly number[] = [0, 1, 2, 3, 4, 6];
 const DISMISSALS: readonly DismissalType[] = ['bowled', 'caught', 'lbw'];
 
+/** Exact own-key set for each supported proposal kind (S02, ASM-17). */
+const PROPOSAL_KEYS = {
+  legal: ['kind', 'runs', 'qualifyingBoundary'],
+  wide: ['kind'],
+  noball: ['kind', 'batRuns', 'qualifyingBoundary'],
+  wicket: ['kind', 'dismissal'],
+} as const;
+
+function hasUnexpectedKeys(proposal: object, allowed: readonly string[]): boolean {
+  for (const key of Object.keys(proposal)) {
+    if (!allowed.includes(key)) return true;
+  }
+  return false;
+}
+
 /** Expected number of completed-innings snapshots a state must carry. */
 function expectedCompletedInnings(state: MatchState): number {
-  let n = state.inningsNumber === 2 ? 1 : 0;
-  if (state.result) n += 1;
-  // A just-completed innings 1 that has not yet been advanced to innings 2
-  // (the intermediate state `advanceInnings` consumes, S13) carries exactly
-  // one snapshot; it is not a terminal match state.
-  if (state.inningsNumber === 1 && state.completedInnings.length === 1) n = 1;
-  return n;
+  // A match result exists only after innings 2 (S05). Innings 1 never
+  // contributes a result snapshot; a just-completed innings 1 awaiting
+  // `advanceInnings` carries exactly one snapshot and is not terminal (S13).
+  if (state.inningsNumber === 2) return state.result ? 2 : 1;
+  if (state.completedInnings.length === 1 && !state.result) return 1;
+  return 0;
 }
 
 /** Validate the incoming state before trusting it (malformed_state guard).
@@ -102,6 +116,9 @@ export function statePreconditionError(state: MatchState): string | null {
   if (inn.bowler !== bowlerForOver(config, state.battingTeam, inn.currentOverIndex)) {
     return 'bowler not the designated bowler for the current over';
   }
+  if (state.inningsNumber === 1 && state.result) {
+    return 'a match result cannot exist before innings 2';
+  }
   if (state.completedInnings.length !== expectedCompletedInnings(state)) {
     return 'completed-innings snapshot count inconsistent with innings number and result';
   }
@@ -138,7 +155,13 @@ function proposalError(proposal: DeliveryProposal): string | null {
   switch (proposal.kind) {
     case 'legal': {
       const p = proposal;
+      if (hasUnexpectedKeys(p, PROPOSAL_KEYS.legal)) {
+        return 'legal proposal has unexpected fields';
+      }
       if (!LEGAL_RUNS.includes(p.runs)) return 'legal runs must be 0/1/2/3/4/6';
+      if (typeof p.qualifyingBoundary !== 'boolean') {
+        return 'qualifyingBoundary must be a boolean';
+      }
       if (p.runs < 4 && p.qualifyingBoundary) {
         return 'qualifyingBoundary may only be set on runs 4 or 6';
       }
@@ -146,18 +169,30 @@ function proposalError(proposal: DeliveryProposal): string | null {
     }
     case 'noball': {
       const p = proposal;
+      if (hasUnexpectedKeys(p, PROPOSAL_KEYS.noball)) {
+        return 'no-ball proposal has unexpected fields';
+      }
       if (!NOBALL_BAT_RUNS.includes(p.batRuns)) return 'no-ball bat runs must be 0/1/2/3/4/6';
+      if (typeof p.qualifyingBoundary !== 'boolean') {
+        return 'qualifyingBoundary must be a boolean';
+      }
       if (p.batRuns < 4 && p.qualifyingBoundary) {
         return 'qualifyingBoundary may only be set on no-ball bat runs 4 or 6';
       }
       return null;
     }
     case 'wicket':
+      if (hasUnexpectedKeys(proposal, PROPOSAL_KEYS.wicket)) {
+        return 'wicket proposal has unexpected fields';
+      }
       if (!DISMISSALS.includes(proposal.dismissal)) {
         return 'dismissal must be bowled, caught or lbw';
       }
       return null;
     case 'wide':
+      if (hasUnexpectedKeys(proposal, PROPOSAL_KEYS.wide)) {
+        return 'wide proposal has unexpected fields';
+      }
       return null;
     default:
       // An out-of-vocabulary kind falls through to the unsupported rejection

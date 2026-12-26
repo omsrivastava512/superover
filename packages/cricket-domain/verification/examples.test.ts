@@ -280,7 +280,7 @@ describe('K-matrix whole overs, finishes and results', () => {
     expect(adv.state.completedInnings[0]!.reason).toBe('all_out');
   });
 
-  it('K25 — chasing 51 at 50 (10/0 after four), a wide wins: 11/0 at 0.4, started over closed with its actual runs', () => {
+  it('K25 — target 11, 10/0 after four, a wide wins: 11/0 at 0.4, started over closed with its actual runs', () => {
     // Registry witness form: target 11, 10/0 after 4 legal balls (S12/K25).
     const s = chaseTo(startChase(cfg(), 10), 10, 0, 4);
     const r = scoreDelivery(s, wide());
@@ -355,6 +355,16 @@ describe('K-matrix whole overs, finishes and results', () => {
     expect(s.wickets).toBe(1);
     expect(s.teamRuns).toBe(0);
     expect(s.striker).toBe('A3');
+  });
+
+  it('K34 — a catch on ball one: the new batter faces', () => {
+    const r = scoreDelivery(fresh(), wicket('caught'));
+    const st = r.state.innings;
+    expect(st.wickets).toBe(1);
+    expect(st.teamRuns).toBe(0);
+    expect(st.legalBalls).toBe(1);
+    expect(st.striker).toBe('A3');
+    expect(st.nonStriker).toBe('A2');
   });
 
   it('K34 — a catch on the sixth ball: the survivor faces the next over (K34 repeat)', () => {
@@ -527,9 +537,8 @@ describe('rejection corpus (S02 baseline boundary; CRIC-020/027/029/030)', () =>
   const base = () => drive(fresh(), legal(1)); // mid-innings state
 
   // Out-of-vocabulary outcomes are rejected with zero side effects.
-  // (Supported-kind payloads that smuggle extra outcome fields — K07-style
-  // wide extras, K11-style no-ball + byes — are documented separately in
-  // defects.test.ts as finding F1: accepted today, extras silently dropped.)
+  // Supported-kind payloads that smuggle extra outcome fields are rejected
+  // as invalid_delivery (F1 / ASM-17), covered in defects.test.ts.
   it.each([
     ['bye', { kind: 'bye', runs: 1 }],
     ['leg-bye', { kind: 'legbye', runs: 2 }],
