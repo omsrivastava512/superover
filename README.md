@@ -16,6 +16,17 @@ npm run dev
 
 Open `/demo` at the local URL printed by Vite to use deterministic fixtures without credentials or environment variables. The live match centre at `/` requires a compatible backend.
 
+### Live deployment configuration
+
+Set the following public Vite build-time variables in `packages/web/.env.local` for local overrides or in the deployment build environment:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `VITE_API_BASE_URL` | Development: `http://localhost:5198`; production: frontend origin | HTTP(S) backend base URL, also used to derive the WebSocket URL. |
+| `VITE_MATCH_ID` | `demo` | Match identifier served by the backend. |
+
+For production, either configure an HTTPS backend URL or proxy `/api` and `/ws` (including WebSocket upgrades) to the backend on the frontend origin. A separately hosted backend must permit the frontend origin for HTTP CORS and WebSocket connections. Rebuild the frontend after changing these variables; they are public, not secrets. `/demo` does not require them. The configuration does not provision or deploy a backend.
+
 To try a prediction, open **Sign in**, expand **Demo tools · Auth** below the form, and select **Use Ananya**. Sign in, return to the match, and pick a range in Predict. Select **Submit prediction**, then **Confirm prediction**. Use **Simulate over already started** in the prediction tools to exercise the rejection. Chat and Ask each have their own fixture controls.
 
 **Cricket domain**
