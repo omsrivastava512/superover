@@ -80,31 +80,8 @@ function deriveTargetOverFromCurrentOver(currentOver: number): number | null {
   return nextOver > TOTAL_OVERS ? null : nextOver;
 }
 
-export function PredictionsPanel({
-  isSignedIn,
-  fanName,
-  onRequestAuth,
-  currentOver,
-  legalBalls,
-  wickets,
-  matchId,
-  submitDemoPrediction,
-  previewState,
-  readOnlyPreview = false,
-  previewBucket,
-  previewLeaderboardView,
-}: PredictionsPanelProps) {
-  const [internalPredictionState, setPredictionState] = useState<PredictionState>('open');
-  const [internalSelectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
-  const [armedTargetOver, setArmedTargetOver] = useState<number | null>(null);
-  const predictionState = previewState ?? internalPredictionState;
-  const selectedBucket =
-    previewBucket ??
-    (previewState !== undefined && previewState !== 'open'
-      ? (internalSelectedBucket ?? '6-10')
-      : internalSelectedBucket);
-  const leaderboardView = previewLeaderboardView ?? 'populated';
-
+export function PredictionsPanel(props: PredictionsPanelProps) {
+  const { currentOver, legalBalls, wickets, matchId } = props;
   const isAllOut =
     wickets !== undefined &&
     Number.isFinite(wickets) &&
@@ -132,6 +109,60 @@ export function PredictionsPanel({
         : currentOver !== undefined
           ? deriveTargetOverFromCurrentOver(currentOver)
           : NEXT_OVER_CONTEXT.targetOver;
+
+  return (
+    <PredictionTarget
+      key={JSON.stringify([matchId, targetOver])}
+      {...props}
+      targetOver={targetOver}
+      isAllOut={isAllOut}
+      isBallsComplete={isBallsComplete}
+      isInvalidLegalBalls={isInvalidLegalBalls}
+      isInvalidWickets={isInvalidWickets}
+      isInvalidCurrentOver={isInvalidCurrentOver}
+      inningsComplete={inningsComplete}
+    />
+  );
+}
+
+interface PredictionTargetProps extends PredictionsPanelProps {
+  readonly targetOver: number | null;
+  readonly isAllOut: boolean;
+  readonly isBallsComplete: boolean;
+  readonly isInvalidLegalBalls: boolean;
+  readonly isInvalidWickets: boolean;
+  readonly isInvalidCurrentOver: boolean;
+  readonly inningsComplete: boolean;
+}
+
+function PredictionTarget({
+  isSignedIn,
+  fanName,
+  onRequestAuth,
+  matchId,
+  submitDemoPrediction,
+  previewState,
+  readOnlyPreview = false,
+  previewBucket,
+  previewLeaderboardView,
+  targetOver,
+  isAllOut,
+  isBallsComplete,
+  isInvalidLegalBalls,
+  isInvalidWickets,
+  isInvalidCurrentOver,
+  inningsComplete,
+}: PredictionTargetProps) {
+  const [internalPredictionState, setPredictionState] = useState<PredictionState>('open');
+  const [internalSelectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
+  const [armedTargetOver, setArmedTargetOver] = useState<number | null>(null);
+  const predictionState = previewState ?? internalPredictionState;
+  const selectedBucket =
+    previewBucket ??
+    (previewState !== undefined && previewState !== 'open'
+      ? (internalSelectedBucket ?? '6-10')
+      : internalSelectedBucket);
+  const leaderboardView = previewLeaderboardView ?? 'populated';
 
   const predictionsClosed = targetOver === null;
   const isArmed = armedTargetOver !== null && armedTargetOver === targetOver;
