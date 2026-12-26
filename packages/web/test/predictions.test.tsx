@@ -513,3 +513,22 @@ describe('PredictionsPanel — target-scoped state', () => {
     expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeEnabled();
   });
 });
+
+describe('PredictionsPanel — missing match data', () => {
+  it('explains disabled submission before and after selection until match data arrives', () => {
+    const props = { isSignedIn: true, onRequestAuth: vi.fn(), submitDemoPrediction: vi.fn().mockResolvedValue('accepted') };
+    const { rerender } = render(<PredictionsPanel {...props} />);
+    const button = screen.getByRole('button', { name: 'Submit prediction' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription('Predictions are unavailable until match data is loaded.');
+    fireEvent.click(screen.getByLabelText('11+ runs'));
+    expect(button).toBeDisabled();
+    expect(screen.queryByText(/Review your pick before confirming/)).not.toBeInTheDocument();
+    expect(props.submitDemoPrediction).not.toHaveBeenCalled();
+
+    rerender(<PredictionsPanel {...props} matchId="demo" legalBalls={8} />);
+    expect(screen.queryByText('Predictions are unavailable until match data is loaded.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('11+ runs'));
+    expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeEnabled();
+  });
+});
