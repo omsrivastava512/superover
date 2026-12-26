@@ -38,6 +38,13 @@ describe('Global copy rules', () => {
 
     expect(entries.length).toBeGreaterThan(10);
 
+    const cssEntries = entries.filter(([path]) => path.endsWith('.css'));
+    expect(cssEntries.length).toBeGreaterThan(0);
+    const emptyCss = cssEntries
+      .filter(([, content]) => content.trim().length === 0)
+      .map(([path]) => path);
+    expect(emptyCss).toEqual([]);
+
     const offenders: string[] = [];
     for (const [path, content] of entries) {
       if (content.includes(EM_DASH) || /&mdash;/i.test(content)) {
