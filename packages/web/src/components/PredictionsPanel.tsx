@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   LEADERBOARD_FIXTURE_EMPTY,
   LEADERBOARD_FIXTURE_POPULATED,
@@ -153,6 +153,7 @@ function PredictionTarget({
   isInvalidCurrentOver,
   inningsComplete,
 }: PredictionTargetProps) {
+  const unavailableMessageId = useId();
   const [internalPredictionState, setPredictionState] = useState<PredictionState>('open');
   const [internalSelectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
   const [armedTargetOver, setArmedTargetOver] = useState<number | null>(null);
@@ -192,10 +193,11 @@ function PredictionTarget({
     predictionState === 'submitted' ||
     predictionState === 'locked';
 
+  const isMatchUnavailable = submitDemoPrediction !== undefined && matchId === undefined;
   const canSubmit =
     !inputsDisabled &&
     isSignedIn &&
-    (submitDemoPrediction === undefined || matchId !== undefined) &&
+    !isMatchUnavailable &&
     predictionState === 'selected' &&
     selectedBucket !== null;
 
@@ -296,7 +298,13 @@ function PredictionTarget({
               </fieldset>
             )}
 
-            {targetOver !== null && predictionState === 'open' ? (
+            {targetOver !== null && isMatchUnavailable ? (
+              <p className="pick-feedback" role="status" id={unavailableMessageId}>
+                Predictions are unavailable until match data is loaded.
+              </p>
+            ) : null}
+
+            {targetOver !== null && !isMatchUnavailable && predictionState === 'open' ? (
               <p className="pick-feedback">
                 {isSignedIn
                   ? 'Choose a range to prepare your prediction.'
@@ -304,7 +312,7 @@ function PredictionTarget({
               </p>
             ) : null}
 
-            {targetOver !== null && predictionState === 'selected' ? (
+            {targetOver !== null && !isMatchUnavailable && predictionState === 'selected' ? (
               <p className="pick-feedback pick-feedback--selected">
                 Selected: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
                 {isSignedIn
@@ -391,6 +399,7 @@ function PredictionTarget({
                     type="submit"
                     className="btn btn--action"
                     disabled={!canSubmit}
+                    aria-describedby={isMatchUnavailable ? unavailableMessageId : undefined}
                   >
                     {predictionState === 'submitting'
                       ? 'Submitting prediction…'
