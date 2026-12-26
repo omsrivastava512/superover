@@ -1423,6 +1423,16 @@ input {
   margin-top: 9px;
 }
 
+.demo__actions--columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.demo__actions--columns .demo__btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .demo__group .demo__actions {
   margin-top: 0;
 }
@@ -1433,7 +1443,8 @@ input {
   font-size: 13px;
 }
 
-.demo__actions .demo__btn--active {
+.demo__actions .demo__btn--active,
+.demo__actions--columns .demo__btn[aria-pressed='true'] {
   background-color: var(--surface-mid);
   border-color: var(--focus-ring);
   color: var(--ink-primary);

@@ -7,6 +7,13 @@ import { ConnectionBadge } from '../components/ConnectionBadge';
 import { PredictionsPanel } from '../components/PredictionsPanel';
 import { Scoreboard } from '../components/Scoreboard';
 import { fixtureCommentaryProvider } from '../fan/aiFixtures';
+import type { AskStatus } from '../fan/askFixtures';
+import type { ChatFeedView, ChatSendOutcome } from '../fan/chatFixtures';
+import {
+  PREDICTION_STATE_OPTIONS,
+  type LeaderboardView,
+  type PredictionState,
+} from '../fan/predictionsFixtures';
 import { createDemoTransports, createScenarioState, type DemoTransports } from '../fixtures';
 import { createMatchConnection, createSeededRng } from '../connection';
 import { GUEST_SESSION, type FanSession } from '../fan/authFixtures';
@@ -17,6 +24,32 @@ import { useMatchCentreLayout, type MatchCentreTab } from '../hooks/useMatchCent
 type ThemeMode = 'dark' | 'light';
 
 const THEME_STORAGE_KEY = 'superover-theme';
+const CHAT_FEED_OPTIONS = [
+  { value: 'populated', label: 'Messages' },
+  { value: 'empty', label: 'Empty' },
+] as const;
+const CHAT_SEND_OPTIONS = [
+  { value: 'accept', label: 'Accept' },
+  { value: 'sending', label: 'Sending' },
+  { value: 'moderated', label: 'Moderation blocked (422)' },
+  { value: 'rate-limited', label: 'Rate limited (429)' },
+] as const;
+const ASK_PREVIEW_OPTIONS = [
+  { value: undefined, label: 'Use Ask form' },
+  { value: 'idle', label: 'Idle' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'answered', label: 'Answered' },
+  { value: 'insufficient-data', label: 'Insufficient data' },
+  { value: 'error', label: 'Error' },
+] as const;
+const PREDICTION_PREVIEW_OPTIONS = [
+  { value: undefined, label: 'Use prediction form' },
+  ...PREDICTION_STATE_OPTIONS,
+];
+const LEADERBOARD_OPTIONS = [
+  { value: 'populated', label: 'Populated' },
+  { value: 'empty', label: 'Empty' },
+] as const;
 
 function resolveInitialTheme(): ThemeMode {
   try {
@@ -67,6 +100,11 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [session, setSession] = useState<FanSession>(GUEST_SESSION);
   const [delayedCommentary, setDelayedCommentary] = useState(false);
+  const [chatFeedView, setChatFeedView] = useState<ChatFeedView>('populated');
+  const [chatSendOutcome, setChatSendOutcome] = useState<ChatSendOutcome>('accept');
+  const [askPreview, setAskPreview] = useState<AskStatus | undefined>();
+  const [predictionPreview, setPredictionPreview] = useState<PredictionState | undefined>();
+  const [leaderboardView, setLeaderboardView] = useState<LeaderboardView>('populated');
   const [recoveredFromError, setRecoveredFromError] = useState(false);
   const [liveGeneration, setLiveGeneration] = useState(0);
   const [liveState, setLiveState] = useState<ScoreboardState>(() =>
@@ -260,6 +298,44 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
       </div>
     ) : null;
 
+  const predictionTools = (
+    <div className="demo__section">
+      <h3 className="demo__heading">Prediction fixture controls</h3>
+      <div className="demo__group" role="group" aria-label="Prediction state">
+        <span className="demo__label">Prediction state</span>
+        <div className="demo__actions demo__actions--columns">
+          {PREDICTION_PREVIEW_OPTIONS.map(({ value, label }) => (
+            <button
+              key={label}
+              type="button"
+              className="btn btn--secondary demo__btn"
+              aria-pressed={predictionPreview === value}
+              onClick={() => setPredictionPreview(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="demo__group" role="group" aria-label="Leaderboard view">
+        <span className="demo__label">Leaderboard view</span>
+        <div className="demo__actions demo__actions--columns">
+          {LEADERBOARD_OPTIONS.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              className="btn btn--secondary demo__btn"
+              aria-pressed={leaderboardView === value}
+              onClick={() => setLeaderboardView(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
   const predictionsPanelNode = (
     <PredictionsPanel
       isSignedIn={isSignedIn}
@@ -276,6 +352,9 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           : undefined
       }
       matchId={displayedState.matchId ?? undefined}
+      previewState={predictionPreview}
+      readOnlyPreview={predictionPreview !== undefined}
+      previewLeaderboardView={leaderboardView}
     />
   );
 
@@ -303,6 +382,8 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           isSignedIn={isSignedIn}
           fanName={fanName}
           onRequestAuth={handleOpenAuth}
+          previewFeedView={chatFeedView}
+          sendOutcome={chatSendOutcome}
         />
       );
     }
@@ -311,6 +392,8 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
         <AskPanel
           isSignedIn={isSignedIn}
           onRequestAuth={handleOpenAuth}
+          previewStatus={askPreview}
+          onClearPreview={() => setAskPreview(undefined)}
         />
       );
     }
@@ -444,6 +527,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
               onSessionChange={setSession}
               onContinueAsGuest={handleCloseAuth}
               onClose={handleCloseAuth}
+              showDemoTools
             />
           </div>
         ) : (
@@ -541,6 +625,10 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                   aria-label="Predictions"
                 >
                   {predictionsPanelNode}
+                  <details className="demo">
+                    <summary>Demo tools · Predictions</summary>
+                    <div className="demo__body demo__body--single">{predictionTools}</div>
+                  </details>
                 </aside>
               ) : null}
             </div>
@@ -609,12 +697,73 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
               </details>
             ) : null}
 
-            {activeTab !== 'feed' && timelineControlsNode !== null ? (
+            {activeTab !== 'feed' ? (
               <details className="demo">
                 <summary>
                   <span>Demo tools &amp; registry notes</span>
                 </summary>
-                <div className="demo__body demo__body--single">{timelineControlsNode}</div>
+                <div className="demo__body">
+                  {activeTab === 'predictions' ? predictionTools : null}
+                  {activeTab === 'chat' ? (
+                    <div className="demo__section">
+                      <h3 className="demo__heading">Chat fixture controls</h3>
+                      <div className="demo__group" role="group" aria-label="Chat feed preview">
+                        <span className="demo__label">Chat feed preview</span>
+                        <div className="demo__actions demo__actions--columns">
+                          {CHAT_FEED_OPTIONS.map(({ value, label }) => (
+                            <button
+                              key={value}
+                              type="button"
+                              className="btn btn--secondary demo__btn"
+                              aria-pressed={chatFeedView === value}
+                              onClick={() => setChatFeedView(value)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="demo__group" role="group" aria-label="Next send outcome">
+                        <span className="demo__label">Next send outcome</span>
+                        <div className="demo__actions demo__actions--columns">
+                          {CHAT_SEND_OPTIONS.map(({ value, label }) => (
+                            <button
+                              key={value}
+                              type="button"
+                              className="btn btn--secondary demo__btn"
+                              aria-pressed={chatSendOutcome === value}
+                              onClick={() => setChatSendOutcome(value)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                  {activeTab === 'ask' ? (
+                    <div className="demo__section">
+                      <h3 className="demo__heading">Ask fixture controls</h3>
+                      <div className="demo__group" role="group" aria-label="Ask preview state">
+                        <span className="demo__label">Ask preview state</span>
+                        <div className="demo__actions demo__actions--columns">
+                          {ASK_PREVIEW_OPTIONS.map(({ value, label }) => (
+                            <button
+                              key={label}
+                              type="button"
+                              className="btn btn--secondary demo__btn"
+                              aria-pressed={askPreview === value}
+                              onClick={() => setAskPreview(value)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+                  {timelineControlsNode}
+                </div>
               </details>
             ) : null}
           </>

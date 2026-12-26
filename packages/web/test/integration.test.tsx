@@ -57,7 +57,7 @@ describe('Match centre integration', () => {
     expect(screen.getByTestId('score-value')).toHaveTextContent('18/1');
   });
 
-  it('handles guest -> panel prompt -> focused AuthView (compact live score) -> sign in -> unlock -> sign out', () => {
+  it('fills the demo sign-in form and applies the selected Chat send outcome', () => {
     render(<DemoSurface scenario="snapshot-12" />);
 
     expect(screen.getByTestId('session-control')).toHaveTextContent('Guest');
@@ -76,12 +76,11 @@ describe('Match centre integration', () => {
     const account = SYNTHETIC_ACCOUNTS[0];
     expect(account).toBeDefined();
     const authWorkspace = screen.getByTestId('auth-workspace');
-    fireEvent.change(within(authWorkspace).getByLabelText('Email'), {
-      target: { value: account!.user.email },
-    });
-    fireEvent.change(within(authWorkspace).getByLabelText('Passphrase'), {
-      target: { value: account!.demoPassphraseHint },
-    });
+    fireEvent.click(within(authWorkspace).getByText('Demo tools · Auth'));
+    fireEvent.click(within(authWorkspace).getByRole('button', { name: 'Use Ananya' }));
+    expect(within(authWorkspace).getByLabelText('Email')).toHaveValue(account!.user.email);
+    expect(within(authWorkspace).getByLabelText('Passphrase')).toHaveValue(account!.demoPassphraseHint);
+    expect(screen.queryByTestId('auth-signed-in')).not.toBeInTheDocument();
     fireEvent.click(within(authWorkspace).getByRole('button', { name: 'Sign in' }));
     expect(screen.getByTestId('auth-signed-in')).toHaveTextContent('Ananya Rao');
 
@@ -95,6 +94,11 @@ describe('Match centre integration', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
     expect(screen.queryByTestId('chat-guest-prompt')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Send$/ })).toBeInTheDocument();
+    const chatOutcomes = screen.getByRole('group', { name: 'Next send outcome' });
+    fireEvent.click(within(chatOutcomes).getByRole('button', { name: 'Moderation blocked (422)' }));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Demo chat message' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Message blocked');
 
     // Sign out via header Account button -> returns to guest state
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));
@@ -107,6 +111,60 @@ describe('Match centre integration', () => {
     // Guest prompt from Chat also opens AuthView
     fireEvent.click(screen.getByRole('button', { name: 'Sign in to chat' }));
     expect(screen.getByTestId('auth-workspace')).toBeInTheDocument();
+  });
+
+  it('shows the fixture tools for the active mobile demo tab', () => {
+    render(<DemoSurface scenario="connected" />);
+    expect(screen.queryByRole('group', { name: 'Chat feed preview', hidden: true })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+    fireEvent.click(screen.getByText('Demo tools & registry notes'));
+    const chatFeed = screen.getByRole('group', { name: 'Chat feed preview' });
+    const emptyChat = within(chatFeed).getByRole('button', { name: 'Empty' });
+    fireEvent.click(emptyChat);
+    expect(emptyChat).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('chat-empty')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Ask preview state' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Ask' }));
+    const askPreviews = screen.getByRole('group', { name: 'Ask preview state' });
+    fireEvent.click(within(askPreviews).getByRole('button', { name: 'Error' }));
+    expect(screen.getByTestId('ask-response-error')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Chat feed preview' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(within(askPreviews).getByRole('button', { name: 'Use Ask form' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('ask-response-idle')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Predict' }));
+    const predictionPreviews = screen.getByRole('group', { name: 'Prediction state' });
+    fireEvent.click(within(predictionPreviews).getByRole('button', { name: 'Locked' }));
+    expect(screen.getByTestId('prediction-locked')).toBeInTheDocument();
+    const leaderboardPreviews = screen.getByRole('group', { name: 'Leaderboard view' });
+    fireEvent.click(within(leaderboardPreviews).getByRole('button', { name: 'Empty' }));
+    expect(screen.getByTestId('leaderboard-empty')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Ask preview state' })).not.toBeInTheDocument();
+  });
+
+  it('uses the selected auth outcome when simulating demo signup', () => {
+    render(<DemoSurface scenario="connected" />);
+    fireEvent.click(within(screen.getByTestId('session-control')).getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Sign up' }));
+    fireEvent.click(screen.getByText('Demo tools · Auth'));
+    fireEvent.click(screen.getByRole('button', { name: 'Use Rohan' }));
+    expect(screen.getByLabelText('Display name')).toHaveValue('Rohan Kulkarni');
+    const outcomes = within(screen.getByRole('group', { name: 'Demo outcome' }));
+
+    fireEvent.click(outcomes.getByRole('button', { name: 'Submitting' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(screen.getByRole('button', { name: 'Submitting…' })).toBeDisabled();
+
+    fireEvent.click(outcomes.getByRole('button', { name: 'Fixture error' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(screen.getByTestId('auth-error-alert')).toHaveTextContent('No account was created.');
+
+    fireEvent.click(outcomes.getByRole('button', { name: 'Success' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(screen.getByTestId('auth-signed-in')).toHaveTextContent('Rohan Kulkarni');
   });
 
   it('supports keyboard navigation (ArrowRight, ArrowLeft, Home, End) on match-centre tabs', () => {
@@ -234,5 +292,7 @@ describe('Match centre integration', () => {
       expect(screen.queryByText('Demo tools & registry notes')).toBeNull();
       expect(screen.queryByText(/Demo \/ /)).toBeNull();
     }
+    fireEvent.click(within(screen.getByTestId('session-control')).getByRole('button', { name: 'Sign in' }));
+    expect(screen.queryByText('Demo tools · Auth')).not.toBeInTheDocument();
   });
 });

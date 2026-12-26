@@ -7,6 +7,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DemoSurface } from '../src/demo/DemoSurface';
@@ -109,9 +110,13 @@ describe('Match centre layout - desktop (>= 900px)', () => {
     expect(screen.queryByRole('tab', { name: 'Predict' })).toBeNull();
 
     expect(screen.getAllByTestId('predictions-panel')).toHaveLength(1);
-    expect(
-      screen.getByRole('complementary', { name: 'Predictions' }),
-    ).toHaveClass('match-centre-sidebar');
+    const sidebar = screen.getByRole('complementary', { name: 'Predictions' });
+    expect(sidebar).toHaveClass('match-centre-sidebar');
+    expect(sidebar).toHaveTextContent('Demo tools · Predictions');
+    fireEvent.click(screen.getByText('Demo tools · Predictions'));
+    const leaderboardTools = screen.getByRole('group', { name: 'Leaderboard view' });
+    fireEvent.click(within(leaderboardTools).getByRole('button', { name: 'Empty' }));
+    expect(sidebar).toHaveTextContent('No rankings yet');
     expect(document.querySelector('.match-centre-grid')).toBeInTheDocument();
   });
 

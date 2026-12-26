@@ -7,6 +7,7 @@ import {
   type AuthOutcome,
   type FanSession,
   GUEST_SESSION,
+  SYNTHETIC_ACCOUNTS,
 } from '../fan/authFixtures';
 import '../styles/auth.css';
 
@@ -18,9 +19,15 @@ export interface AuthViewProps {
   readonly initialMode?: AuthMode | undefined;
   /** Test seam for submitting/error UI. Production UI always uses success. */
   readonly scriptedOutcome?: AuthOutcome | undefined;
+  readonly showDemoTools?: boolean | undefined;
 }
 
 const AUTH_MODES: readonly AuthMode[] = ['signin', 'signup'];
+const DEMO_OUTCOMES = [
+  { value: 'success', label: 'Success' },
+  { value: 'submitting', label: 'Submitting' },
+  { value: 'error', label: 'Fixture error' },
+] as const;
 
 export function AuthView({
   session,
@@ -29,6 +36,7 @@ export function AuthView({
   onClose,
   initialMode = 'signin',
   scriptedOutcome = 'success',
+  showDemoTools = false,
 }: AuthViewProps) {
   const baseId = useId();
   const headingId = `${baseId}-heading`;
@@ -47,6 +55,7 @@ export function AuthView({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [demoOutcome, setDemoOutcome] = useState<AuthOutcome | undefined>();
   const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -98,7 +107,7 @@ export function AuthView({
     const result = authenticateFixture(
       mode,
       { name, email, password },
-      scriptedOutcome,
+      demoOutcome ?? scriptedOutcome,
     );
 
     if (result.status === 'validation-error') {
@@ -421,6 +430,56 @@ export function AuthView({
           </div>
         </form>
       </div>
+
+      {showDemoTools ? (
+        <details className="demo auth-demo">
+          <summary>Demo tools · Auth</summary>
+          <div className="demo__body demo__body--single">
+            <div className="demo__group" role="group" aria-label="Demo accounts">
+              <span className="demo__label">Autofill</span>
+              <div className="demo__actions demo__actions--columns">
+                {SYNTHETIC_ACCOUNTS.map((account) => (
+                  <button
+                    key={account.user.id}
+                    type="button"
+                    className="btn btn--secondary demo__btn"
+                    onClick={() => {
+                      setName(account.user.name);
+                      setEmail(account.user.email);
+                      setPassword(account.demoPassphraseHint);
+                      resetFeedback();
+                    }}
+                  >
+                    Use {account.user.name.split(' ')[0]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="demo__group" role="group" aria-label="Demo outcome">
+              <span className="demo__label">Demo outcome</span>
+              <div className="demo__actions demo__actions--columns">
+                {DEMO_OUTCOMES.map(({ value, label }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className="btn btn--secondary demo__btn"
+                    aria-pressed={(demoOutcome ?? scriptedOutcome) === value}
+                    onClick={() => {
+                      if (value === (demoOutcome ?? scriptedOutcome)) {
+                        return;
+                      }
+                      setDemoOutcome(value);
+                      resetFeedback();
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </details>
+      ) : null}
     </section>
   );
 }

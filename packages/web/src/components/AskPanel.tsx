@@ -13,6 +13,7 @@ export interface AskPanelProps {
   readonly onRequestAuth: () => void;
   /** Test seam for pending/error preview states. */
   readonly previewStatus?: AskStatus | undefined;
+  readonly onClearPreview?: (() => void) | undefined;
 }
 
 const STATUS_BADGE_LABELS: Readonly<
@@ -28,17 +29,16 @@ export function AskPanel({
   isSignedIn,
   onRequestAuth,
   previewStatus,
+  onClearPreview,
 }: AskPanelProps) {
   const inputId = useId();
   const errorId = useId();
 
   const [question, setQuestion] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [previewState, setPreviewState] = useState<AskStatus>(
-    previewStatus ?? 'idle',
-  );
+  const [previewState, setPreviewState] = useState<AskStatus>('idle');
   const [result, setResult] = useState<AskFixtureResult>(() =>
-    matchAskFixture('', previewStatus ?? 'idle'),
+    matchAskFixture('', 'idle'),
   );
   const activeStatus = previewStatus ?? previewState;
   const activeResult =
@@ -60,12 +60,14 @@ export function AskPanel({
     }
 
     setValidationError(null);
+    onClearPreview?.();
     const nextResult = matchAskFixture(trimmed);
     setPreviewState(nextResult.status);
     setResult(nextResult);
   }
 
   function handlePresetClick(preset: AskPreset): void {
+    onClearPreview?.();
     setQuestion(preset.question);
     setValidationError(null);
     setPreviewState(preset.outcome);
@@ -73,6 +75,7 @@ export function AskPanel({
   }
 
   function handleTryAgain(): void {
+    onClearPreview?.();
     setValidationError(null);
     applyState('idle', question);
   }

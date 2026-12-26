@@ -32,6 +32,7 @@ export interface PredictionsPanelProps {
   readonly matchId?: string | undefined;
   /** Test seam for locked/rejected/submitting UI that is otherwise unreachable. */
   readonly previewState?: PredictionState | undefined;
+  readonly readOnlyPreview?: boolean | undefined;
   readonly previewBucket?: PredictionBucket | undefined;
   readonly previewLeaderboardView?: LeaderboardView | undefined;
 }
@@ -84,6 +85,7 @@ export function PredictionsPanel({
   wickets,
   matchId,
   previewState,
+  readOnlyPreview = false,
   previewBucket,
   previewLeaderboardView,
 }: PredictionsPanelProps) {
@@ -147,12 +149,13 @@ export function PredictionsPanel({
   const statusMeta = getStatusMeta(predictionState);
   const inputsDisabled =
     predictionsClosed ||
+    readOnlyPreview ||
     predictionState === 'submitting' ||
     predictionState === 'submitted' ||
     predictionState === 'locked';
 
   const canSubmit =
-    !predictionsClosed &&
+    !inputsDisabled &&
     isSignedIn &&
     predictionState === 'selected' &&
     selectedBucket !== null;
