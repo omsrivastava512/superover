@@ -41,6 +41,19 @@ function driveChecking(state: ReturnType<typeof newMatch>, props: P[]): void {
 }
 
 describe('invariants hold across supported delivery sequences', () => {
+  it('reports a short bowling order as a CRIC-036 violation', () => {
+    const state = newMatch();
+    const fieldingTeam = state.config.teams[1];
+    fieldingTeam.bowlingOrder = fieldingTeam.bowlingOrder.slice(0, -1);
+    expect(invariantViolations(state)).toContain('CRIC-036: fielding bowling order length is not 5');
+  });
+
+  it('reports an out-of-range over index as a CRIC-007 violation', () => {
+    const state = newMatch();
+    state.innings.currentOverIndex = 5;
+    expect(invariantViolations(state)).toContain('CRIC-007: current-over index inconsistent with the innings count');
+  });
+
   it('a full normal first innings (no wickets, mixed running/boundaries)', () => {
     const props: P[] = [];
     for (let i = 0; i < 30; i++) {

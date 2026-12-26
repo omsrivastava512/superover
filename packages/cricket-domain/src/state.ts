@@ -91,9 +91,7 @@ export function matchConfigError(config: MatchConfig): string | null {
   if (config.tossDecision !== 'bat' && config.tossDecision !== 'field') {
     return 'tossDecision must be bat or field';
   }
-  const seen = new Set<string>();
-  for (let t = 0; t < config.teams.length; t++) {
-    const team = config.teams[t]!;
+  for (const team of config.teams) {
     if (!team || typeof team.name !== 'string' || team.name.length === 0) {
       return 'team name must be a non-empty string';
     }
@@ -103,6 +101,10 @@ export function matchConfigError(config: MatchConfig): string | null {
     if (!Array.isArray(team.bowlingOrder) || team.bowlingOrder.length !== BOWLERS_PER_TEAM) {
       return 'team roster malformed';
     }
+  }
+  const seen = new Set<string>();
+  for (let t = 0; t < config.teams.length; t++) {
+    const team = config.teams[t]!;
     const batting = new Set(team.battingOrder);
     if (batting.size !== TEAM_SIZE) return 'batting order has duplicate player ids';
     const bowling = new Set(team.bowlingOrder);
@@ -208,11 +210,11 @@ export function displayOvers(legalBalls: number): string {
 
 /**
  * Run rate per S04: `6 * teamRuns / legalBalls`, truncated toward zero to two
- * decimals for display only, formatted with fixed 2 decimal places (`"14.00"`).
+ * decimals for display only, without trailing zeros (`"14"`, `"14.2"`, `"14.25"`).
  * Unavailable (null) until the first legal ball.
  */
 export function displayRunRate(innings: Pick<InningsState, 'teamRuns' | 'legalBalls'>): string | null {
   if (innings.legalBalls === 0) return null;
   const scaled = (6 * innings.teamRuns * 100) / innings.legalBalls;
-  return (Math.trunc(scaled + 1e-10) / 100).toFixed(2);
+  return String(Math.trunc(scaled + 1e-10) / 100);
 }

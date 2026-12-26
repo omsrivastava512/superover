@@ -12,7 +12,9 @@
 import {
   BALLS_PER_INNINGS,
   BOWLERS_PER_TEAM,
+  LEGAL_BALLS_PER_OVER,
   MAX_WICKETS,
+  OVERS_PER_INNINGS,
   TEAM_SIZE,
   bowlerForOver,
   expectedOverPosition,
@@ -131,7 +133,8 @@ export function invariantViolations(state: MatchState): string[] {
   const overPos = expectedOverPosition(
     inn.legalBalls,
     inningsComplete,
-    state.lastDelivery?.legalBall === true,
+    state.lastDelivery?.legalBall ??
+      (inn.wickets === MAX_WICKETS || inn.currentOverLegalBalls === LEGAL_BALLS_PER_OVER),
   );
   if (inn.currentOverLegalBalls !== overPos.currentOverLegalBalls) {
     v.push('CRIC-007: current-over legal balls inconsistent with the innings count');
@@ -186,8 +189,14 @@ export function invariantViolations(state: MatchState): string[] {
   }
 
   // CRIC-036: current bowler is the designated bowler; consecutive overs differ.
-  if (Array.isArray(fieldingTeam.bowlingOrder) && fieldingTeam.bowlingOrder.length > 0) {
-    if (inn.bowler !== bowlerForOver(config, state.battingTeam, inn.currentOverIndex)) {
+  if (Array.isArray(fieldingTeam.bowlingOrder)) {
+    if (
+      fieldingTeam.bowlingOrder.length === BOWLERS_PER_TEAM &&
+      Number.isInteger(inn.currentOverIndex) &&
+      inn.currentOverIndex >= 0 &&
+      inn.currentOverIndex < OVERS_PER_INNINGS &&
+      inn.bowler !== bowlerForOver(config, state.battingTeam, inn.currentOverIndex)
+    ) {
       v.push('CRIC-036: bowler is not the designated bowler for the current over');
     }
     const order = fieldingTeam.bowlingOrder;

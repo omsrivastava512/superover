@@ -119,10 +119,12 @@ export function statePreconditionError(state: MatchState): string | null {
     inn.wickets === MAX_WICKETS ||
     inn.legalBalls === BALLS_PER_INNINGS ||
     (inn.isChase && inn.target !== undefined && inn.teamRuns >= inn.target);
+  // Without delivery history, the terminal scorecard distinguishes a full over from a winning extra in the next over.
   const overPos = expectedOverPosition(
     inn.legalBalls,
     inningsComplete,
-    state.lastDelivery?.legalBall === true,
+    state.lastDelivery?.legalBall ??
+      (inn.wickets === MAX_WICKETS || inn.currentOverLegalBalls === LEGAL_BALLS_PER_OVER),
   );
   if (inn.currentOverLegalBalls !== overPos.currentOverLegalBalls) {
     return 'current-over legal-ball count inconsistent with the innings count';
@@ -307,8 +309,8 @@ function applyCredit(state: MatchState, credit: CreditedDelivery): TransitionRes
   const overClosed = overFull || inningsEnded;
 
   // Odd running-run swap on this delivery (K16: on ball 6 it cancels with the
-  // end-of-over rotation that follows). Skipped once the innings has ended.
-  if (runningEndsSwap && !inningsEnded) {
+  // end-of-over rotation that follows when the innings continues).
+  if (runningEndsSwap) {
     const t = striker;
     striker = nonStriker;
     nonStriker = t;

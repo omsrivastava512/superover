@@ -10,6 +10,8 @@ import {
   createMatchState,
   displayOvers,
   displayRunRate,
+  invariantViolations,
+  replay,
   scoreDelivery,
 } from '../src/index.js';
 import {
@@ -43,11 +45,11 @@ describe('K-matrix delivery and scoring cases', () => {
     expect(r.facts!.delivery.legalBall).toBe(false);
   });
 
-  it('K02 — wide then legal dot: two deliveries, one legal ball, rate 6.00', () => {
+  it('K02 — wide then legal dot: two deliveries, one legal ball, rate 6', () => {
     const s = drive(newMatch(), [{ kind: 'wide' }, legal(0)]);
     expect(s.innings.teamRuns).toBe(1);
     expect(s.innings.legalBalls).toBe(1);
-    expect(displayRunRate(s.innings)).toBe('6.00');
+    expect(displayRunRate(s.innings)).toBe('6');
   });
 
   it('K03 — no-ball, no runs: 1/0, striker unchanged, no legal ball', () => {
@@ -122,12 +124,12 @@ describe('K-matrix delivery and scoring cases', () => {
     expect(st.innings.nextBatterIndex).toBe(3);
   });
 
-  it('K15 — legal four then six: 10/0, two legal balls, striker on 10, rate 30.00, no rotation', () => {
+  it('K15 — legal four then six: 10/0, two legal balls, striker on 10, rate 30, no rotation', () => {
     const s = drive(newMatch(), [legal(4, true), legal(6, true)]);
     expect(s.innings.teamRuns).toBe(10);
     expect(s.innings.legalBalls).toBe(2);
     expect(s.innings.batterStats['A01']!.runs).toBe(10);
-    expect(displayRunRate(s.innings)).toBe('30.00');
+    expect(displayRunRate(s.innings)).toBe('30');
     expect(s.innings.striker).toBe('A01');
   });
 
@@ -183,7 +185,7 @@ describe('K-matrix delivery and scoring cases', () => {
     expect(r.facts!.over?.kind).toBe('completed');
   });
 
-  it('K19 — 14/1 after six balls, legal dot: the seventh legal ball starts over 2, rate 12.00', () => {
+  it('K19 — 14/1 after six balls, legal dot: the seventh legal ball starts over 2, rate 12', () => {
     const s = drive(
       newMatch(),
       [
@@ -204,7 +206,7 @@ describe('K-matrix delivery and scoring cases', () => {
     expect(st.innings.teamRuns).toBe(14);
     expect(st.innings.legalBalls).toBe(7);
     expect(displayOvers(st.innings.legalBalls)).toBe('1.1');
-    expect(displayRunRate(st.innings)).toBe('12.00');
+    expect(displayRunRate(st.innings)).toBe('12');
     expect(st.innings.currentOverIndex).toBe(1);
   });
 });
@@ -238,11 +240,11 @@ describe('K-matrix whole-over and finish cases', () => {
     expect(batterTotal + s.innings.extras).toBe(s.innings.teamRuns);
   });
 
-  it('K22 — 0,1,0,0,0,1: 2/0 over six legal balls, rate 2.00', () => {
+  it('K22 — 0,1,0,0,0,1: 2/0 over six legal balls, rate 2', () => {
     const s = drive(newMatch(), [legal(0), legal(1), legal(0), legal(0), legal(0), legal(1)]);
     expect(s.innings.teamRuns).toBe(2);
     expect(s.innings.legalBalls).toBe(6);
-    expect(displayRunRate(s.innings)).toBe('2.00');
+    expect(displayRunRate(s.innings)).toBe('2');
   });
 
   it('K23 — first innings 10/2 after 29 legal balls, dot: over limit, chase target 11', () => {
@@ -594,13 +596,16 @@ describe('display and config derivation', () => {
     expect(displayOvers(30)).toBe('5.0');
   });
 
-  it('run rate is 6 * team runs / legal balls, truncated to two decimals, null at zero (S04)', () => {
+  it('run rate truncates to two decimals without padding and is null before a legal ball (S04)', () => {
     const s = newMatch();
     expect(displayRunRate(s.innings)).toBeNull();
     const s2 = drive(newMatch(), [legal(4, true)]);
-    expect(displayRunRate(s2.innings)).toBe('24.00'); // 6 * 4 / 1
+    expect(displayRunRate(s2.innings)).toBe('24'); // 6 * 4 / 1
     const s3 = drive(newMatch(), [legal(1), legal(0), legal(0), legal(0), legal(0), legal(0), legal(0)]);
     expect(displayRunRate(s3.innings)).toBe('0.85'); // 6/7 = 0.857... truncates to 0.85
+    expect(displayRunRate({ teamRuns: 0, legalBalls: 1 })).toBe('0');
+    expect(displayRunRate({ teamRuns: 71, legalBalls: 30 })).toBe('14.2');
+    expect(displayRunRate({ teamRuns: 38, legalBalls: 16 })).toBe('14.25');
   });
 
   it('the batting team follows the persisted toss (S01: the winner\u2019s choice)', () => {
@@ -635,6 +640,46 @@ describe('section 2 terminal, roster, and rejection-order fixes', () => {
     const cfg = makeConfig('cross-bowl');
     cfg.teams[1].bowlingOrder = ['A01', ...cfg.teams[1].bowlingOrder.slice(1)];
     expect(() => createMatchState(cfg)).toThrow(RangeError);
+  });
+
+  it.each([null, { name: 'Opponent', battingOrder: 1 }])(
+    'scoring and replay reject a malformed opposing team (%j)',
+    (opponent) => {
+      const state = newMatch();
+      state.config.teams = [state.config.teams[0], opponent as unknown as typeof state.config.teams[1]];
+      expect(scoreDelivery(state, legal(0)).rejection).toBe('malformed_state');
+      expect(replay(state.config, [])).toMatchObject({ ok: false, applied: 0 });
+    },
+  );
+
+  it.each([12, 18, 24])('all out on ball %i can advance without lastDelivery', (balls) => {
+    const dots = Array.from({ length: balls - 10 }, () => legal(0));
+    const wickets = Array.from({ length: 10 }, (): P => ({ kind: 'wicket', dismissal: 'bowled' }));
+    const done = drive(newMatch(), [...dots, ...wickets]);
+    delete done.lastDelivery;
+    expect(invariantViolations(done)).toEqual([]);
+    expect(advanceInnings(done).ok).toBe(true);
+  });
+
+  it.each([legal(1), { kind: 'wide' }] satisfies P[])(
+    'a chase ending at six legal balls with $kind validates without lastDelivery',
+    (winningDelivery) => {
+      const ballsBeforeWin = winningDelivery.kind === 'wide' ? 6 : 5;
+      const before = drive(startChase(seqFirst(10)).state, seqChaseTo(10, 0, ballsBeforeWin));
+      const done = drive(before, [winningDelivery]);
+      delete done.lastDelivery;
+      expect(invariantViolations(done)).toEqual([]);
+      expect(scoreDelivery(done, legal(0)).rejection).toBe('match_complete');
+    },
+  );
+
+  it('a terminal single swaps strike without rotating for the completed over (S03)', () => {
+    const before = drive(startChase(seqFirst(10)).state, seqChaseTo(10, 0, 5));
+    const win = scoreDelivery(before, legal(1));
+    expect(win.ok).toBe(true);
+    expect(win.facts?.delivery.striker).toBe(before.innings.striker);
+    expect(win.state.innings.striker).toBe(before.innings.nonStriker);
+    expect(win.state.innings.nonStriker).toBe(before.innings.striker);
   });
 
   it('ball 30 without lastDelivery still passes statePreconditionError', () => {

@@ -55,11 +55,11 @@ describe('K-matrix delivery & scoring (independent derivations)', () => {
     expect(r.facts!.delivery.legalBall).toBe(false);
   });
 
-  it('K02 — wide then legal dot: two deliveries, one legal ball, rate 6.00', () => {
+  it('K02 — wide then legal dot: two deliveries, one legal ball, rate 6', () => {
     const s = drive(fresh(), wide(), legal(0)).innings;
     expect(s.teamRuns).toBe(1);
     expect(s.legalBalls).toBe(1);
-    expect(displayRunRate(s)).toBe('6.00');
+    expect(displayRunRate(s)).toBe('6');
   });
 
   it('K03 — no-ball, no bat runs: 1/0, one extra, striker unchanged, no legal ball', () => {
@@ -127,13 +127,13 @@ describe('K-matrix delivery & scoring (independent derivations)', () => {
     expect(s).toEqual(before);
   });
 
-  it('K15 — legal four then six: 10/0 off two legal balls, opener on 10, rate 30.00', () => {
+  it('K15 — legal four then six: 10/0 off two legal balls, opener on 10, rate 30', () => {
     const s = drive(fresh(), legal(4, true), legal(6, true)).innings;
     expect(s.teamRuns).toBe(10);
     expect(s.legalBalls).toBe(2);
     expect(displayOvers(s.legalBalls)).toBe('0.2');
     expect(s.batterStats['A1']!.runs).toBe(10);
-    expect(displayRunRate(s)).toBe('30.00');
+    expect(displayRunRate(s)).toBe('30');
     expect(s.striker).toBe('A1'); // boundaries do not rotate (CRIC-015)
   });
 
@@ -180,7 +180,7 @@ describe('K-matrix delivery & scoring (independent derivations)', () => {
     expect(r.facts!.over?.kind).toBe('completed');
   });
 
-  it('K19 — 14/1 after six legal balls, legal dot: seventh ball starts the second over, rate 12.00', () => {
+  it('K19 — 14/1 after six legal balls, legal dot: seventh ball starts the second over, rate 12', () => {
     const ch = drive(fresh(), legal(1), legal(4, true), wide(), wicket(), legal(0), legal(2), legal(6, true));
     const s = ch.innings;
     expect(s.teamRuns).toBe(14);
@@ -190,7 +190,7 @@ describe('K-matrix delivery & scoring (independent derivations)', () => {
     const st = r.state.innings;
     expect(st.legalBalls).toBe(7);
     expect(displayOvers(st.legalBalls)).toBe('1.1');
-    expect(displayRunRate(st)).toBe('12.00'); // 6 × 14 ÷ 7 — not a division by 1.1
+    expect(displayRunRate(st)).toBe('12'); // 6 × 14 ÷ 7 — not a division by 1.1
     expect(st.currentOverIndex).toBe(1);
     expect(st.bowler).toBe(BOWL1[1]); // innings 1: team 0 bats, team 1's bowlers field
   });
@@ -218,13 +218,13 @@ describe('K-matrix whole overs, finishes and results', () => {
     // Independent decomposition check (CRIC-004):
     const batterTotal = Object.values(s.batterStats).reduce((a, b) => a + b.runs, 0);
     expect(batterTotal + s.extras).toBe(s.teamRuns);
-    expect(displayRunRate(s)).toBe('14.00'); // 6 × 14 ÷ 6
+    expect(displayRunRate(s)).toBe('14'); // 6 × 14 ÷ 6
   });
 
-  it('K22 — 0,1,0,0,0,1: 2/0 over six legal balls, rate 2.00', () => {
+  it('K22 — 0,1,0,0,0,1: 2/0 over six legal balls, rate 2', () => {
     const s = drive(fresh(), legal(0), legal(1), legal(0), legal(0), legal(0), legal(1)).innings;
     expect(s.teamRuns).toBe(2);
-    expect(displayRunRate(s)).toBe('2.00');
+    expect(displayRunRate(s)).toBe('2');
   });
 
   it('K23 — first innings 10/2 at the 30th legal ball: innings complete, chase target 11', () => {

@@ -183,7 +183,7 @@ export function refAdvance(ref: RefInnings, credit: RefCredit, inningsEnded = fa
   next.legalBalls = legalBalls;
   next.currentOverRuns = ref.currentOverRuns + credit.teamDelta;
 
-  if (credit.runningEndsSwap && !inningsEnded) {
+  if (credit.runningEndsSwap) {
     const t = strikerIdx;
     strikerIdx = nonStrikerIdx;
     nonStrikerIdx = t;
