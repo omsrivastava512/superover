@@ -135,12 +135,18 @@ describe('corrupted / adversarial history is reported, never passed (REPL-023)',
     expect(v.verified).toBe(false);
   });
 
-  it('a missing record (gap in seq) is a discrepancy', () => {
+  it('a missing record is a discrepancy even when seq gaps themselves are allowed', () => {
     const { config, credits } = runFullMatch();
     const gapped = credits.filter((c, i) => i !== 7);
     const out = replay(config, gapped);
     expect(out.ok).toBe(false);
     expect(out.discrepancy).toBeTruthy();
+  });
+
+  it('a strictly increasing gapped seq still replays (ASM-06 / D05)', () => {
+    const { config, credits } = runFullMatch();
+    const gappedSeq = credits.map((c, i) => ({ ...c, seq: (c.seq ?? i + 1) + 20 }));
+    expect(replay(config, gappedSeq).ok).toBe(true);
   });
 
   it('an out-of-order pair is a discrepancy', () => {

@@ -90,7 +90,7 @@ function runTrial(seed: number, config: ReturnType<typeof makeConfig>): TrialRes
     const rv = refView(ref);
     const inn = state.innings;
     const fielding = config.teams[(1 - state.battingTeam) as 0 | 1];
-    const expectedBowler = fielding.bowlingOrder[inn.currentOverIndex % fielding.bowlingOrder.length];
+    const expectedBowler = fielding.bowlingOrder[inn.currentOverIndex];
     let batterMismatch = false;
     for (const id of ref.battingOrder) {
       const stat = inn.batterStats[id];
@@ -105,7 +105,12 @@ function runTrial(seed: number, config: ReturnType<typeof makeConfig>): TrialRes
     }
     const expectedBattingTeam = state.inningsNumber === 1 ? 0 : 1;
     const expectedChase = state.inningsNumber === 2;
-    const expectedCompleted = state.inningsNumber === 1 ? 0 : 1;
+    const inningsEnded =
+      inn.wickets === 10 ||
+      inn.legalBalls === 30 ||
+      (inn.isChase && inn.target !== undefined && inn.teamRuns >= inn.target);
+    const expectedCompleted =
+      state.inningsNumber === 1 ? (inningsEnded ? 1 : 0) : inningsEnded ? 2 : 1;
     const expectedTarget =
       state.inningsNumber === 2 ? (state.completedInnings[0]?.teamRuns ?? -1) + 1 : undefined;
     const mismatch =
@@ -125,7 +130,8 @@ function runTrial(seed: number, config: ReturnType<typeof makeConfig>): TrialRes
       inn.isChase !== expectedChase ||
       inn.target !== expectedTarget ||
       state.completedInnings.length !== expectedCompleted ||
-      state.result !== undefined;
+      (state.inningsNumber === 1 && state.result !== undefined) ||
+      (state.inningsNumber === 2 && inningsEnded !== (state.result !== undefined));
     if (mismatch) {
       throw new Error(
         `seed ${seed} ${label}: oracle mismatch domain=${JSON.stringify({
@@ -194,12 +200,10 @@ function runTrial(seed: number, config: ReturnType<typeof makeConfig>): TrialRes
     // delivery the proposal is the credited delivery).
     const c = refCredit(p, refView(ref1).striker);
     first = step('i1', first, p);
-    ref1 = refAdvance(ref1, c);
-    const liveAfter = !first.result && first.completedInnings.length === 0;
-    if (liveAfter) checkOracle('i1', first, ref1);
-    // The first delivery that ends the innings is terminal for the reference
-    // (no end-of-over rotation is applied, S13) — stop comparing there.
-    if (!liveAfter) break;
+    const inningsEnded = first.completedInnings.length === 1;
+    ref1 = refAdvance(ref1, c, inningsEnded);
+    checkOracle('i1', first, ref1);
+    if (inningsEnded) break;
   }
   checkInvariants('i1-final', first);
   const in1Reason = first.completedInnings[0]!.reason;
@@ -212,13 +216,13 @@ function runTrial(seed: number, config: ReturnType<typeof makeConfig>): TrialRes
   let second: MatchState = s2;
   for (;;) {
     const p = gen.propose();
-    const c = refCredit(p, refView(ref2).striker);
-    const wasLive = !second.result && second.completedInnings.length < 2;
+    const target = second.innings.target!;
+    const c = refCredit(p, refView(ref2).striker, { teamRuns: ref2.teamRuns, target });
     second = step('i2', second, p);
-    ref2 = refAdvance(ref2, c);
-    const liveAfter = !second.result && second.completedInnings.length < 2;
-    if (wasLive && liveAfter) checkOracle('i2', second, ref2);
-    if (!liveAfter) break;
+    const inningsEnded = second.completedInnings.length === 2;
+    ref2 = refAdvance(ref2, c, inningsEnded);
+    checkOracle('i2', second, ref2);
+    if (inningsEnded) break;
   }
   checkInvariants('i2-final', second);
   if (!second.result) {

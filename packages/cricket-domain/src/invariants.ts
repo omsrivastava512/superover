@@ -11,14 +11,13 @@
  */
 import {
   BALLS_PER_INNINGS,
-  LEGAL_BALLS_PER_OVER,
+  BOWLERS_PER_TEAM,
   MAX_WICKETS,
   TEAM_SIZE,
   bowlerForOver,
+  expectedOverPosition,
 } from './state.js';
 import type { MatchState } from './types.js';
-
-const BOWLERS_PER_TEAM = 5;
 
 /**
  * Return a list of violated state invariants for `state` (empty when
@@ -124,14 +123,20 @@ export function invariantViolations(state: MatchState): string[] {
     v.push(`CRIC-034: legal balls (${inn.legalBalls}) exceed ${BALLS_PER_INNINGS}`);
   }
 
-  // CRIC-007: the within-over remainder is 0..5 (a full over is reset).
-  if (inn.currentOverLegalBalls !== inn.legalBalls % LEGAL_BALLS_PER_OVER) {
+  // CRIC-007: over position follows legal balls; ball 30 stays at index 4 / 6.
+  const inningsComplete =
+    inn.wickets === MAX_WICKETS ||
+    inn.legalBalls === BALLS_PER_INNINGS ||
+    (inn.isChase && inn.target !== undefined && inn.teamRuns >= inn.target);
+  const overPos = expectedOverPosition(
+    inn.legalBalls,
+    inningsComplete,
+    state.lastDelivery?.legalBall === true,
+  );
+  if (inn.currentOverLegalBalls !== overPos.currentOverLegalBalls) {
     v.push('CRIC-007: current-over legal balls inconsistent with the innings count');
   }
-  // currentOverIndex consistency with legal balls. After ball 30 the scorer
-  // currently wraps to index 5 (ASM-45); floor(30/6) is also 5, so this check
-  // stays aligned with reachable terminal states until ASM-45 is ruled.
-  if (inn.currentOverIndex !== Math.floor(inn.legalBalls / LEGAL_BALLS_PER_OVER)) {
+  if (inn.currentOverIndex !== overPos.currentOverIndex) {
     v.push('CRIC-007: current-over index inconsistent with the innings count');
   }
 
@@ -195,10 +200,6 @@ export function invariantViolations(state: MatchState): string[] {
   }
 
   // Completed-innings snapshots and result (S05/S13).
-  const inningsComplete =
-    inn.wickets === MAX_WICKETS ||
-    inn.legalBalls === BALLS_PER_INNINGS ||
-    (inn.isChase && inn.target !== undefined && inn.teamRuns >= inn.target);
   if (state.inningsNumber === 1) {
     if (state.result) {
       v.push('INNI-008: a match result cannot exist before innings 2');

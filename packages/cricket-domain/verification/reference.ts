@@ -14,11 +14,9 @@
  * field-for-field (V03 / T15: replay alone cannot prove scoring
  * correctness because both paths share the engine).
  *
- * The reference is valid for **live (non-terminal) deliveries only**: it
- * does not model the S12 terminal-chase truncation (exactly what the
- * terminal-witness tests verify) or the end-of-over rotation that the
- * domain suppresses when an innings ends on its last ball. Callers must
- * stop comparing at the delivery that ends an innings.
+ * The reference models live deliveries and S12 terminal-chase truncation.
+ * End-of-over rotation is suppressed when the innings ends on that ball.
+ * After 30 legal balls the over position stays at index 4 / 6 balls.
  */
 import type { DeliveryProposal, DismissalType } from '../src/index.js';
 
@@ -49,6 +47,8 @@ export interface RefInnings {
   nextBatterIdx: number;
   /** Team runs credited in the current (partial) over, including extras. */
   currentOverRuns: number;
+  inningsEnded: boolean;
+  lastLegalBall: boolean;
 }
 
 export function newRefInnings(
@@ -70,18 +70,26 @@ export function newRefInnings(
     nonStrikerIdx: 1,
     nextBatterIdx: 2,
     currentOverRuns: 0,
+    inningsEnded: false,
+    lastLegalBall: false,
   };
 }
 
-/** Independently compute the canonical credit for one supported proposal,
- *  assuming the innings is still live (no terminal-cutoff truncation). */
-export function refCredit(proposal: DeliveryProposal, striker: string): RefCredit {
+export interface RefChase {
+  teamRuns: number;
+  target: number;
+}
+
+/** Independently compute the canonical credit for one supported proposal.
+ *  When `chase` is supplied, apply the S12 winning-cutoff rules. */
+export function refCredit(proposal: DeliveryProposal, striker: string, chase?: RefChase): RefCredit {
   let batterDelta = 0;
   let extrasDelta = 0;
   let teamDelta = 0;
   let legalBall = false;
   let dismissal: DismissalType | undefined;
   let runningEndsSwap = false;
+  let qualifyingBoundary = false;
 
   switch (proposal.kind) {
     case 'wide':
@@ -93,8 +101,9 @@ export function refCredit(proposal: DeliveryProposal, striker: string): RefCredi
       batterDelta = br;
       extrasDelta = 1;
       teamDelta = br + 1;
+      qualifyingBoundary = br >= 4 && proposal.qualifyingBoundary;
       // Odd completed running bat-runs rotate (S03); a no-ball boundary does not.
-      runningEndsSwap = !proposal.qualifyingBoundary && br > 0 && br % 2 === 1;
+      runningEndsSwap = !qualifyingBoundary && br > 0 && br % 2 === 1;
       break;
     }
     case 'wicket':
@@ -106,11 +115,27 @@ export function refCredit(proposal: DeliveryProposal, striker: string): RefCredi
       batterDelta = r;
       teamDelta = r;
       legalBall = true;
+      qualifyingBoundary = (r === 4 || r === 6) && proposal.qualifyingBoundary;
       // Only completed *running* runs rotate (CRIC-014); even counts and
       // boundaries do not (CRIC-015). 4/6 are even, so a legal non-boundary
       // 4/6 still never rotates.
-      runningEndsSwap = !proposal.qualifyingBoundary && r > 0 && r % 2 === 1;
+      runningEndsSwap = !qualifyingBoundary && r > 0 && r % 2 === 1;
       break;
+    }
+  }
+  if (chase !== undefined) {
+    const need = chase.target - chase.teamRuns;
+    if (need > 0) {
+      if (extrasDelta >= need) {
+        batterDelta = 0;
+        extrasDelta = need;
+        teamDelta = need;
+        runningEndsSwap = false;
+      } else if (!qualifyingBoundary && teamDelta >= need) {
+        batterDelta = need - extrasDelta;
+        teamDelta = need;
+        runningEndsSwap = batterDelta > 0 && batterDelta % 2 === 1;
+      }
     }
   }
   const credit: RefCredit = {
@@ -125,9 +150,9 @@ export function refCredit(proposal: DeliveryProposal, striker: string): RefCredi
   return credit;
 }
 
-/** Advance the reference innings by one canonical credit. Mirrors S03/S04
- *  and assumes the innings continues past this delivery (live only). */
-export function refAdvance(ref: RefInnings, credit: RefCredit): RefInnings {
+/** Advance the reference innings by one canonical credit. Mirrors S03/S04.
+ *  When `inningsEnded` is true, skip end-of-over rotation and over reset. */
+export function refAdvance(ref: RefInnings, credit: RefCredit, inningsEnded = false): RefInnings {
   const next: RefInnings = {
     ...ref,
     teamRuns: ref.teamRuns + credit.teamDelta,
@@ -158,13 +183,13 @@ export function refAdvance(ref: RefInnings, credit: RefCredit): RefInnings {
   next.legalBalls = legalBalls;
   next.currentOverRuns = ref.currentOverRuns + credit.teamDelta;
 
-  if (credit.runningEndsSwap) {
+  if (credit.runningEndsSwap && !inningsEnded) {
     const t = strikerIdx;
     strikerIdx = nonStrikerIdx;
     nonStrikerIdx = t;
   }
   const overCompleted = credit.legalBall && legalBalls % 6 === 0;
-  if (overCompleted) {
+  if (overCompleted && !inningsEnded) {
     const t = strikerIdx;
     strikerIdx = nonStrikerIdx;
     nonStrikerIdx = t;
@@ -174,6 +199,8 @@ export function refAdvance(ref: RefInnings, credit: RefCredit): RefInnings {
   next.strikerIdx = strikerIdx;
   next.nonStrikerIdx = nonStrikerIdx;
   next.nextBatterIdx = nextBatterIdx;
+  next.inningsEnded = inningsEnded;
+  next.lastLegalBall = credit.legalBall;
   return next;
 }
 
@@ -188,8 +215,14 @@ export function refView(ref: RefInnings) {
     striker: ref.battingOrder[ref.strikerIdx]!,
     nonStriker: ref.battingOrder[ref.nonStrikerIdx]!,
     nextBatterIndex: ref.nextBatterIdx,
-    currentOverIndex: Math.floor(ref.legalBalls / 6),
-    currentOverLegalBalls: ref.legalBalls % 6,
+    currentOverIndex:
+      ref.inningsEnded && ref.lastLegalBall && ref.legalBalls > 0 && ref.legalBalls % 6 === 0
+        ? ref.legalBalls / 6 - 1
+        : Math.floor(ref.legalBalls / 6),
+    currentOverLegalBalls:
+      ref.inningsEnded && ref.lastLegalBall && ref.legalBalls > 0 && ref.legalBalls % 6 === 0
+        ? 6
+        : ref.legalBalls % 6,
     currentOverRuns: ref.currentOverRuns,
     batterRuns: ref.batterRuns,
     dismissed: ref.dismissed,

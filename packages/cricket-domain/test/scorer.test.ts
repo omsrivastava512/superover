@@ -47,7 +47,7 @@ describe('K-matrix delivery and scoring cases', () => {
     const s = drive(newMatch(), [{ kind: 'wide' }, legal(0)]);
     expect(s.innings.teamRuns).toBe(1);
     expect(s.innings.legalBalls).toBe(1);
-    expect(displayRunRate(s.innings)).toBe(6);
+    expect(displayRunRate(s.innings)).toBe('6.00');
   });
 
   it('K03 — no-ball, no runs: 1/0, striker unchanged, no legal ball', () => {
@@ -127,7 +127,7 @@ describe('K-matrix delivery and scoring cases', () => {
     expect(s.innings.teamRuns).toBe(10);
     expect(s.innings.legalBalls).toBe(2);
     expect(s.innings.batterStats['A01']!.runs).toBe(10);
-    expect(displayRunRate(s.innings)).toBe(30);
+    expect(displayRunRate(s.innings)).toBe('30.00');
     expect(s.innings.striker).toBe('A01');
   });
 
@@ -163,8 +163,7 @@ describe('K-matrix delivery and scoring cases', () => {
     expect(s.innings.teamRuns).toBe(6);
     expect(s.innings.legalBalls).toBe(6);
     // S03 over-end rotation: after the 6th legal ball the ends change, so A
-    // faces the next over. (The matrix's "B faces" annotation is not followed
-    // here — the resolved S03 strike decision governs over a matrix note.)
+    // faces the next over. The registry K17 row now matches that rule.
     expect(s.innings.striker).toBe('A01');
   });
 
@@ -205,7 +204,7 @@ describe('K-matrix delivery and scoring cases', () => {
     expect(st.innings.teamRuns).toBe(14);
     expect(st.innings.legalBalls).toBe(7);
     expect(displayOvers(st.innings.legalBalls)).toBe('1.1');
-    expect(displayRunRate(st.innings)).toBe(12);
+    expect(displayRunRate(st.innings)).toBe('12.00');
     expect(st.innings.currentOverIndex).toBe(1);
   });
 });
@@ -243,7 +242,7 @@ describe('K-matrix whole-over and finish cases', () => {
     const s = drive(newMatch(), [legal(0), legal(1), legal(0), legal(0), legal(0), legal(1)]);
     expect(s.innings.teamRuns).toBe(2);
     expect(s.innings.legalBalls).toBe(6);
-    expect(displayRunRate(s.innings)).toBe(2);
+    expect(displayRunRate(s.innings)).toBe('2.00');
   });
 
   it('K23 — first innings 10/2 after 29 legal balls, dot: over limit, chase target 11', () => {
@@ -465,6 +464,16 @@ describe('rejection and immutability', () => {
     expect(s).toEqual(before);
   });
 
+  it('rejects a non-boundary no-ball four or six (later S14 exclusion)', () => {
+    const s = newMatch();
+    for (const batRuns of [4, 6] as const) {
+      const r = scoreDelivery(s, { kind: 'noball', batRuns, qualifyingBoundary: false });
+      expect(r.ok).toBe(false);
+      expect(r.rejection).toBe('invalid_delivery');
+      expect(r.state).toBe(s);
+    }
+  });
+
   it('rejects a no-ball with a qualifyingBoundary flag on bat runs below four', () => {
     const s = newMatch();
     const before = structuredClone(s);
@@ -585,11 +594,13 @@ describe('display and config derivation', () => {
     expect(displayOvers(30)).toBe('5.0');
   });
 
-  it('run rate is 6 * team runs / legal balls, rounded to two decimals, null at zero (S04)', () => {
+  it('run rate is 6 * team runs / legal balls, truncated to two decimals, null at zero (S04)', () => {
     const s = newMatch();
     expect(displayRunRate(s.innings)).toBeNull();
     const s2 = drive(newMatch(), [legal(4, true)]);
-    expect(displayRunRate(s2.innings)).toBe(24); // 6 * 4 / 1
+    expect(displayRunRate(s2.innings)).toBe('24.00'); // 6 * 4 / 1
+    const s3 = drive(newMatch(), [legal(1), legal(0), legal(0), legal(0), legal(0), legal(0), legal(0)]);
+    expect(displayRunRate(s3.innings)).toBe('0.85'); // 6/7 = 0.857... truncates to 0.85
   });
 
   it('the batting team follows the persisted toss (S01: the winner\u2019s choice)', () => {
@@ -601,5 +612,51 @@ describe('display and config derivation', () => {
     const s2 = createMatchState(cfg);
     expect(s2.battingTeam).toBe(1);
     expect(s2.innings.striker).toBe('B01');
+  });
+});
+
+describe('section 2 terminal, roster, and rejection-order fixes', () => {
+  it('ball 30 keeps over index 4, six balls, and the fifth bowler (ASM-45)', () => {
+    const s = drive(newMatch(), seqFirst(10));
+    expect(s.innings.legalBalls).toBe(30);
+    expect(s.innings.currentOverIndex).toBe(4);
+    expect(s.innings.currentOverLegalBalls).toBe(6);
+    expect(s.innings.bowler).toBe(s.config.teams[1].bowlingOrder[4]);
+    expect(s.completedInnings).toHaveLength(1);
+  });
+
+  it('createMatchState rejects a roster that does not have five bowlers (ASM-11/12)', () => {
+    const cfg = makeConfig('bad-bowl');
+    cfg.teams[1].bowlingOrder = cfg.teams[1].bowlingOrder.slice(0, 3);
+    expect(() => createMatchState(cfg)).toThrow(RangeError);
+  });
+
+  it('createMatchState rejects a bowler from the opposing batting order', () => {
+    const cfg = makeConfig('cross-bowl');
+    cfg.teams[1].bowlingOrder = ['A01', ...cfg.teams[1].bowlingOrder.slice(1)];
+    expect(() => createMatchState(cfg)).toThrow(RangeError);
+  });
+
+  it('ball 30 without lastDelivery still passes statePreconditionError', () => {
+    const done = drive(newMatch(), seqFirst(10));
+    const { lastDelivery: _ld, ...withoutLast } = done;
+    void _ld;
+    expect(scoreDelivery(withoutLast, legal(0)).rejection).toBe('innings_complete');
+  });
+
+  it('an unsupported kind is classified before structural invalidity (ASM-16)', () => {
+    const r = scoreDelivery(newMatch(), { kind: 'bye', dismissal: 'runout' } as unknown as P);
+    expect(r.ok).toBe(false);
+    expect(r.rejection).toBe('unsupported_delivery');
+  });
+
+  it('advanceInnings keeps lastDelivery and clones nested config (ASM-05/07)', () => {
+    const start = newMatch();
+    const done = drive(start, seqFirst(8));
+    const adv = advanceInnings(done);
+    expect(adv.ok).toBe(true);
+    expect(adv.state.lastDelivery).toEqual(done.lastDelivery);
+    expect(adv.state.config).not.toBe(done.config);
+    expect(adv.state.completedInnings).not.toBe(done.completedInnings);
   });
 });

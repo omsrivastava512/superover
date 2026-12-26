@@ -1,5 +1,5 @@
 /**
- * Configurable weighted delivery generation (S06, S14, G12, V12).
+ * Configurable weighted delivery generation (S06, S14, V12).
  *
  * The generator is a *proposer only* (S12): it draws one of the 18
  * mutually-exclusive supported atomic outcomes (CRIC-026) from a
@@ -22,7 +22,7 @@ import type {
 } from './types.js';
 import type { DeliveryGenerator } from './types.js';
 
-/** The authoritative 18-atomic-outcome vocabulary (G12, S14). */
+/** The authoritative 18-atomic-outcome vocabulary (S14). */
 export const ATOMIC_OUTCOMES: readonly AtomicOutcome[] = [
   'legal_dot',
   'legal_single',
@@ -83,17 +83,22 @@ const OUTCOME_PROPOSAL: Record<AtomicOutcome, OutcomeSpec> = {
  * - exactly the 18 vocabulary keys (no missing, no extras — extras are
  *   "unsupported categories");
  * - every weight finite and >= 0;
- * - positive total mass (zero-total is rejected);
- * - positive legal-ball mass: at least one legal outcome (legal bat runs
- *   0-3 or a legal wicket) has positive weight, so a delivery can actually
- *   advance the innings ("configurations unable to generate a legal
- *   delivery" are rejected).
+ * - finite positive total mass (zero-total and overflowed totals are rejected);
+ * - positive legal-ball mass: at least one `legal_*` outcome has positive
+ *   weight, so a delivery can actually advance the innings ("configurations
+ *   unable to generate a legal delivery" are rejected).
  *
  * The table need not sum to exactly 1: normalization is part of sampling,
  * so callers may pass unscaled masses. The *shape* is what is validated.
  */
 export function validateWeights(weights: OutcomeWeights): WeightValidationResult {
+  if (typeof weights !== 'object' || weights === null) {
+    return { ok: false, reason: 'weights must be an object' };
+  }
   for (const outcome of ATOMIC_OUTCOMES) {
+    if (!Object.hasOwn(weights, outcome)) {
+      return { ok: false, reason: `missing weight for atomic outcome "${outcome}"` };
+    }
     const w = weights[outcome];
     if (w === undefined) {
       return { ok: false, reason: `missing weight for atomic outcome "${outcome}"` };
@@ -112,6 +117,9 @@ export function validateWeights(weights: OutcomeWeights): WeightValidationResult
     }
   }
   const total = ATOMIC_OUTCOMES.reduce((sum, o) => sum + (weights[o] as number), 0);
+  if (!Number.isFinite(total)) {
+    return { ok: false, reason: 'total mass is not a finite number' };
+  }
   if (total <= 0) {
     return { ok: false, reason: 'zero total mass' };
   }
@@ -176,8 +184,19 @@ export class WeightedDeliveryGenerator implements DeliveryGenerator {
    */
   propose(): DeliveryProposal {
     const u = this.rng.next();
+    if (!Number.isFinite(u) || u < 0 || u >= 1) {
+      throw new RangeError(`invalid RNG draw: ${String(u)}`);
+    }
     let i = 0;
-    while (i < this.cumulative.length - 1 && this.cumulative[i]! < u) i++;
+    // Skip empty buckets, including a leading zero-weight outcome at u = 0.
+    while (
+      i < this.cumulative.length - 1 &&
+      (this.weights[ATOMIC_OUTCOMES[i]!] === 0 || this.cumulative[i]! < u)
+    ) {
+      i++;
+    }
+    // A near-1 draw can land on a trailing zero-weight bucket after clamp.
+    while (i > 0 && this.weights[ATOMIC_OUTCOMES[i]!] === 0) i--;
     return buildProposal(ATOMIC_OUTCOMES[i]!);
   }
 }
