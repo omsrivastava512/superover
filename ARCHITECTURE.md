@@ -1,6 +1,6 @@
 # SuperOver — Frontend Architecture (`packages/web`)
 
-This document describes the committed frontend architecture for **SuperOver** (`@superover/web`) on branch `web/scoreboard-live-feed` at `f897d3f`. It documents **only what is implemented on this branch**; backend services, auth providers, durable persistence, and deployment live in separate workstreams.
+This document describes the committed frontend architecture for **SuperOver** (`@superover/web`) on branch `web/scoreboard-live-feed` (code at `d062ebc`). It documents **only what is implemented on this branch**; backend services, auth providers, durable persistence, and deployment live in separate workstreams.
 
 ## 1. System Overview & Data Flow
 
@@ -17,6 +17,8 @@ flowchart LR
 
   Conn --> Reducer["reducer.ts (immutable state + RR)"]
   Reducer --> Metrics["scoreboard-metrics.ts (pure helpers)"]
+  Layout["useMatchCentreLayout.ts (>= 900px)"] --> Live
+  Layout --> Demo
 
   Reducer --> Score["Scoreboard.tsx"]
   Metrics --> Score
@@ -80,6 +82,12 @@ All live scoreboard state is modeled in [`packages/web/src/types.ts`](packages/w
 - Maintains auto-follow scrolling within `AUTO_FOLLOW_THRESHOLD_PX = 24` px of the bottom so fans scrolling up to inspect an earlier delivery are not yanked down on the next ball.
 - `disableCommentary={true}` on `/` ensures live score delivery never waits for or displays scripted commentary.
 
+### `useMatchCentreLayout.ts` — Responsive desktop sidebar layout (`>= 900px`)
+- Shared hook used by both `LiveSurface.tsx` and `DemoSurface.tsx`.
+- **Desktop (`>= 900px`):** renders a 2-column grid (`minmax(0, 1fr) 280px`, `align-items: start`, `margin-top: 16px`), hides the `Predict` tab (`visibleTabs = ['feed', 'chat', 'ask']`), and pins `PredictionsPanel` inside a sticky `<aside className="match-centre-sidebar" aria-label="Predictions">` with container-scoped sidebar CSS overrides (`styles.css`). Below `1160px`, `.chat-grid` and `.ask-grid` collapse to single-column inside the main pane.
+- **Mobile (`< 900px`):** keeps all 4 tabs (`feed`, `predictions`, `chat`, `ask`) in a single-column tabbed panel.
+- **Accessibility & resize safety:** uses React `useId()` for stable `aria-controls` / `aria-labelledby` IDs, syncs `matchMedia` on mount with legacy `addListener`/`removeListener` fallback, remaps `effectiveActiveTab` from `'predictions'` back to `'feed'` when crossing to desktop, and keeps a stable wrapper `<div>` (toggling `className` only) so active tab panels (`BallFeed`, `ChatPanel`, `AskPanel`) do not remount across resizes.
+
 ### `scoreboard-metrics.ts`, `Scoreboard.tsx` & `PredictionsPanel.tsx`
 Pure helpers in `scoreboard-metrics.ts` share 5-over constants (`BALLS_PER_OVER = 6`, `TOTAL_OVERS = 5`, `TOTAL_LEGAL_BALLS = 30`, `ALL_OUT_WICKETS = 10`):
 
@@ -93,7 +101,7 @@ Pure helpers in `scoreboard-metrics.ts` share 5-over constants (`BALLS_PER_OVER 
 | `getNextTargetOver(legalBalls, wickets?)` | `Math.floor(balls / 6) + 2` capped at `5`, else `null` | Targets the *upcoming* over while the preceding over is underway (e.g. `8` balls / `1.2` overs → Over `3`); returns `null` at `24..29` (Over 5 underway, no Over 6), `30+`, `wickets >= 10`, or invalid inputs. |
 
 - **`Scoreboard.tsx`:** Renders Overs, Run rate, Balls left, and (Innings 1) Projected total. Innings 2 shows `'Unavailable'` placeholders for missing Target/Required RR and omits any empty chase-statement node. Uses `ConnectionBadge` as its sole `role="status"` / `aria-live="polite"` region.
-- **`PredictionsPanel.tsx`:** Reuses `getNextTargetOver` and constants directly from `scoreboard-metrics.ts`, receives `legalBalls` and `wickets` from both surfaces, guards `currentOver` fallback against non-finite/`< 1`/`>= 5`, and cleanly closes on completed overs, all-out, final over in progress, or invalid inputs without leaking status badges, stale prompts, or `'Over -'` copy.
+- **`PredictionsPanel.tsx`:** Reuses `getNextTargetOver` and constants directly from `scoreboard-metrics.ts`, receives `legalBalls` and `wickets` from both surfaces, guards `currentOver` fallback against non-finite/`< 1`/`>= 5`, and cleanly closes on completed overs, all-out, final over in progress, or invalid inputs without leaking status badges, stale prompts, or `'Over -'` copy. Polite `aria-live` / `role="status"` attributes were removed from feedback nodes so `ConnectionBadge` remains the polite status region (`role="alert"` stays on rejected submissions).
 
 ### Design-token & copy-check architecture (`styles.css`, `vitest.config.ts`, `copy.test.tsx`)
 - 3-layer **Redline** token system (`L1` `--p-*` primitives → `L2` semantic tokens → `L3` component tokens) defaulting to dark mode (`#101011` canvas, `#19191B` surface, `#8D2037` ball-red hero, `#C52D48` brand) with light mode (`#F0F0F2` canvas, `#FFFFFF` surface, `#7A1A2E` hero).
@@ -124,6 +132,7 @@ Pure helpers in `scoreboard-metrics.ts` share 5-over constants (`BALLS_PER_OVER 
 
 - **Opening-over window:** `getNextTargetOver(0)` returns `2` (upcoming over during Over 1) rather than assuming Over 1 is open before ball `0.1`. Opening-over rules across innings/match boundaries remain pending product confirmation; once decided, only `getNextTargetOver` needs updating.
 - **Innings 2 chase UI:** `computeCurrentRunRate`, `computeRequiredRunRate`, and `formatChaseStatement` are implemented and unit-tested, but `Scoreboard` displays `'Unavailable'` placeholders when `innings === 2` lacks `target`/`battingTeam` rather than fabricating live values.
-- **Extra `aria-live` / `role="status"` attributes (pre-existing):** `ConnectionBadge` is intended as the sole polite live region, but pre-existing live-region attributes remain in `AskPanel.tsx`, `AuthView.tsx`, `ChatPanel.tsx`, and `PredictionsPanel.tsx`. Cleanup is scoped for a dedicated accessibility pass.
+- **Extra `aria-live` / `role="status"` attributes (pre-existing):** `ConnectionBadge` is intended as the sole polite live region. `PredictionsPanel.tsx` was cleaned up in `d062ebc`; pre-existing live-region attributes still remain in `AskPanel.tsx`, `AuthView.tsx`, and `ChatPanel.tsx` for a separate accessibility pass.
+- **Resize caveat on `PredictionsPanel`:** The stable wrapper `<div>` prevents remounting `BallFeed`, `ChatPanel`, and `AskPanel` across the `900px` breakpoint, but `PredictionsPanel` itself moves between the tab panel (mobile) and `<aside>` (desktop), so crossing `900px` resets its local selection state.
 - **Backend-coupled features still local/fixture-only:** Auth, predictions submission/settlement, leaderboard, chat, Ask, and commentary are not yet wired to live backend endpoints on this branch. No fake countdown timer is rendered; countdown UI waits for an authoritative server deadline.
-- **Verification boundary:** All `15` test files (`156/156` tests) run in jsdom against fixtures/mocks — they verify pure logic, state transitions, CSS copy checks, and DOM semantics, **not** visual pixel rendering, real mobile viewports, or live deployed WebSocket performance.
+- **Verification boundary:** All `16` test files (`167/167` tests) run in jsdom against fixtures/mocks — they verify pure logic, state transitions, layout hook behavior, CSS copy checks, and DOM semantics, **not** visual pixel rendering, real mobile viewports, or live deployed WebSocket performance.
