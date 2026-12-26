@@ -41,6 +41,19 @@ function driveChecking(state: ReturnType<typeof newMatch>, props: P[]): void {
 }
 
 describe('invariants hold across supported delivery sequences', () => {
+  it('reports a short bowling order as a CRIC-036 violation', () => {
+    const state = newMatch();
+    const fieldingTeam = state.config.teams[1];
+    fieldingTeam.bowlingOrder = fieldingTeam.bowlingOrder.slice(0, -1);
+    expect(invariantViolations(state)).toContain('CRIC-036: fielding bowling order length is not 5');
+  });
+
+  it('reports an out-of-range over index as a CRIC-007 violation', () => {
+    const state = newMatch();
+    state.innings.currentOverIndex = 5;
+    expect(invariantViolations(state)).toContain('CRIC-007: current-over index inconsistent with the innings count');
+  });
+
   it('a full normal first innings (no wickets, mixed running/boundaries)', () => {
     const props: P[] = [];
     for (let i = 0; i < 30; i++) {
@@ -124,6 +137,29 @@ describe('invariants hold across supported delivery sequences', () => {
       expect(after.state).toBe(r.state);
       expect(invariantViolations(r.state)).toEqual([]);
     }
+  });
+});
+
+describe('malformed external state is reported, not thrown (ASM-48)', () => {
+  it('reports a missing completed-innings array as an INNI-011 violation', () => {
+    const state = newMatch();
+    const { completedInnings: _completedInnings, ...missingSnapshots } = state;
+    expect(invariantViolations(missingSnapshots as typeof state)).toContain(
+      'INNI-011: completed-innings snapshots are missing or malformed',
+    );
+  });
+
+  it('a missing batterStats entry yields a violation instead of a TypeError', () => {
+    const s = newMatch();
+    const missingUnintroduced = structuredClone(s);
+    delete (missingUnintroduced.innings.batterStats as Record<string, unknown>)['A03'];
+    expect(() => invariantViolations(missingUnintroduced)).not.toThrow();
+    expect(invariantViolations(missingUnintroduced).some((x) => x.includes('A03'))).toBe(true);
+
+    const missingIntroduced = structuredClone(s);
+    delete (missingIntroduced.innings.batterStats as Record<string, unknown>)['A01'];
+    expect(() => invariantViolations(missingIntroduced)).not.toThrow();
+    expect(invariantViolations(missingIntroduced).some((x) => x.includes('A01'))).toBe(true);
   });
 });
 

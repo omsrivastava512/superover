@@ -7,9 +7,9 @@
  * implemented in `state`, `scorer`, `generator`, and `replay`, all of which
  * consume these types.
  *
- * Authority: decisions D01–D03, S01–S13, T15, T16 in
- * requirements/ROUND_2_DECISION_REGISTRY.md; the K01–K35 cricket edge-case
- * matrix in the same registry. The isolated domain implements the Option A
+ * Authority: decisions D01–D03, S01–S13, T15, T16 in the approved decision
+ * registry, and the K01–K35 cricket edge-case matrix in that registry. The
+ * isolated domain implements the Option A
  * supported-outcome baseline (S02) only; byes, leg-byes, complex extras,
  * run-outs, stumpings and other dismissal types are valid cricket but are
  * deliberately unsupported (see `outcomes`).
@@ -58,8 +58,10 @@ export type DismissalType = 'bowled' | 'caught' | 'lbw';
  *   must be `false`.
  * - `wide`: a simple wide — one extra, no legal ball, no bat runs (CRIC-009).
  * - `noball`: a no-ball — one no-ball penalty plus `batRuns` off the bat
- *   (0–3 running, 4/6 boundary). A dismissal can never accompany a no-ball
+ *   (0–3 running, 4/6 boundary only). Non-boundary no-ball 4s and 6s are
+ *   excluded. A dismissal can never accompany a no-ball
  *   (K13, K14, CRIC-020). For `batRuns` 0–3 the flag must be `false`.
+ *   For `batRuns` 4 or 6 the flag must be `true`.
  * - `wicket`: a legal wicket, no completed bat runs.
  */
 export type DeliveryProposal =
@@ -245,7 +247,7 @@ export interface AdvanceResult {
   ok: boolean;
   /** The authoritative next state; the input is returned unchanged on failure. */
   state: MatchState;
-  rejection?: 'match_complete' | 'not_first_innings' | 'innings_not_complete';
+  rejection?: 'match_complete' | 'not_first_innings' | 'innings_not_complete' | 'malformed_state';
 }
 
 /* ------------------------------------------------------------------ *
@@ -262,8 +264,9 @@ export interface RngSource {
   next(): number;
 }
 
-/** The 18 mutually-exclusive supported atomic outcomes (G12, S14).
- *  This is the authoritative static sampling vocabulary. */
+/** The 18 mutually-exclusive supported atomic outcomes (S14).
+ *  This is the authoritative static sampling vocabulary: the flat
+ *  `atomic_joint_probabilities` table. */
 export type AtomicOutcome =
   | 'legal_dot'
   | 'legal_single'
@@ -285,8 +288,8 @@ export type AtomicOutcome =
   | 'noball__6__boundary';
 
 /** A static weight table over the supported atomic outcomes. Values are
- *  nonnegative, finite, and (for a valid generator) sum to 1 within tolerance
- *  with positive legal mass (CRIC-042). */
+ *  nonnegative and finite, with a finite positive total and positive legal
+ *  mass (CRIC-042). Unscaled masses are accepted; sampling normalizes them. */
 export type OutcomeWeights = Readonly<Record<AtomicOutcome, number>>;
 
 export interface DeliveryGenerator {

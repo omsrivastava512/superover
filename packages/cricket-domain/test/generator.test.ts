@@ -1,5 +1,5 @@
 /**
- * Weighted generation tests (S06, S14, G12; CRIC-026/038/039/040/042/043,
+ * Weighted generation tests (S06, S14; CRIC-026/038/039/040/042/043,
  * V12): the 18-atomic sampler is reproducible per seed, only ever produces
  * supported outcomes, rejects invalid weight tables at the boundary, maps
  * scripted RNG boundary values deterministically, and a bounded seeded
@@ -67,7 +67,7 @@ const EXPECTED_PROPOSAL: Record<AtomicOutcome, DeliveryProposal> = {
   noball__6__boundary: { kind: 'noball', batRuns: 6, qualifyingBoundary: true },
 };
 
-describe('atomic vocabulary (G12, CRIC-026)', () => {
+describe('atomic vocabulary (S14, CRIC-026)', () => {
   it('is exactly the 18 supported mutually-exclusive outcomes', () => {
     expect(ATOMIC_OUTCOMES).toHaveLength(18);
     expect(new Set(ATOMIC_OUTCOMES).size).toBe(18);
@@ -101,6 +101,7 @@ describe('weight validation (CRIC-042)', () => {
       ['unsupported category', { ...fullTable(), bye: 1 } as unknown as OutcomeWeights],
       ['missing key', { ...fullTable(), legal_dot: undefined } as unknown as OutcomeWeights],
       ['no legal mass', weightsOf({ simple_wide: 1, noball__0: 1 })],
+      ['overflowed total', { ...fullTable(), legal_dot: 1e308, legal_single: 1e308 } as OutcomeWeights],
     ];
     for (const [label, w] of cases) {
       const res = validateWeights(w);
@@ -176,7 +177,15 @@ describe('seeded reproducibility (CRIC-038) and RNG independence (CRIC-040)', ()
     expect(a.state.result).toBeDefined();
     // ...never the scoring rules: the state is fully explained by the
     // credit sequence, which the replay package verifies field by field.
-    void freshRng; // the production source is exercised only for existence.
+  });
+
+  it('freshRng yields draws in [0, 1) (S06)', () => {
+    const rng = freshRng();
+    for (let i = 0; i < 32; i++) {
+      const u = rng.next();
+      expect(u).toBeGreaterThanOrEqual(0);
+      expect(u).toBeLessThan(1);
+    }
   });
 });
 
@@ -203,13 +212,39 @@ describe('scripted RNG boundary draws (CRIC-043)', () => {
   });
 
   it('never selects a zero-weight outcome for any valid draw', () => {
-    // Sweep across all 18 buckets of the full table: every draw maps to
-    // exactly one supported outcome, and none is an excluded one.
-    const gen = new WeightedDeliveryGenerator(seededRng(1234), fullTable());
-    for (let i = 0; i < 5000; i++) {
+    // CRIC-043: a table with leading, interior and trailing zero-weight
+    // buckets. Every valid draw must land on a positive-weight outcome.
+    const table = weightsOf({
+      legal_single: 1,
+      legal_two: 1,
+      legal_wicket__bowled: 1,
+    });
+    const allowed = [
+      EXPECTED_PROPOSAL.legal_single,
+      EXPECTED_PROPOSAL.legal_two,
+      EXPECTED_PROPOSAL.legal_wicket__bowled,
+    ];
+    const draws = [0, 0.000001, 0.333333, 0.333334, 0.666666, 0.666667, 0.999999];
+    for (const u of draws) {
+      const rng: RngSource = { next: () => u };
+      const p = new WeightedDeliveryGenerator(rng, table).propose();
+      expect(
+        allowed.some((e) => JSON.stringify(e) === JSON.stringify(p)),
+        `u=${u} selected ${JSON.stringify(p)}`,
+      ).toBe(true);
+    }
+    const gen = new WeightedDeliveryGenerator(seededRng(1234), table);
+    for (let i = 0; i < 2000; i++) {
       const p = gen.propose();
-      const expected = Object.values(EXPECTED_PROPOSAL);
-      expect(expected.some((e) => JSON.stringify(e) === JSON.stringify(p))).toBe(true);
+      expect(allowed.some((e) => JSON.stringify(e) === JSON.stringify(p)), JSON.stringify(p)).toBe(true);
+    }
+  });
+
+  it('rejects an invalid RNG draw instead of inventing a delivery (ASM-08)', () => {
+    const table = weightsOf({ legal_single: 1 });
+    for (const u of [-0.1, 1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const rng: RngSource = { next: () => u };
+      expect(() => new WeightedDeliveryGenerator(rng, table).propose(), `u=${String(u)}`).toThrow(RangeError);
     }
   });
 });
