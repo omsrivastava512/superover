@@ -92,7 +92,7 @@ export async function createBackendServer(
     stallThresholdTicks,
     onBallCommitted: (entry) => {
       wsHub.broadcast(entry);
-      if (store instanceof PostgresStore) {
+      if (store instanceof PostgresStore && store.isWriter()) {
         console.log(JSON.stringify({ seq: entry.seq, committedAtMs: entry.committedAtMs, cycle: entry.matchCycle, innings: entry.credit.inningsNumber }));
       }
     },

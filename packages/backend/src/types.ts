@@ -51,6 +51,7 @@ export interface MatchCycleRecord {
  * history reads can require database I/O.
  */
 export interface Store {
+  syncWriter?(intervalMs: number): Promise<boolean>;
   getWatermark(): number;
   getBallsSince(matchId: string, sinceSeq: number, limit?: number): readonly PersistedBall[] | Promise<readonly PersistedBall[]>;
   getAllBalls(matchId: string): readonly PersistedBall[] | Promise<readonly PersistedBall[]>;
@@ -62,6 +63,8 @@ export interface Store {
   isAvailable(): boolean;
   close(): void | Promise<void>;
 }
+
+export class WriterConflict extends Error {}
 
 export interface Clock {
   now(): number;

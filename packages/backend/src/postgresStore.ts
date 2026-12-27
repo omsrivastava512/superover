@@ -4,7 +4,7 @@ import { Pool, type PoolClient } from 'pg';
 import { replayCycle, verifyGlobalSeqMonotonic } from './domain.js';
 import type { CreditedDelivery, MatchConfig, MatchResult, TransitionFacts } from './domain.js';
 import { formatBallFrame } from './format.js';
-import type { MatchCycleRecord, PersistedBall, Store } from './types.js';
+import { WriterConflict, type MatchCycleRecord, type PersistedBall, type Store } from './types.js';
 
 interface DeliveryRow {
   seq: string;
@@ -77,6 +77,7 @@ export class PostgresStore implements Store {
   private cycleId: string | null = null;
   private balls: PersistedBall[] = [];
   private available = true;
+  private ownsLease = false;
 
   private constructor(
     private readonly matchId: string,
@@ -163,6 +164,20 @@ export class PostgresStore implements Store {
 
   getWatermark(): number {
     return this.watermark;
+  }
+
+  // Render can route requests to a replacement while the previous process is
+  // still writing. Follow the committed head until that writer releases its lease.
+  async syncWriter(intervalMs: number): Promise<boolean> {
+    if (this.ownsLease) return true;
+    const { rows: [head] } = await this.writer.query<{ last_seq: string; ready: boolean }>(`
+      SELECT s.last_seq, l.expires_at <= clock_timestamp()
+        AND (s.last_seq = 0 OR s.updated_at + $2::integer * interval '1 millisecond' <= clock_timestamp()) AS ready
+      FROM public.seq_counters s JOIN public.simulator_leases l USING (match_id)
+      WHERE s.match_id = $1`, [this.matchId, intervalMs]);
+    if (!head || Number(head.last_seq) < this.watermark) throw new Error('Invalid database watermark');
+    if (Number(head.last_seq) > this.watermark) await this.restore();
+    return head.ready;
   }
 
   getActiveCycle(matchId: string): MatchCycleRecord | null {
@@ -275,22 +290,26 @@ export class PostgresStore implements Store {
       const counter = await client.query(`
         UPDATE public.seq_counters SET last_seq = last_seq + 1, updated_at = clock_timestamp()
         WHERE match_id = $1 AND last_seq = $2`, [this.matchId, this.watermark]);
-      if (counter.rowCount !== 1) throw new Error('Stale simulator sequence');
+      if (counter.rowCount !== 1) throw new WriterConflict('Stale simulator sequence');
       const lease = await client.query(`
         UPDATE public.simulator_leases SET holder_id = $2, expires_at = clock_timestamp() + interval '3 seconds'
         WHERE match_id = $1 AND (holder_id = $2 OR expires_at <= clock_timestamp())`, [this.matchId, this.holder]);
-      if (lease.rowCount !== 1) throw new Error('Another simulator owns this match');
+      if (lease.rowCount !== 1) throw new WriterConflict('Another simulator owns this match');
       cycleId = await this.writeCycle(client, cycle);
       await this.writeBall(client, cycleId, entry, cycle, facts);
       committing = true;
       await client.query('COMMIT');
       client.release();
     } catch (error) {
-      this.available = false;
       if (client) {
         if (!committing) await client.query('ROLLBACK').catch(() => undefined);
         client.release(true);
       }
+      if (error instanceof WriterConflict) {
+        this.ownsLease = false;
+        throw error;
+      }
+      this.available = false;
       if (!committing) throw error;
       // A lost COMMIT response must never cause a second draw for the same sequence.
       await this.restore();
@@ -299,8 +318,10 @@ export class PostgresStore implements Store {
         throw new Error('Unable to confirm delivery after connection loss');
       }
       this.available = true;
+      this.ownsLease = true;
       return;
     }
+    this.ownsLease = true;
     if (this.cycleId !== cycleId) this.balls = [];
     this.cycleId = cycleId;
     this.cycle = cycle;
@@ -310,6 +331,10 @@ export class PostgresStore implements Store {
 
   isAvailable(): boolean {
     return this.available;
+  }
+
+  isWriter(): boolean {
+    return this.ownsLease;
   }
 
   async close(): Promise<void> {

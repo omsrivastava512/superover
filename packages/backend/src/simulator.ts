@@ -9,6 +9,7 @@ import {
 } from './domain.js';
 import { formatBallFrame } from './format.js';
 import { createDemoMatchConfig } from './teams.js';
+import { WriterConflict } from './types.js';
 import type {
   Clock,
   HealthStatus,
@@ -63,7 +64,7 @@ export class MatchSimulator {
   private running = false;
   private haltedReason: string | null = null;
   private lastProgressAtMs = 0;
-  private inFlight: Promise<PersistedBall> | null = null;
+  private inFlight: Promise<unknown> | null = null;
 
   constructor(options: MatchSimulatorOptions) {
     this.store = options.store;
@@ -129,7 +130,7 @@ export class MatchSimulator {
     this.onIntegrityFailure?.(reason);
   }
 
-  private scheduleNextTick(): void {
+  private scheduleNextTick(following = false): void {
     if (!this.running || this.haltedReason !== null) {
       return;
     }
@@ -139,13 +140,36 @@ export class MatchSimulator {
       if (!this.running || this.haltedReason !== null) {
         return;
       }
-      void this.step().then(() => {
-        this.scheduleNextTick();
+      this.inFlight = this.runTick().then((advanced) => {
+        this.inFlight = null;
+        this.scheduleNextTick(!advanced);
       }).catch((err: unknown) => {
+        this.inFlight = null;
+        if (err instanceof WriterConflict) {
+          this.scheduleNextTick(true);
+          return;
+        }
         const message = err instanceof Error ? err.message : String(err);
         this.halt(`Simulator step error: ${message}`);
       });
-    }, Math.max(0, this.tickIntervalMs - elapsed));
+    }, following ? 200 : Math.max(0, this.tickIntervalMs - elapsed));
+  }
+
+  private async runTick(): Promise<boolean> {
+    if (this.store.syncWriter) {
+      const previous = this.store.getWatermark();
+      const ready = await this.store.syncWriter(this.tickIntervalMs);
+      if (!this.running) return false;
+      if (this.store.getWatermark() > previous) {
+        this.activeCycle = this.store.getActiveCycle(this.matchId);
+        const missed = await this.store.getBallsSince(this.matchId, previous);
+        for (const ball of missed) this.onBallCommitted?.(ball);
+        this.lastProgressAtMs = this.clock.now();
+      }
+      if (!ready) return false;
+    }
+    await this.commitNextBall();
+    return true;
   }
 
   /**
@@ -155,9 +179,10 @@ export class MatchSimulator {
    */
   async step(): Promise<PersistedBall> {
     if (this.inFlight !== null) throw new Error('A delivery is already in progress');
-    this.inFlight = this.commitNextBall();
+    const pending = this.commitNextBall();
+    this.inFlight = pending;
     try {
-      return await this.inFlight;
+      return await pending;
     } finally {
       this.inFlight = null;
     }
