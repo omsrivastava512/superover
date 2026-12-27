@@ -41,6 +41,15 @@ Open `/` at the URL printed by Vite to watch the live match as a guest. Open `/d
 
 Production builds default to the page origin. A same-origin proxy must forward both `/api/` requests and `/ws` upgrades. The included Vercel rewrites serve `/demo` only. The backend sets CORS headers for `FRONTEND_ORIGIN` and localhost or loopback origins only. Allowed methods are `GET`, `POST` and `OPTIONS`, and allowed headers are `Content-Type` and `Authorization`.
 
+## Live Demo Credentials
+
+Use the following test accounts to access the deployed application and evaluate its role-based functionality.
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Admin | `admin@example.com` | `memememe` |
+| Fan | `superover-smoke-user@example.com` | `test@1122` |
+
 **Demo test logins**
 
 These accounts exercise browser fixtures at `/demo`. The live UI does not call the backend auth routes yet.
@@ -49,6 +58,7 @@ These accounts exercise browser fixtures at `/demo`. The live UI does not call t
 | --- | --- | --- |
 | Ananya Rao | `ananya@demo.superover.local` | `demo-pass-1` |
 | Rohan Kulkarni | `rohan@demo.superover.local` | `demo-pass-2` |
+
 
 To try a prediction, open **Sign in**, expand **Demo tools · Auth** below the form, and select **Use Ananya**. Sign in, return to the match, and pick a range in Predict. Select **Submit prediction**, then **Confirm prediction**. Use **Simulate over already started** in the prediction tools to exercise the rejection. Chat and Ask each have their own fixture controls.
 
