@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PredictionsPanel } from '../src/components/PredictionsPanel';
+import { ConnectionBadge } from '../src/components/ConnectionBadge';
 import {
   LEADERBOARD_FIXTURE_EMPTY,
   LEADERBOARD_FIXTURE_POPULATED,
@@ -546,5 +547,45 @@ describe('PredictionsPanel — match identity', () => {
     expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('0–5 runs'));
     expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeEnabled();
+  });
+});
+
+
+describe('PredictionsPanel — accessible status and stable disclosure', () => {
+  it('keeps the missing-data explanation descriptive without adding a second live status region', () => {
+    const { container } = render(
+      <>
+        <ConnectionBadge connectionStatus="connected" loadStatus="loaded" />
+        <PredictionsPanel
+          isSignedIn
+          onRequestAuth={vi.fn()}
+          submitDemoPrediction={vi.fn().mockResolvedValue('accepted')}
+        />
+      </>,
+    );
+
+    expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(container.querySelector('[role="status"]')).toHaveClass('connection-badge');
+    expect(screen.getByRole('button', { name: 'Submit prediction' }))
+      .toHaveAccessibleDescription('Predictions are unavailable until match data is loaded.');
+    expect(screen.getByText('Predictions are unavailable until match data is loaded.'))
+      .not.toHaveAttribute('role', 'status');
+  });
+
+  it('preserves the open rules disclosure and keyboard focus when the target over changes', () => {
+    const props = { isSignedIn: true, onRequestAuth: vi.fn(), matchId: 'demo' };
+    const { rerender } = render(<PredictionsPanel {...props} legalBalls={8} />);
+    const summary = screen.getByText('Prediction rules');
+    summary.focus();
+    fireEvent.click(summary);
+    expect(summary).toHaveFocus();
+    expect(summary.closest('details')).toHaveAttribute('open');
+
+    rerender(<PredictionsPanel {...props} legalBalls={12} />);
+
+    expect(screen.getByText('Prediction rules')).toBe(summary);
+    expect(summary).toHaveFocus();
+    expect(summary.closest('details')).toHaveAttribute('open');
+    expect(screen.getByText('Runs in Over 4')).toBeInTheDocument();
   });
 });

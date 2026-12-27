@@ -111,17 +111,40 @@ export function PredictionsPanel(props: PredictionsPanelProps) {
           : NEXT_OVER_CONTEXT.targetOver;
 
   return (
-    <PredictionTarget
-      key={JSON.stringify([matchId, targetOver])}
-      {...props}
-      targetOver={targetOver}
-      isAllOut={isAllOut}
-      isBallsComplete={isBallsComplete}
-      isInvalidLegalBalls={isInvalidLegalBalls}
-      isInvalidWickets={isInvalidWickets}
-      isInvalidCurrentOver={isInvalidCurrentOver}
-      inningsComplete={inningsComplete}
-    />
+    <div className="predict-view" data-testid="predictions-panel">
+      <PredictionTarget
+        key={JSON.stringify([matchId, targetOver])}
+        {...props}
+        targetOver={targetOver}
+        isAllOut={isAllOut}
+        isBallsComplete={isBallsComplete}
+        isInvalidLegalBalls={isInvalidLegalBalls}
+        isInvalidWickets={isInvalidWickets}
+        isInvalidCurrentOver={isInvalidCurrentOver}
+        inningsComplete={inningsComplete}
+      />
+      {targetOver !== null ? (
+        <>
+          <details className="rules">
+            <summary>
+              <span>Prediction rules</span>
+            </summary>
+            <ul className="rules__list">
+              <li>
+                Locks on the first delivery of Over {targetOver}, including a wide or
+                no-ball.
+              </li>
+              <li>One pick per fan per over. Once accepted, your pick is final.</li>
+              <li>10 points for the exact range.</li>
+            </ul>
+          </details>
+          <p className="lock-rule">
+            Locks on the first delivery, including a wide or no-ball. Accepted picks
+            are final.
+          </p>
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -236,8 +259,7 @@ function PredictionTarget({
   };
 
   return (
-    <div className="predict-view" data-testid="predictions-panel">
-      <div className="predict-grid">
+    <div className="predict-grid">
         <section className="pick" aria-label="Next-over prediction">
           <div className="pick__head">
             <h3 className="pick__title">
@@ -299,7 +321,7 @@ function PredictionTarget({
             )}
 
             {targetOver !== null && isMatchUnavailable ? (
-              <p className="pick-feedback" role="status" id={unavailableMessageId}>
+              <p className="pick-feedback" id={unavailableMessageId}>
                 Predictions are unavailable until match data is loaded.
               </p>
             ) : null}
@@ -416,27 +438,6 @@ function PredictionTarget({
             ) : null}
           </form>
 
-          {targetOver !== null ? (
-            <>
-              <details className="rules">
-                <summary>
-                  <span>Prediction rules</span>
-                </summary>
-                <ul className="rules__list">
-                  <li>
-                    Locks on the first delivery of Over {targetOver}, including a wide or
-                    no-ball.
-                  </li>
-                  <li>One pick per fan per over. Once accepted, your pick is final.</li>
-                  <li>10 points for the exact range.</li>
-                </ul>
-              </details>
-              <p className="lock-rule">
-                Locks on the first delivery, including a wide or no-ball. Accepted picks
-                are final.
-              </p>
-            </>
-          ) : null}
         </section>
 
         <section className="leaderboard" aria-label="Leaderboard">
@@ -504,7 +505,6 @@ function PredictionTarget({
             </div>
           )}
         </section>
-      </div>
     </div>
   );
 }
