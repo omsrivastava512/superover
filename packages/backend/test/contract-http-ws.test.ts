@@ -219,6 +219,43 @@ describe('HTTP contract (brief, DLOG-007, DLOG-009, DLOG-010, DLOG-014, I08)', (
     expect((await fetch(`${server.baseUrl}/api/health`)).status).toBe(200);
   });
 
+  it('supports bodyless HEAD health checks with GET-equivalent status and route scope', async () => {
+    const clock = makeManualClock(10_000);
+    const server = await createBackendServer({
+      dataDir: makeTempDir(),
+      port: 0,
+      rng: seededRng(103),
+      clock,
+      autoSchedule: false,
+      tickIntervalMs: 2700,
+      stallThresholdTicks: 2,
+    });
+    runningServers.push(server);
+
+    const assertHealthHead = async (status: number) => {
+      const response = await fetch(`${server.baseUrl}/api/health`, { method: 'HEAD' });
+      expect(response.status).toBe(status);
+      expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await response.text()).toBe('');
+    };
+
+    await assertHealthHead(200);
+    clock.nowMs = 10_000 + 2700 * 3 - 1;
+    await assertHealthHead(200);
+    clock.nowMs += 1;
+    await assertHealthHead(503);
+
+    await server.simulator.step();
+    await assertHealthHead(200);
+
+    server.store.setAvailableForTest(false);
+    await assertHealthHead(503);
+
+    const unsupported = await fetch(`${server.baseUrl}/api/matches`, { method: 'HEAD' });
+    expect(unsupported.status).toBe(404);
+    expect(await unsupported.text()).toBe('');
+  });
+
   it('returns 503 on stall (>= 2 consecutive missed ticks) and when store is unavailable (I08, DLOG-014)', async () => {
     const clock = makeManualClock(10_000);
     const server = await createBackendServer({
