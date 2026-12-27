@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
-export type MatchCentreTab = 'feed' | 'predictions' | 'chat' | 'ask';
+export type MatchCentreTab = 'feed' | 'predictions' | 'chat' | 'ask' | 'leaderboard';
 
 const DESKTOP_BREAKPOINT = 900;
 
@@ -11,7 +11,7 @@ const MOBILE_TABS: readonly MatchCentreTab[] = [
   'ask',
 ];
 
-const DESKTOP_TABS: readonly MatchCentreTab[] = ['feed', 'chat', 'ask'];
+const DEMO_TABS: readonly MatchCentreTab[] = [...MOBILE_TABS, 'leaderboard'];
 
 function getInitialDesktop(): boolean {
   if (
@@ -43,12 +43,11 @@ export interface UseMatchCentreLayoutResult {
 
 export function useMatchCentreLayout(
   initialTab: MatchCentreTab = 'feed',
+  includeLeaderboard = false,
 ): UseMatchCentreLayoutResult {
   const navBaseId = useId();
   const [isDesktop, setIsDesktop] = useState<boolean>(getInitialDesktop);
-  const [activeTab, setActiveTabRaw] = useState<MatchCentreTab>(() =>
-    getInitialDesktop() && initialTab === 'predictions' ? 'feed' : initialTab,
-  );
+  const [activeTab, setActiveTabRaw] = useState<MatchCentreTab>(initialTab);
 
   useEffect(() => {
     if (
@@ -63,9 +62,6 @@ export function useMatchCentreLayout(
       const mql = window.matchMedia(`(min-width: ${DESKTOP_BREAKPOINT}px)`);
       const applyMatch = (matches: boolean) => {
         setIsDesktop(matches);
-        if (matches) {
-          setActiveTabRaw((prev) => (prev === 'predictions' ? 'feed' : prev));
-        }
       };
 
       applyMatch(mql.matches);
@@ -82,20 +78,13 @@ export function useMatchCentreLayout(
     }
   }, []);
 
-  const setActiveTab = useCallback(
-    (tab: MatchCentreTab) => {
-      if (tab === 'predictions' && isDesktop) {
-        return;
-      }
-      setActiveTabRaw(tab);
-    },
-    [isDesktop],
-  );
+  const setActiveTab = useCallback((tab: MatchCentreTab) => {
+    setActiveTabRaw(tab);
+  }, []);
 
-  const effectiveActiveTab =
-    isDesktop && activeTab === 'predictions' ? 'feed' : activeTab;
+  const effectiveActiveTab = activeTab;
 
-  const visibleTabs = isDesktop ? DESKTOP_TABS : MOBILE_TABS;
+  const visibleTabs = includeLeaderboard ? DEMO_TABS : MOBILE_TABS;
 
   const tabPanelId = `${navBaseId}-panel`;
   const activeTabButtonId = `${navBaseId}-tab-${effectiveActiveTab}`;

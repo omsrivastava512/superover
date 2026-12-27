@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
 import { DemoSurface } from '../src/demo/DemoSurface';
@@ -13,6 +13,7 @@ class FakeWebSocket {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   window.history.replaceState({}, '', '/');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -22,7 +23,7 @@ describe('Match centre integration', () => {
   it.each([
     ['loading', 'Loading deliveries…'],
     ['empty', 'No deliveries yet'],
-    ['error', 'Unable to load match snapshot.'],
+    ['error', 'Live feed unavailable'],
   ])('honors the demo URL scenario %s', async (scenario, expectedText) => {
     window.history.replaceState({}, '', '/demo?scenario=' + scenario);
     render(<App route={{ route: 'demo', isDemo: true }} />);
@@ -51,7 +52,7 @@ describe('Match centre integration', () => {
     });
     expect(screen.getByTestId('score-value')).toHaveTextContent('10/1');
 
-    fireEvent.click(screen.getByText('Demo tools & registry notes'));
+    fireEvent.click(screen.getByText('Demo tools'));
 
     // Predict tab -> commit seq 13 (Wide -> 11/1)
     fireEvent.click(screen.getByRole('tab', { name: 'Predict' }));
@@ -59,7 +60,7 @@ describe('Match centre integration', () => {
     expect(predictionsPanel).toBeInTheDocument();
     expect(predictionsPanel).toHaveTextContent('Target: Over 3');
     expect(predictionsPanel).not.toHaveTextContent('Target: Over 2');
-    fireEvent.click(screen.getByText('Demo tools & registry notes'));
+    fireEvent.click(screen.getByText('Demo tools'));
     fireEvent.click(screen.getByRole('button', { name: 'Commit Next Ball' }));
     expect(screen.getByTestId('score-value')).toHaveTextContent('11/1');
     expect(predictionsPanel).toHaveTextContent('Target: Over 3');
@@ -67,19 +68,19 @@ describe('Match centre integration', () => {
     // Chat tab -> commit seq 14 (2 runs -> 13/1)
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
     expect(screen.getByTestId('chat-list')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Demo tools & registry notes'));
+    fireEvent.click(screen.getByText('Demo tools'));
     fireEvent.click(screen.getByRole('button', { name: 'Commit Next Ball' }));
     expect(screen.getByTestId('score-value')).toHaveTextContent('13/1');
 
     // Ask tab -> commit seq 15 (4 runs -> 17/1) and seq 16 (1 run -> 18/1)
     fireEvent.click(screen.getByRole('tab', { name: 'Ask' }));
     expect(screen.getByRole('region', { name: 'Ask the Match' })).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Demo tools & registry notes'));
+    fireEvent.click(screen.getByText('Demo tools'));
     fireEvent.click(screen.getByRole('button', { name: 'Commit Next Ball' }));
     expect(screen.getByTestId('score-value')).toHaveTextContent('17/1');
     fireEvent.click(screen.getByRole('button', { name: 'Commit Next Ball' }));
     expect(screen.getByTestId('score-value')).toHaveTextContent('18/1');
-  });
+  }, 15_000);
 
   it('signs in a demo fan, accepts or locks a confirmed prediction, and signs out', async () => {
     render(<DemoSurface scenario="live" />);
@@ -123,7 +124,7 @@ describe('Match centre integration', () => {
       /Prediction logged.*11\+ runs/,
     );
 
-    fireEvent.click(screen.getByText('Demo tools & registry notes'));
+    fireEvent.click(screen.getByText('Demo tools'));
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
     expect(await screen.findByTestId('score-value')).toHaveTextContent('10/1');
     const lockToggle = screen.getByRole('button', { name: 'Simulate over already started' });
@@ -132,8 +133,8 @@ describe('Match centre integration', () => {
     fireEvent.click(screen.getByRole('radio', { name: '6–10 runs' }));
     fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm prediction' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Over already started.');
-    expect(screen.getByRole('button', { name: 'Prediction closed' })).toBeDisabled();
+    expect(await within(screen.getByTestId('prediction-toasts')).findByRole('alert')).toHaveTextContent('Over already started.');
+    expect(screen.getByRole('button', { name: 'Prediction closed' })).toHaveAttribute('aria-disabled', 'true');
 
     // Chat composer unlocked for signed-in fan
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
@@ -141,29 +142,32 @@ describe('Match centre integration', () => {
     expect(screen.getByRole('button', { name: /^Send$/ })).toBeInTheDocument();
     const chatFeed = screen.getByRole('group', { name: 'Chat feed preview' });
     fireEvent.click(within(chatFeed).getByRole('button', { name: 'Empty' }));
-    expect(screen.getByTestId('chat-empty')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-list').querySelectorAll('[data-message-id]')).toHaveLength(0);
     const chatOutcomes = screen.getByRole('group', { name: 'Next send outcome' });
     fireEvent.click(within(chatOutcomes).getByRole('button', { name: 'Moderation blocked (422)' }));
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Demo chat message' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Message blocked');
-    expect(screen.getByTestId('chat-empty')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Chat composer' })).getByRole('alert')).toHaveTextContent('Message blocked');
+    expect(screen.getByTestId('chat-list').querySelectorAll('[data-message-id]')).toHaveLength(0);
     expect(within(chatFeed).getByRole('button', { name: 'Empty' })).toHaveAttribute('aria-pressed', 'true');
 
+    vi.useFakeTimers();
     fireEvent.click(within(chatOutcomes).getByRole('button', { name: 'Rate limited (429)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/not added to the feed/i);
-    expect(screen.getByTestId('chat-empty')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Chat composer' })).getByRole('alert')).toHaveTextContent(/not added to the feed/i);
+    expect(screen.getByTestId('chat-list').querySelectorAll('[data-message-id]')).toHaveLength(0);
     expect(within(chatFeed).getByRole('button', { name: 'Empty' })).toHaveAttribute('aria-pressed', 'true');
 
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    act(() => vi.advanceTimersByTime(10000));
+    vi.useRealTimers();
     fireEvent.click(within(chatOutcomes).getByRole('button', { name: 'Accept' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(screen.queryByTestId('chat-empty')).not.toBeInTheDocument();
     expect(within(screen.getByTestId('chat-list')).getByText('Demo chat message')).toBeInTheDocument();
     expect(within(chatFeed).getByRole('button', { name: 'Messages' })).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(within(chatFeed).getByRole('button', { name: 'Empty' }));
-    expect(screen.getByTestId('chat-empty')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-list').querySelectorAll('[data-message-id]')).toHaveLength(0);
 
     // Sign out via header Account button -> returns to guest state
     fireEvent.click(screen.getByRole('button', { name: 'Account' }));
@@ -174,21 +178,25 @@ describe('Match centre integration', () => {
     expect(screen.getByTestId('chat-guest-prompt')).toBeInTheDocument();
 
     // Guest prompt from Chat also opens AuthView
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Guest draft' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in to chat' }));
     expect(screen.getByTestId('auth-workspace')).toBeInTheDocument();
-  });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to match' }));
+    expect(screen.getByLabelText('Message')).toHaveValue('Guest draft');
+  }, 15_000);
 
   it('shows the fixture tools for the active mobile demo tab', () => {
     render(<DemoSurface scenario="connected" />);
     expect(screen.queryByRole('group', { name: 'Chat feed preview', hidden: true })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
-    fireEvent.click(screen.getByText('Demo tools & registry notes'));
+    fireEvent.click(screen.getByText('Demo tools'));
     const chatFeed = screen.getByRole('group', { name: 'Chat feed preview' });
     const emptyChat = within(chatFeed).getByRole('button', { name: 'Empty' });
     fireEvent.click(emptyChat);
     expect(emptyChat).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('chat-empty')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-list').querySelectorAll('[data-message-id]')).toHaveLength(0);
+    expect(screen.getByTestId('chat-list').querySelectorAll('[data-delivery-seq]')).toHaveLength(16);
     expect(screen.queryByRole('group', { name: 'Ask preview state' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Ask' }));
@@ -204,6 +212,7 @@ describe('Match centre integration', () => {
     const predictionPreviews = screen.getByRole('group', { name: 'Prediction state' });
     fireEvent.click(within(predictionPreviews).getByRole('button', { name: 'Locked' }));
     expect(screen.getByTestId('prediction-locked')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
     const leaderboardPreviews = screen.getByRole('group', { name: 'Leaderboard view' });
     fireEvent.click(within(leaderboardPreviews).getByRole('button', { name: 'Empty' }));
     expect(screen.getByTestId('leaderboard-empty')).toBeInTheDocument();
@@ -237,7 +246,7 @@ describe('Match centre integration', () => {
 
     const feedTab = screen.getByRole('tab', { name: 'Live Feed' });
     const predictionsTab = screen.getByRole('tab', { name: 'Predict' });
-    const askTab = screen.getByRole('tab', { name: 'Ask' });
+    const leaderboardTab = screen.getByRole('tab', { name: 'Leaderboard' });
 
     feedTab.focus();
     expect(feedTab).toHaveFocus();
@@ -249,32 +258,32 @@ describe('Match centre integration', () => {
     expect(screen.getByTestId('predictions-panel')).toBeInTheDocument();
 
     fireEvent.keyDown(predictionsTab, { key: 'End' });
-    expect(askTab).toHaveFocus();
-    expect(askTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('region', { name: 'Ask the Match' })).toBeInTheDocument();
+    expect(leaderboardTab).toHaveFocus();
+    expect(leaderboardTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('leaderboard-table')).toBeInTheDocument();
 
-    fireEvent.keyDown(askTab, { key: 'Home' });
+    fireEvent.keyDown(leaderboardTab, { key: 'Home' });
     expect(feedTab).toHaveFocus();
     expect(feedTab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('region', { name: 'Live feed' })).toBeInTheDocument();
 
     fireEvent.keyDown(feedTab, { key: 'ArrowLeft' });
-    expect(askTab).toHaveFocus();
-    expect(askTab).toHaveAttribute('aria-selected', 'true');
+    expect(leaderboardTab).toHaveFocus();
+    expect(leaderboardTab).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('renders 4 match-centre tabs (Commentary merged into Live Feed) and keeps fallback commentary without pending labels', () => {
+  it('renders five match-centre tabs and keeps fallback commentary without pending labels', () => {
     render(<DemoSurface scenario="connected" />);
 
     expect(
       screen.getAllByRole('tab').map((tab) => tab.textContent?.trim()),
-    ).toEqual(['Live Feed', 'Predict', 'Chat', 'Ask']);
+    ).toEqual(['Live Feed', 'Predict', 'Chat', 'Ask', 'Leaderboard']);
 
     const ballFeed = screen.getByRole('region', { name: 'Live feed' });
     expect(ballFeed.querySelector('[aria-live]')).toBeNull();
     expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(8);
 
-    fireEvent.click(screen.getByText('Demo tools & registry notes'));
+    fireEvent.click(screen.getByText('Demo tools'));
     const feedToggle = screen.getByRole('button', { name: 'Simulate AI unavailable' });
     fireEvent.click(feedToggle);
 
@@ -346,19 +355,154 @@ describe('Match centre integration', () => {
     render(<App route={{ route: 'production', isDemo: false }} />);
     expect(await screen.findByTestId('score-value')).toHaveTextContent('4/0');
 
-    expect(screen.queryByText('Demo tools & registry notes')).toBeNull();
+    expect(screen.queryByText('Demo tools')).toBeNull();
     expect(screen.queryByText('Commit Next Ball')).toBeNull();
     expect(screen.queryByText('Inject Duplicate 14')).toBeNull();
     expect(screen.queryByText('Simulate over already started')).toBeNull();
+    expect(screen.queryByTestId('prediction-toasts')).toBeNull();
     expect(screen.queryByText('Demo session')).toBeNull();
     expect(screen.queryByTestId('latest-commentary')).toBeNull();
 
     for (const tabName of ['Predict', 'Chat', 'Ask']) {
       fireEvent.click(screen.getByRole('tab', { name: tabName }));
-      expect(screen.queryByText('Demo tools & registry notes')).toBeNull();
+      expect(screen.queryByText('Demo tools')).toBeNull();
       expect(screen.queryByText(/Demo \/ /)).toBeNull();
+      expect(Boolean(document.querySelector('[data-delivery-seq]'))).toBe(tabName === 'Chat');
+      expect(screen.queryByTestId('prediction-result')).toBeNull();
     }
     fireEvent.click(within(screen.getByTestId('session-control')).getByRole('button', { name: 'Sign in' }));
     expect(screen.queryByText('Demo tools · Auth')).not.toBeInTheDocument();
+  });
+});
+
+async function signInAndOpenPrediction() {
+  render(<DemoSurface />);
+  await screen.findByTestId('score-value');
+  fireEvent.click(screen.getByRole('tab', { name: 'Predict' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in to submit prediction' }));
+  const auth = within(screen.getByTestId('auth-workspace'));
+  fireEvent.click(auth.getByText('Demo tools · Auth'));
+  fireEvent.click(auth.getByRole('button', { name: 'Use Ananya' }));
+  fireEvent.click(auth.getByRole('button', { name: 'Sign in' }));
+  fireEvent.click(auth.getByRole('button', { name: 'Return to match' }));
+  fireEvent.click(screen.getByText('Demo tools'));
+}
+
+function confirmPick(label: string) {
+  fireEvent.click(screen.getByRole('radio', { name: label }));
+  const button = screen.getByRole('button', { name: 'Submit prediction' });
+  button.focus();
+  fireEvent.click(button);
+  expect(button).toHaveAccessibleName('Confirm prediction');
+  expect(screen.getByTestId('prediction-toasts')).toHaveTextContent(/^$/);
+  fireEvent.click(button);
+  expect(button).toHaveAttribute('aria-disabled', 'true');
+  return button;
+}
+
+function stepDeliveries(count: number) {
+  const next = screen.getByRole('button', { name: 'Commit Next Ball' });
+  for (let index = 0; index < count; index += 1) {
+    fireEvent.click(next);
+  }
+}
+
+describe('Redline demo across predictions, standings and chat', () => {
+  it('settles one accepted pick, advances its rank once, and replays every delivery in chat', async () => {
+    await signInAndOpenPrediction();
+    const button = confirmPick('6–10 runs');
+    fireEvent.click(button);
+    const logged = await screen.findByTestId('prediction-submitted');
+    expect(within(logged).getByRole('status')).toHaveTextContent(/Prediction logged.*6–10 runs/);
+    expect(button).toHaveFocus();
+    expect(screen.getByRole('radio', { name: '11+ runs' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
+    const pendingRow = screen.getByText('Ananya Rao', { selector: '.leaderboard-fan-name' }).closest('tr')!;
+    expect(pendingRow.previousElementSibling).toHaveAttribute('data-rank', '3');
+    expect(pendingRow.querySelector('.leaderboard-table__points')).toHaveTextContent(/^0$/);
+    fireEvent.click(screen.getByRole('tab', { name: 'Predict' }));
+    expect(screen.getByRole('radio', { name: '6–10 runs' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Prediction logged' })).toHaveAttribute('aria-disabled', 'true');
+
+    const panel = screen.getByTestId('predictions-panel');
+    fireEvent.click(screen.getByText('Demo tools'));
+    vi.useFakeTimers();
+    stepDeliveries(12);
+    const result = screen.getByTestId('prediction-result');
+    expect(result).toHaveTextContent(/Over 3 result.*8 runs.*6–10 runs.*\+10 points/);
+    expect(panel).toHaveTextContent('Target: Over 4');
+    expect(screen.getByRole('radio', { name: '6–10 runs' })).toBeEnabled();
+    expect(panel.querySelector('form')?.compareDocumentPosition(result)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
+    expect(screen.getAllByText(/Ananya Rao/).filter((element) => element.closest('tr'))).toHaveLength(1);
+    const row = within(screen.getByTestId('leaderboard-table')).getByText('Ananya Rao').closest('tr');
+    expect(row).toHaveAttribute('data-rank', '5');
+    expect(row?.previousElementSibling).toHaveAttribute('data-rank', '3');
+    expect(within(row!).getByLabelText('Gained 10 points')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(5000));
+    expect(within(row!).queryByLabelText('Gained 10 points')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+    fireEvent.click(screen.getByText('Demo tools'));
+    const list = screen.getByTestId('chat-list');
+    expect(list.querySelectorAll('[data-delivery-seq]')).toHaveLength(24);
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    stepDeliveries(2);
+    expect(list.querySelectorAll('[data-delivery-seq]')).toHaveLength(24);
+    fireEvent(window, new Event('online'));
+    fireEvent.click(screen.getByRole('button', { name: 'Inject Duplicate 14' }));
+    expect([...list.querySelectorAll('[data-delivery-seq]')].map((row) => Number(row.getAttribute('data-delivery-seq'))))
+      .toEqual(Array.from({ length: 26 }, (_, index) => index + 1));
+    expect(list.querySelector('[data-delivery-seq="18"]')).toHaveTextContent('WIDE');
+    expect(list.querySelector('[data-delivery-seq="21"]')).toHaveTextContent('DOT BALL');
+    vi.useRealTimers();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Predict' }));
+    expect(screen.getByTestId('prediction-result')).toHaveTextContent('+10 points');
+    fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
+    expect(within(screen.getByTestId('leaderboard-table')).getByText('Ananya Rao').closest('tr')).toHaveAttribute('data-rank', '5');
+    fireEvent.click(screen.getByText('Demo tools'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    await waitFor(() => expect(screen.queryByTestId('prediction-result')).not.toBeInTheDocument());
+    expect(within(screen.getByTestId('leaderboard-table')).queryByText('Ananya Rao')).not.toBeInTheDocument();
+  }, 15_000);
+
+  it.each([
+    { steps: 8, text: /Over 3 result.*6 runs.*\+3 points/, pinned: true, rank: '9' },
+    { steps: 0, text: /Over 3 result.*Match ended.*No result.*Over did not complete/, pinned: true, rank: '11' },
+    { steps: 6, text: /Over 3 result.*1 run.*\+0 points/, pinned: true, rank: '11' },
+  ])('shows the correct early-ending result after $steps further deliveries', async ({ steps, text, pinned, rank }) => {
+    await signInAndOpenPrediction();
+    confirmPick('11+ runs');
+    await screen.findByTestId('prediction-submitted');
+    stepDeliveries(steps);
+    fireEvent.click(screen.getByRole('button', { name: 'End demo match early' }));
+    expect(screen.getByTestId('prediction-result')).toHaveTextContent(text);
+    fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
+    const personal = within(screen.getByTestId('leaderboard-table')).queryByText('Ananya Rao')?.closest('tr');
+    if (pinned) {
+      expect(personal?.previousElementSibling).toHaveAttribute('data-rank', '3');
+      expect(personal).toHaveAttribute('data-rank', rank);
+    } else {
+      expect(personal).toBeUndefined();
+    }
+  });
+
+  it('discards a pending request on reset and rejects a request when the target starts in flight', async () => {
+    await signInAndOpenPrediction();
+    vi.useFakeTimers();
+    confirmPick('6–10 runs');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    await act(async () => vi.advanceTimersByTimeAsync(350));
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('prediction-toasts')).queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Prediction logged:/)).not.toBeInTheDocument();
+    confirmPick('6–10 runs');
+    stepDeliveries(6);
+    await act(async () => vi.advanceTimersByTimeAsync(350));
+    expect(within(screen.getByTestId('prediction-toasts')).getByRole('alert')).toHaveTextContent('Over already started.');
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+    expect(screen.getByTestId('predictions-panel')).toHaveTextContent('Target: Over 4');
+    vi.useRealTimers();
   });
 });

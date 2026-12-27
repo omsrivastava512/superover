@@ -3,6 +3,7 @@ import {
   type FormEvent,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -16,27 +17,69 @@ import {
   type ChatMessage,
   type ChatSendOutcome,
 } from '../fan/chatFixtures';
+import type { BallRow } from '../types';
+import { resolveBallsWithOverInfo } from './BallFeed';
 import '../styles/chat.css';
 
 export interface ChatPanelProps {
   readonly isSignedIn: boolean;
   readonly fanName?: string | undefined;
   readonly onRequestAuth: () => void;
+  readonly draft?: string;
+  readonly onDraftChange?: (value: string) => void;
   readonly now?: (() => number) | undefined;
   /** Test seam for scripted send outcomes and empty-feed preview. */
   readonly sendOutcome?: ChatSendOutcome | undefined;
   readonly previewFeedView?: ChatFeedView | undefined;
   readonly onFeedViewChange?: ((view: ChatFeedView) => void) | undefined;
+  readonly timeline?: {
+    readonly deliveries: readonly BallRow[];
+    readonly loading?: boolean;
+    readonly error?: boolean;
+    readonly retry?: () => void;
+    readonly reconnecting?: boolean;
+    readonly connected?: boolean | undefined;
+    readonly messages?: readonly ChatMessage[];
+    readonly onAccept?: (message: ChatMessage) => void;
+  } | undefined;
+}
+
+type ChatEntry =
+  | { readonly kind: 'delivery'; readonly seq: number; readonly ball: BallRow }
+  | { readonly kind: 'message'; readonly seq: number; readonly message: ChatMessage };
+
+function makeChatEntries(deliveries: readonly BallRow[], messages: readonly ChatMessage[]): readonly ChatEntry[] {
+  const uniqueBalls = new Map(deliveries.map((ball) => [ball.seq, ball]));
+  const uniqueMessages = new Map(messages.map((message) => [message.id, message]));
+  const ordered = [...uniqueBalls.values()].sort((a, b) => a.seq - b.seq);
+  const cursor = ordered.at(-1)?.seq ?? Infinity;
+  const entries: ChatEntry[] = [
+    ...resolveBallsWithOverInfo(ordered).map(({ ball, displayOverLabel }) => ({
+      kind: 'delivery' as const,
+      seq: ball.seq,
+      ball: displayOverLabel ? { ...ball, overLabel: displayOverLabel } : ball,
+    })),
+    ...[...uniqueMessages.values()].flatMap((message) => {
+      const seq = message.deliverySeq ?? (cursor === Infinity ? Number.MAX_SAFE_INTEGER : cursor);
+      return seq <= cursor ? [{ kind: 'message' as const, seq, message }] : [];
+    }),
+  ];
+  // A message anchored to a delivery follows it. Keep arrival order within each anchor.
+  return entries.sort((a, b) => a.seq - b.seq);
 }
 
 type FeedbackState =
   | { readonly kind: 'accepted'; readonly text: string }
   | { readonly kind: 'sending'; readonly text: string }
   | { readonly kind: 'moderated'; readonly text: string; readonly detail: string }
-  | { readonly kind: 'rate-limited'; readonly text: string; readonly detail: string }
+  | { readonly kind: 'rate-limited'; readonly retryAfterMs: number; readonly text: string; readonly detail: string }
+  | { readonly kind: 'failed' }
   | null;
 
 interface ChatComposerProps {
+  readonly onRequestAuth: (() => void) | undefined;
+  readonly draft: string;
+  readonly setDraft: (value: string) => void;
   readonly fanName: string | undefined;
   readonly nextOutcome: ChatSendOutcome;
   readonly feedback: FeedbackState;
@@ -48,20 +91,27 @@ interface ChatComposerProps {
   };
 }
 
-const DEMO_SEND_OVER_LABEL = '1.5';
+function deliveryLabel(ball: BallRow) {
+  const runs = ball.batRuns ?? (ball.deliveryType === 'legal' ? ball.runsDelta :
+    ball.deliveryType === 'no-ball' ? Number(/\+(\d+)$/.exec(ball.label)?.[1] ?? 0) : 0);
+  const outcome = ball.wicketDelta ? 'WICKET' : runs === 4 ? 'FOUR' : runs === 6 ? 'SIX' : '';
+  const extra = ball.deliveryType === 'wide' ? 'WIDE' : ball.deliveryType === 'no-ball' ? 'NO-BALL' : '';
+  return [extra, outcome].filter(Boolean).join(' + ') ||
+    (ball.runsDelta === 0 ? 'DOT BALL' : ball.runsDelta === 1 ? 'SINGLE' : ball.runsDelta + ' RUNS');
+}
 
-function getInitials(author: string): string {
-  const parts = author.trim().split(/\s+/).filter((part) => part.length > 0);
-  if (parts.length === 0) {
-    return '?';
-  }
-  return parts
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join('');
+function authorColor(author: string) {
+  const colors = document.documentElement.dataset.theme === 'light'
+    ? ['#08716b', '#99451c', '#6341a0', '#235da1', '#9b315c']
+    : ['#62d7ca', '#ffb57a', '#c6a7ff', '#8fc8ff', '#ff9fbf'];
+  const index = Array.from(author).reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % colors.length, 0);
+  return colors[index];
 }
 
 function ChatComposer({
+  onRequestAuth,
+  draft,
+  setDraft,
   fanName,
   nextOutcome,
   feedback,
@@ -71,8 +121,24 @@ function ChatComposer({
   const inputId = useId();
   const validationId = useId();
 
-  const [draft, setDraft] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  const [seconds, setSeconds] = useState(0);
+  const retryAfterMs = feedback?.kind === 'rate-limited' ? feedback.retryAfterMs : 0;
+  useEffect(() => {
+    if (!retryAfterMs) {
+      setSeconds(0);
+      return;
+    }
+    const end = Date.now() + retryAfterMs;
+    setSeconds(Math.ceil(retryAfterMs / 1000));
+    const timer = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setSeconds(remaining);
+      if (!remaining) clearInterval(timer);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [retryAfterMs]);
 
   const isSending = feedback?.kind === 'sending';
   const trimmedFanName = fanName?.trim();
@@ -92,7 +158,11 @@ function ChatComposer({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSending) {
+    if (onRequestAuth) {
+      onRequestAuth();
+      return;
+    }
+    if (isSending || seconds > 0) {
       return;
     }
 
@@ -104,6 +174,11 @@ function ChatComposer({
     }
 
     setValidationError(null);
+
+    if (nextOutcome === 'failed') {
+      onFeedbackChange({ kind: 'failed' });
+      return;
+    }
 
     if (nextOutcome === 'sending') {
       onFeedbackChange({
@@ -126,6 +201,7 @@ function ChatComposer({
     if (nextOutcome === 'rate-limited') {
       onFeedbackChange({
         kind: 'rate-limited',
+        retryAfterMs: 10000,
         text: CHAT_SCRIPTED_RESPONSES['rate-limited'],
         detail:
           'Message was not added to the feed. Wait before retrying.',
@@ -135,11 +211,11 @@ function ChatComposer({
 
     const rateLimit = onTryAcceptMessage(resolvedAuthor, trimmed);
     if (!rateLimit.allowed) {
-      const waitSeconds = Math.max(1, Math.ceil(rateLimit.retryAfterMs / 1000));
       onFeedbackChange({
         kind: 'rate-limited',
+        retryAfterMs: rateLimit.retryAfterMs,
         text: CHAT_SCRIPTED_RESPONSES['rate-limited'],
-        detail: `Message was not added to the feed. Wait ${waitSeconds}s before retrying.`,
+        detail: 'Message was not added to the feed.',
       });
       return;
     }
@@ -164,14 +240,18 @@ function ChatComposer({
             className="chat-composer__input"
             value={draft}
             onChange={handleDraftChange}
-            placeholder="Share your reaction to the match…"
+            placeholder="Join the conversation…"
             autoComplete="off"
             aria-invalid={validationError !== null ? true : undefined}
             aria-describedby={validationError !== null ? validationId : undefined}
           />
-          <button type="submit" className="btn btn--action" disabled={isSending}>
-            Send
-          </button>
+          {onRequestAuth ? (
+            <button type="submit" className="btn btn--action" aria-label="Sign in to chat">Sign in</button>
+          ) : (
+            <button type="submit" className="btn btn--action" disabled={isSending || seconds > 0 || !draft.trim()} aria-label="Send">
+              ➤
+            </button>
+          )}
         </div>
       </div>
 
@@ -239,14 +319,17 @@ function ChatComposer({
         </div>
       ) : null}
 
-      {feedback?.kind === 'rate-limited' ? (
+      {feedback?.kind === 'failed' && (
+        <div role="alert">Message failed. <button type="submit" disabled={!draft.trim()}>Retry</button></div>
+      )}
+      {feedback?.kind === 'rate-limited' && seconds > 0 ? (
         <div
           className="chat-feedback chat-feedback--rate-limited"
           data-tone="warn"
           role="alert"
         >
           <div className="chat-feedback__content">
-            <strong>Rate limit reached</strong>
+            <strong>Rate limit reached · {seconds}s</strong>
             <p className="chat-feedback__text">{feedback.text}</p>
             <p className="chat-feedback__detail">{feedback.detail}</p>
           </div>
@@ -262,11 +345,15 @@ export function ChatPanel({
   isSignedIn,
   fanName,
   onRequestAuth,
+  draft,
+  onDraftChange,
   now = defaultNow,
   sendOutcome,
   previewFeedView,
   onFeedViewChange,
+  timeline,
 }: ChatPanelProps) {
+  const [localDraft, setLocalDraft] = useState('');
   const [internalFeedView, setFeedView] = useState<ChatFeedView>('populated');
   const feedView = previewFeedView ?? internalFeedView;
   const nextOutcome = sendOutcome ?? 'accept';
@@ -275,14 +362,62 @@ export function ChatPanel({
   const [nextId, setNextId] = useState(1);
   const sendTimestampsRef = useRef<readonly number[]>([]);
 
-  const visibleMessages = feedView === 'populated' ? messages : CHAT_EMPTY_FIXTURE;
-  const countLabel = `${visibleMessages.length} ${visibleMessages.length === 1 ? 'message' : 'messages'}`;
+  const initialFailure = timeline?.error && !timeline.deliveries.length && !timeline.messages && messages === CHAT_MESSAGES_FIXTURE;
+  const visibleMessages = feedView === 'populated' && !timeline?.loading && !initialFailure
+    ? (timeline?.messages ?? messages)
+    : CHAT_EMPTY_FIXTURE;
+  const entries = makeChatEntries(timeline?.deliveries ?? [], visibleMessages);
+  const messageIds = new Set(entries.flatMap((entry) => entry.kind === 'message' ? [entry.message.id] : []));
+  const messageCount = messageIds.size;
+  const listRef = useRef<HTMLOListElement>(null);
+  const followsLatest = useRef(true);
+  const [newMessages, setNewMessages] = useState(0);
+  const [hasNewDelivery, setHasNewDelivery] = useState(false);
+  const lastEntry = entries.filter((entry) => entry.kind === 'delivery').at(-1);
+  const latestDeliverySeq = lastEntry?.seq;
+  const lastVisible = useRef({ messageIds, latestDeliverySeq });
 
-  useEffect(() => {
-    if (!isSignedIn && feedback?.kind === 'sending') {
-      setFeedback(null);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list) {
+      if (followsLatest.current) {
+        list.scrollTop = list.scrollHeight;
+      } else {
+        const gained = [...messageIds].filter((id) => !lastVisible.current.messageIds.has(id)).length;
+        if (gained > 0) setNewMessages((count) => count + gained);
+        if (latestDeliverySeq !== lastVisible.current.latestDeliverySeq) setHasNewDelivery(true);
+      }
     }
-  }, [isSignedIn, feedback?.kind]);
+    lastVisible.current = { messageIds, latestDeliverySeq };
+  }, [messageIds, latestDeliverySeq]);
+
+  const returnToLive = () => {
+    followsLatest.current = true;
+    setNewMessages(0);
+    setHasNewDelivery(false);
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  };
+
+  const trackScroll = () => {
+    const list = listRef.current;
+    if (list) {
+      followsLatest.current = list.scrollHeight - list.clientHeight - list.scrollTop <= 24;
+      if (followsLatest.current) {
+        setNewMessages(0);
+        setHasNewDelivery(false);
+      }
+    }
+  };
+
+  const wasSignedIn = useRef(isSignedIn);
+  useEffect(() => {
+    if (wasSignedIn.current && !isSignedIn) {
+      setFeedback(null);
+      (onDraftChange ?? setLocalDraft)('');
+    }
+    wasSignedIn.current = isSignedIn;
+  }, [isSignedIn, onDraftChange]);
 
   useEffect(() => {
     if (feedback?.kind === 'sending' && nextOutcome !== 'sending') {
@@ -301,15 +436,21 @@ export function ChatPanel({
       };
     }
 
+    const lastDelivery = lastEntry?.kind === 'delivery' ? lastEntry.ball : undefined;
     const newMessage: ChatMessage = {
-      id: `demo-msg-${nextId}`,
+      id: `demo-msg-${timeline?.messages ? timeline.messages.length + 1 : nextId}`,
       author,
       text,
-      overLabel: DEMO_SEND_OVER_LABEL,
+      overLabel: lastDelivery?.overLabel?.replace(/ (WD|NB)$/i, '') ?? '-',
+      deliverySeq: lastDelivery?.seq ?? (timeline ? 0 : undefined),
       isCurrentFan: true,
     };
-    setMessages((current) => [...current, newMessage]);
-    setNextId((current) => current + 1);
+    if (timeline?.onAccept) {
+      timeline.onAccept(newMessage);
+    } else {
+      setMessages((current) => [...current, newMessage]);
+      setNextId((current) => current + 1);
+    }
     setFeedView('populated');
     onFeedViewChange?.('populated');
     return {
@@ -325,23 +466,54 @@ export function ChatPanel({
         <section className="ledger chat-ledger" aria-label="Chat messages">
           <div className="ledger__head">
             <div className="chat-ledger__head-left">
-              <h3 className="ledger__title">Messages</h3>
+              <h3 className="ledger__title">THE STANDS.</h3>
             </div>
-            <span className="ledger__meta tabular-nums" data-testid="chat-count">
-              {countLabel}
+            <span className="ledger__meta" data-live={timeline?.connected && !timeline.loading && !timeline.error} aria-live="polite">
+              {timeline?.loading ? 'Loading' : timeline?.error ? 'Unavailable' : timeline?.connected ? '● Live' : timeline?.reconnecting ? 'Reconnecting…' : 'Disconnected'}
             </span>
           </div>
-
-          {visibleMessages.length === 0 ? (
-            <div className="chat-empty" data-testid="chat-empty">
-              <p className="chat-empty__title">No chat messages yet</p>
-              <p className="chat-empty__text">
-                Start the conversation once play begins.
-              </p>
-            </div>
-          ) : (
-            <ol className="chat-list" aria-label="Chat messages" data-testid="chat-list">
-              {visibleMessages.map((message) => {
+          {timeline?.connected === false && !timeline.loading && !timeline.error && entries.length === 0 && (
+            <p className="chat-empty">Waiting for a connection…</p>
+          )}
+          {timeline?.loading && <div className="chat-loading" role="status">Loading chat…</div>}
+          {timeline?.error && (
+            <div className="chat-error" role="alert">Unable to load chat. <button type="button" onClick={timeline.retry}>Retry</button></div>
+          )}
+          {!timeline?.loading && !timeline?.error && timeline?.connected !== false && messageCount === 0 && (
+            <p className="chat-empty" data-testid="chat-empty">No chat messages yet</p>
+          )}
+          {entries.length > 0 && (
+            <ol
+              ref={listRef}
+              className="chat-list chat-list--timeline"
+              aria-label="Chat and deliveries"
+              tabIndex={0}
+              data-testid="chat-list"
+              onScroll={trackScroll}
+            >
+              {entries.map((entry, index) => {
+                if (entry.kind === 'delivery') {
+                  if (entries[index - 1]?.kind === 'delivery') return null;
+                  const run = [];
+                  for (let i = index; i < entries.length; i++) {
+                    const next = entries[i];
+                    if (next?.kind !== 'delivery') break;
+                    const label = deliveryLabel(next.ball);
+                    run.push(
+                      <span key={next.seq} className="chat-delivery" data-delivery-seq={next.seq}>
+                        <span className="chat-delivery__over tabular-nums">{next.ball.overLabel?.replace(/ (WD|NB)$/i, '') ?? '-'}</span>
+                        <strong data-major={/FOUR|SIX|WICKET/.test(label)}>· {label}</strong>
+                      </span>,
+                    );
+                  }
+                  return (
+                    <li key={'ball-' + entry.seq} className="chat-deliveries">
+                      <span className="sr-only">Deliveries: </span>
+                      {run}
+                    </li>
+                  );
+                }
+                const message = entry.message;
                 const isSelf = isSignedIn && message.isCurrentFan === true;
                 return (
                   <li
@@ -349,17 +521,9 @@ export function ChatPanel({
                     className={`chat-message${isSelf ? ' chat-message--self' : ''}`}
                     data-message-id={message.id}
                   >
-                    <span className="chat-message__avatar" aria-hidden="true">
-                      {getInitials(message.author)}
-                    </span>
-                    <div className="chat-message__author-group">
-                      <span className="chat-message__author">{message.author}</span>
-                      {isSelf ? (
-                        <span className="chat-message__self-marker"> (You)</span>
-                      ) : null}
-                    </div>
-                    <span className="chat-message__over tabular-nums">
-                      O.B {message.overLabel}
+                    <span className="chat-message__over tabular-nums">{message.overLabel || '-'}</span>
+                    <span className="chat-message__author" style={{ color: authorColor(message.author) }}>
+                      {isSelf ? 'You' : message.author}
                     </span>
                     <p className="chat-message__text">{message.text}</p>
                   </li>
@@ -367,39 +531,30 @@ export function ChatPanel({
               })}
             </ol>
           )}
+          {(newMessages > 0 || hasNewDelivery) && (
+            <button type="button" className="btn btn--secondary chat-back-to-live" onClick={returnToLive}>
+              {newMessages > 0 ? '↓ ' + newMessages + (newMessages === 1 ? ' new message' : ' new messages') : 'Back to live'}
+            </button>
+          )}
         </section>
 
         <div className="chat-side">
-          {isSignedIn ? (
-            <section className="chat-action-card" aria-label="Chat composer">
-              <h3 className="chat-action-card__title">Join the chat</h3>
-              <ChatComposer
-                fanName={fanName}
-                nextOutcome={nextOutcome}
-                feedback={feedback}
-                onFeedbackChange={setFeedback}
-                onTryAcceptMessage={handleTryAcceptMessage}
-              />
-            </section>
-          ) : (
-            <section
-              className="chat-action-card chat-guest-prompt"
-              aria-label="Chat access"
-              data-testid="chat-guest-prompt"
-            >
-              <h3 className="chat-action-card__title">Join the chat</h3>
-              <p className="chat-action-card__text">
-                Guests can read messages alongside the match. Sign in to post.
-              </p>
-              <button
-                type="button"
-                className="btn btn--action"
-                onClick={onRequestAuth}
-              >
-                Sign in to chat
-              </button>
-            </section>
-          )}
+          <section
+            className="chat-action-card"
+            aria-label="Chat composer"
+            data-testid={isSignedIn ? undefined : 'chat-guest-prompt'}
+          >
+            <ChatComposer
+              onRequestAuth={isSignedIn ? undefined : onRequestAuth}
+              draft={draft ?? localDraft}
+              setDraft={onDraftChange ?? setLocalDraft}
+              fanName={fanName}
+              nextOutcome={nextOutcome}
+              feedback={isSignedIn ? feedback : null}
+              onFeedbackChange={setFeedback}
+              onTryAcceptMessage={handleTryAcceptMessage}
+            />
+          </section>
         </div>
       </div>
     </section>

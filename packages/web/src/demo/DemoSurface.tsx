@@ -4,24 +4,38 @@ import { AuthView } from '../components/AuthView';
 import { BallFeed } from '../components/BallFeed';
 import { ChatPanel } from '../components/ChatPanel';
 import { ConnectionBadge } from '../components/ConnectionBadge';
+import { Leaderboard } from '../components/Leaderboard';
 import { PredictionsPanel } from '../components/PredictionsPanel';
-import { Scoreboard } from '../components/Scoreboard';
+import { DemoHero } from './DemoHero';
+import { chooseBoundary, FOUR_VARIANTS, ImpactDelivery, SIX_VARIANTS, type BoundaryVariant } from '../components/ImpactDelivery';
+import '../styles/redline.css';
 import { fixtureCommentaryProvider } from '../fan/aiFixtures';
 import type { AskStatus } from '../fan/askFixtures';
-import type { ChatFeedView, ChatSendOutcome } from '../fan/chatFixtures';
+import { CHAT_MESSAGES_FIXTURE, type ChatFeedView, type ChatMessage, type ChatSendOutcome } from '../fan/chatFixtures';
 import {
   PREDICTION_STATE_OPTIONS,
   type LeaderboardView,
   type PredictionState,
+  type PredictionBucket,
 } from '../fan/predictionsFixtures';
-import { createDemoTransports, createScenarioState, parseScenario, type DemoTransports } from '../fixtures';
+import { createDemoTransports, createScenarioState, DEMO_CHASE_TARGET, DEMO_INNINGS_END, getDemoDeliveries, parseScenario, type DemoTransports } from '../fixtures';
 import { createMatchConnection, createSeededRng } from '../connection';
 import { GUEST_SESSION, type FanSession } from '../fan/authFixtures';
 import { formatOvers, formatRunRate } from '../reducer';
 import type { Clock, OnlineEvents, ScenarioName, ScoreboardState } from '../types';
 import { useMatchCentreLayout, type MatchCentreTab } from '../hooks/useMatchCentreLayout';
 
+import { demoTargetOver, rankDemoFans, settleDemoPicks, type DemoPick } from './predictionTimeline';
+
 type ThemeMode = 'dark' | 'light';
+
+type DemoSubmission = DemoPick & { readonly state: 'submitting' | 'locked' };
+type PredictionToast = { readonly text: string };
+
+const BOUNDARY_PREVIEWS: BoundaryVariant[] = [
+  ...FOUR_VARIANTS.map((shot) => ({ runs: 4 as const, shot })),
+  ...SIX_VARIANTS.map((shot) => ({ runs: 6 as const, shot })),
+];
 
 const THEME_STORAGE_KEY = 'superover-theme';
 const CHAT_FEED_OPTIONS = [
@@ -31,6 +45,7 @@ const CHAT_FEED_OPTIONS = [
 const CHAT_SEND_OPTIONS = [
   { value: 'accept', label: 'Accept' },
   { value: 'sending', label: 'Sending' },
+  { value: 'failed', label: 'Failed' },
   { value: 'moderated', label: 'Moderation blocked (422)' },
   { value: 'rate-limited', label: 'Rate limited (429)' },
 ] as const;
@@ -97,15 +112,32 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   const scenarioValue: ScenarioName = scenario ?? parseScenario(typeof window === 'undefined' ? '' : window.location.search);
 
   const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
+  const [chatDraft, setChatDraft] = useState('');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [session, setSession] = useState<FanSession>(GUEST_SESSION);
   const [delayedCommentary, setDelayedCommentary] = useState(false);
   const [simulatePredictionLock, setSimulatePredictionLock] = useState(false);
+  const [picks, setPicks] = useState<readonly DemoPick[]>([]);
+  const [submission, setSubmission] = useState<DemoSubmission>();
+  const [toast, setToast] = useState<PredictionToast>();
+  const [visibleGainSeq, setVisibleGainSeq] = useState<number>();
+  const [matchCycle, setMatchCycle] = useState(1);
+  const [chase, setChase] = useState(false);
+  const [boundary, setBoundary] = useState<{ seq: number; variant: BoundaryVariant | undefined; animate: boolean }>();
+  const [preview, setPreview] = useState<{ variant: BoundaryVariant; replay: number }>();
+  const [countdown, setCountdown] = useState<number>();
+  const [matchEnded, setMatchEnded] = useState(false);
+  const [chatMessages, setChatMessages] = useState<readonly ChatMessage[]>(CHAT_MESSAGES_FIXTURE);
+  const pendingRequest = useRef<DemoPick | null>(null);
+  const acceptedPicks = useRef<readonly DemoPick[]>([]);
+  const committedCursor = useRef(0);
+  const matchEndedRef = useRef(false);
   const [chatFeedView, setChatFeedView] = useState<ChatFeedView>('populated');
   const [chatSendOutcome, setChatSendOutcome] = useState<ChatSendOutcome>('accept');
   const [askPreview, setAskPreview] = useState<AskStatus | undefined>();
   const [predictionPreview, setPredictionPreview] = useState<PredictionState | undefined>();
   const [leaderboardView, setLeaderboardView] = useState<LeaderboardView>('populated');
+  const [leaderboardPreviewRank, setLeaderboardPreviewRank] = useState<number | null>(null);
   const [recoveredFromError, setRecoveredFromError] = useState(false);
   const [liveGeneration, setLiveGeneration] = useState(0);
   const [liveState, setLiveState] = useState<ScoreboardState>(() =>
@@ -113,7 +145,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   );
   const [actionNote, setActionNote] = useState<string>(
     scenarioValue === 'live'
-      ? 'Live demo active. Step through seq 13–16 or test reconnect.'
+      ? 'Live demo active. Step through the deliveries or test reconnect.'
       : '',
   );
 
@@ -131,11 +163,26 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   }, [theme]);
 
   useEffect(() => {
+    pendingRequest.current = null;
+    acceptedPicks.current = [];
+    matchEndedRef.current = false;
+    committedCursor.current = createScenarioState(scenarioValue).lastAppliedCursor;
+    setPicks([]);
+    setMatchCycle(1);
+    setChase(false);
+    setPreview(undefined);
+    setBoundary(undefined);
+    setCountdown(undefined);
+    setSubmission(undefined);
+    setToast(undefined);
+    setVisibleGainSeq(undefined);
+    setMatchEnded(false);
+    setChatMessages(CHAT_MESSAGES_FIXTURE);
     setRecoveredFromError(false);
     setLiveState(createScenarioState(scenarioValue));
     setActionNote(
       scenarioValue === 'live'
-        ? 'Live demo active. Step through seq 13–16 or test reconnect.'
+        ? 'Live demo active. Step through the deliveries or test reconnect.'
         : '',
     );
   }, [scenarioValue]);
@@ -146,7 +193,8 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
       return;
     }
 
-    const demo = createDemoTransports();
+    const demo = createDemoTransports(chase);
+    committedCursor.current = chase ? DEMO_INNINGS_END[0] : 12;
     const controller = createMatchConnection({
       transport: demo.transport,
       clock: browserClock,
@@ -157,21 +205,31 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
     const sessionHandle = { demo, controller };
     liveSessionRef.current = sessionHandle;
 
-    setLiveState(controller.getState());
+    if (!chase) setLiveState(controller.getState());
+    let previousCursor = committedCursor.current;
     const unsubscribe = controller.subscribe((nextState) => {
+      const seq = nextState.lastAppliedCursor;
+      if (seq > previousCursor) {
+        const ball = getDemoDeliveries(seq).at(-1);
+        setBoundary({ seq, variant: ball && chooseBoundary(ball), animate: seq === previousCursor + 1 });
+        setPreview(undefined);
+        previousCursor = seq;
+      }
       setLiveState(nextState);
     });
 
     controller.start();
+    if (chase) committedCursor.current = demo.stepNext()?.seq ?? committedCursor.current;
 
     return () => {
       unsubscribe();
       controller.dispose();
+      pendingRequest.current = null;
       if (liveSessionRef.current === sessionHandle) {
         liveSessionRef.current = null;
       }
     };
-  }, [isLiveMode, liveGeneration, scenarioValue]);
+  }, [chase, isLiveMode, liveGeneration, scenarioValue]);
 
   const displayedState = useMemo(() => {
     if (isLiveMode) {
@@ -179,6 +237,88 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
     }
     return createScenarioState(scenarioValue);
   }, [isLiveMode, liveState, scenarioValue]);
+
+  const user = session.status === 'signed-in' ? session.user : undefined;
+  const fanId = user?.id;
+  const deliveries = useMemo(
+    () => getDemoDeliveries(displayedState.lastAppliedCursor),
+    [displayedState.lastAppliedCursor],
+  );
+  const lastBall = deliveries.at(-1);
+  const innings = displayedState.innings ?? 1;
+  const currentDeliveries = deliveries.filter((ball) => ball.innings === innings);
+  const targetOver = displayedState.hasSnapshot ? demoTargetOver(currentDeliveries, matchEnded) : null;
+  const cyclePicks = useMemo(() => picks.filter((pick) => pick.matchCycle === matchCycle), [picks, matchCycle]);
+  const results = useMemo(() => settleDemoPicks(cyclePicks, deliveries, matchEnded, innings), [cyclePicks, deliveries, innings, matchEnded]);
+  const rankings = useMemo(() => rankDemoFans(cyclePicks, results, fanId, matchCycle === 1), [cyclePicks, results, fanId, matchCycle]);
+  const lastResult = results.filter((result) => result.fanId === fanId).at(-1);
+  const settlementSeq = results.at(-1)?.atSeq;
+  const gains = new Map<string, number>();
+  for (const result of results) {
+    if (result.kind === 'settled' && result.atSeq === visibleGainSeq && result.points > 0) {
+      gains.set(result.fanId, (gains.get(result.fanId) ?? 0) + result.points);
+    }
+  }
+  const currentPick = cyclePicks.find((pick) =>
+    pick.fanId === fanId && pick.innings === displayedState.innings && pick.over === targetOver);
+  const currentSubmission = currentPick === undefined
+    ? submission?.fanId === fanId && submission?.over === targetOver ? submission : undefined
+    : { state: 'submitted' as const, bucket: currentPick.bucket };
+
+  useEffect(() => {
+    if (toast === undefined) {
+      return;
+    }
+    const timer = window.setTimeout(() => setToast(undefined), 5000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  useEffect(() => {
+    if (settlementSeq === undefined) {
+      setVisibleGainSeq(undefined);
+      return;
+    }
+    setVisibleGainSeq(settlementSeq);
+    const timer = window.setTimeout(() => setVisibleGainSeq(undefined), 5000);
+    return () => window.clearTimeout(timer);
+  }, [settlementSeq]);
+
+  useEffect(() => {
+    if (countdown === undefined || countdown <= 0) return;
+    const timer = window.setTimeout(() => setCountdown(countdown - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [countdown]);
+
+  async function submitDemoPrediction(over: number, bucket: PredictionBucket) {
+    if (user === undefined || pendingRequest.current !== null ||
+      acceptedPicks.current.some((pick) => pick.matchCycle === matchCycle && pick.fanId === user.id &&
+        pick.innings === displayedState.innings && pick.over === over) ||
+      over !== targetOver || !displayedState.hasSnapshot || displayedState.innings === null) {
+      return 'over-started' as const;
+    }
+
+    const pick: DemoPick = { fanId: user.id, fanName: user.name, matchCycle, innings: displayedState.innings, over, bucket };
+    pendingRequest.current = pick;
+    setSubmission({ ...pick, state: 'submitting' });
+    setToast(undefined);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 350));
+
+    if (pendingRequest.current !== pick) {
+      return 'over-started' as const;
+    }
+    pendingRequest.current = null;
+    const latestTarget = demoTargetOver(getDemoDeliveries(committedCursor.current).filter((ball) => ball.innings === pick.innings), matchEndedRef.current);
+    if (simulatePredictionLock || latestTarget !== over) {
+      setSubmission({ ...pick, state: 'locked' });
+      setToast({ text: 'Over already started.' });
+      return 'over-started' as const;
+    }
+
+    acceptedPicks.current = [...acceptedPicks.current, pick];
+    setPicks(acceptedPicks.current);
+    setSubmission(undefined);
+    return 'accepted' as const;
+  }
 
   const handleRetry = useCallback(() => {
     if (scenarioValue === 'error' && !recoveredFromError) {
@@ -190,16 +330,30 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
 
   const handleCommitNextBall = useCallback(() => {
     const live = liveSessionRef.current;
-    if (live === null || live.demo === null) {
+    if (live === null || live.demo === null || matchEndedRef.current) {
+      return;
+    }
+    setPreview(undefined);
+    if (!chase && committedCursor.current === DEMO_INNINGS_END[0]) {
+      pendingRequest.current = null;
+      setSubmission(undefined);
+      setCountdown(undefined);
+      setChase(true);
+      setActionNote('Bengaluru begin the chase.');
       return;
     }
     const frame = live.demo.stepNext();
     if (frame === null) {
-      setActionNote('All scripted deliveries (seq 13–16) are committed.');
+      setActionNote('All scripted deliveries are committed.');
       return;
     }
+    committedCursor.current = frame.seq;
+    if (frame.seq === DEMO_INNINGS_END[1]) {
+      matchEndedRef.current = true;
+      setMatchEnded(true);
+    }
     setActionNote(`Committed seq ${frame.seq} (${frame.label}).`);
-  }, []);
+  }, [chase]);
 
   const handleDisconnect = useCallback(() => {
     const live = liveSessionRef.current;
@@ -231,11 +385,39 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
     );
   }, []);
 
-  const handleReset = useCallback(() => {
+  const handleReset = useCallback((nextMatch = false) => {
+    pendingRequest.current = null;
+    if (!nextMatch) acceptedPicks.current = [];
+    matchEndedRef.current = false;
+    committedCursor.current = 12;
+    if (!nextMatch) setPicks([]);
+    setMatchCycle((cycle) => nextMatch ? cycle + 1 : 1);
+    setChase(false);
+    setBoundary(undefined);
+    setPreview(undefined);
+    setCountdown(undefined);
+    setSubmission(undefined);
+    setToast(undefined);
+    setVisibleGainSeq(undefined);
+    setMatchEnded(false);
+    setChatMessages(CHAT_MESSAGES_FIXTURE);
     setSimulatePredictionLock(false);
     setLiveGeneration((prev) => prev + 1);
     setActionNote('Timeline reset to snapshot seq 12.');
   }, []);
+
+  const handleEndDemoMatch = useCallback(() => {
+    matchEndedRef.current = true;
+    setMatchEnded(true);
+    setActionNote('Demo match ended early.');
+  }, []);
+
+  function handleSessionChange(nextSession: FanSession) {
+    pendingRequest.current = null;
+    setSubmission(undefined);
+    setToast(undefined);
+    setSession(nextSession);
+  }
 
   const handleToggleTheme = useCallback(() => {
     setTheme((prev) => {
@@ -255,12 +437,12 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   const isSignedIn = session.status === 'signed-in';
   const fanName = session.status === 'signed-in' ? session.user.name : undefined;
 
-  const layout = useMatchCentreLayout('feed');
+  const layout = useMatchCentreLayout('feed', true);
 
   const timelineControlsNode =
     scenarioValue === 'live' ? (
-      <div className="demo__section" aria-label="Demo timeline controls">
-        <h3 className="demo__heading">Timeline controls</h3>
+      <details className="demo__section" aria-label="Demo timeline controls">
+        <summary className="demo__heading">Timeline controls</summary>
         <p className="demo__note tabular-nums">
           {displayedState.hasSnapshot
             ? `${displayedState.legalBalls} legal · Seq ${displayedState.lastAppliedCursor}. `
@@ -272,8 +454,17 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
             type="button"
             className="btn btn--secondary"
             onClick={handleCommitNextBall}
+            disabled={matchEnded}
           >
             Commit Next Ball
+          </button>
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={handleEndDemoMatch}
+            disabled={matchEnded || displayedState.connectionStatus !== 'connected'}
+          >
+            End demo match early
           </button>
           <button
             type="button"
@@ -292,17 +483,32 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           <button
             type="button"
             className="btn btn--secondary"
-            onClick={handleReset}
+            onClick={() => handleReset()}
           >
             Reset
           </button>
+          {matchEnded && (
+            <button type="button" className="btn btn--secondary" onClick={() => handleReset(true)}>Start next match</button>
+          )}
         </div>
-      </div>
+        <div className="demo__actions" role="group" aria-label="Boundary motion previews">
+          {BOUNDARY_PREVIEWS.map((variant) => (
+            <button
+              key={variant.shot.id}
+              type="button"
+              className="btn btn--secondary"
+              onClick={() => setPreview((current) => ({ variant, replay: (current?.replay ?? 0) + 1 }))}
+            >
+              {variant.shot.label}
+            </button>
+          ))}
+        </div>
+      </details>
     ) : null;
 
   const predictionTools = (
-    <div className="demo__section">
-      <h3 className="demo__heading">Prediction fixture controls</h3>
+    <details className="demo__section">
+      <summary className="demo__heading">Prediction fixture controls</summary>
       <div className="demo__group" role="group" aria-label="Prediction state">
         <span className="demo__label">Prediction state</span>
         <div className="demo__actions demo__actions--columns">
@@ -319,8 +525,24 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           ))}
         </div>
       </div>
+      <div className="demo__actions">
+        <button
+          type="button"
+          className="btn btn--secondary"
+          aria-pressed={simulatePredictionLock}
+          onClick={() => setSimulatePredictionLock((prev) => !prev)}
+        >
+          Simulate over already started
+        </button>
+        <button type="button" className="btn btn--secondary" onClick={() => setCountdown(6)}>Preview countdown</button>
+      </div>
+    </details>
+  );
+
+  const leaderboardTools = (
+    <details className="demo__section">
+      <summary className="demo__heading">Leaderboard view</summary>
       <div className="demo__group" role="group" aria-label="Leaderboard view">
-        <span className="demo__label">Leaderboard view</span>
         <div className="demo__actions demo__actions--columns">
           {LEADERBOARD_OPTIONS.map(({ value, label }) => (
             <button
@@ -335,22 +557,36 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           ))}
         </div>
       </div>
-      <div className="demo__actions">
-        <button
-          type="button"
-          className="btn btn--secondary"
-          aria-pressed={simulatePredictionLock}
-          onClick={() => setSimulatePredictionLock((prev) => !prev)}
-        >
-          Simulate over already started
-        </button>
+      <div className="demo__group" role="group" aria-label="Leaderboard rank preview">
+        <span className="demo__label">Rank preview</span>
+        <div className="demo__actions demo__actions--columns">
+          {[3, 6, 10].map((rank) => (
+            <button
+              key={rank}
+              type="button"
+              className="btn btn--secondary demo__btn"
+              aria-pressed={leaderboardPreviewRank === rank}
+              onClick={() => setLeaderboardPreviewRank(rank)}
+            >
+              Set my rank to {rank}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="btn btn--secondary demo__btn"
+            aria-pressed={leaderboardPreviewRank === null}
+            onClick={() => setLeaderboardPreviewRank(null)}
+          >
+            Reset rank
+          </button>
+        </div>
       </div>
-    </div>
+    </details>
   );
 
   const predictionsPanelNode = (
     <PredictionsPanel
-      key={liveGeneration}
+      key={liveGeneration + ':' + innings + ':' + (fanId ?? 'guest')}
       isSignedIn={isSignedIn}
       fanName={fanName}
       onRequestAuth={handleOpenAuth}
@@ -367,12 +603,16 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
       matchId={displayedState.matchId ?? undefined}
       previewState={predictionPreview}
       readOnlyPreview={predictionPreview !== undefined}
-      previewLeaderboardView={leaderboardView}
-      submitDemoPrediction={() => new Promise((resolve) => {
-        browserClock.setTimeout(() => {
-          resolve(simulatePredictionLock ? 'over-started' : 'accepted');
-        }, 350);
-      })}
+      submitDemoPrediction={submitDemoPrediction}
+      demo={{
+        targetOver,
+        matchEnded,
+        innings,
+        countdown,
+        submission: currentSubmission,
+        submitting: submission?.state === 'submitting',
+        result: lastResult,
+      }}
     />
   );
 
@@ -385,24 +625,37 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           state={displayedState}
           delayedCommentary={delayedCommentary}
           disableCommentary={false}
+          showLatest={false}
           onRetry={handleRetry}
           commentaryProvider={fixtureCommentaryProvider}
           clock={browserClock}
         />
       );
     }
-    if (activeTab === 'predictions') {
-      return predictionsPanelNode;
+    if (activeTab === 'leaderboard') {
+      return <Leaderboard isSignedIn={isSignedIn} fanName={fanName} view={leaderboardView} rankings={rankings} pointsGains={gains} previewRank={leaderboardPreviewRank} />;
     }
     if (activeTab === 'chat') {
       return (
         <ChatPanel
+          draft={chatDraft}
+          onDraftChange={setChatDraft}
           isSignedIn={isSignedIn}
           fanName={fanName}
           onRequestAuth={handleOpenAuth}
           previewFeedView={chatFeedView}
           onFeedViewChange={setChatFeedView}
           sendOutcome={chatSendOutcome}
+          timeline={{
+            deliveries,
+            loading: displayedState.loadStatus === 'loading' && !displayedState.hasSnapshot,
+            error: displayedState.loadStatus === 'error',
+            retry: handleRetry,
+            connected: displayedState.connectionStatus === 'connected',
+            reconnecting: displayedState.connectionStatus === 'reconnecting',
+            messages: chatMessages,
+            onAccept: (message) => setChatMessages((current) => [...current, message]),
+          }}
         />
       );
     }
@@ -420,26 +673,11 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   };
 
   return (
-    <div className="app-frame">
+    <div className="app-frame redline-demo">
       <header className="mast">
         <div className="app-shell mast__inner">
           <div className="mast__identity">
-            <svg
-              className="mast__mark"
-              width="34"
-              height="34"
-              viewBox="0 0 34 34"
-              aria-hidden="true"
-            >
-              <rect width="34" height="34" rx="7" fill="currentColor" />
-              <path
-                d="M7 25h20m-15-3V10m5 12V10m5 12V10m-11-1h12"
-                stroke="var(--brand-mark)"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-              />
-            </svg>
-            <h1 className="mast__title">Super<span>Over</span></h1>
+            <h1 className="mast__title">SUPER<span>OVER</span>.</h1>
           </div>
 
           <div className="mast__controls">
@@ -502,6 +740,12 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
         </div>
       </header>
 
+      <div className="prediction-toast-stack" data-testid="prediction-toasts">
+        {toast && (
+          <p className="prediction-toast prediction-toast--failure" role="alert">{toast.text}</p>
+        )}
+      </div>
+
       <main className="app-shell app-main">
         {isAuthOpen ? (
           <div className="auth-workspace" data-testid="auth-workspace">
@@ -543,7 +787,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
 
             <AuthView
               session={session}
-              onSessionChange={setSession}
+              onSessionChange={handleSessionChange}
               onContinueAsGuest={handleCloseAuth}
               onClose={handleCloseAuth}
               showDemoTools
@@ -551,7 +795,25 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           </div>
         ) : (
           <>
-            <Scoreboard state={displayedState} onRetry={handleRetry} />
+            <DemoHero
+              state={displayedState}
+              balls={currentDeliveries}
+              context={{
+                battingTeam: innings === 2 ? 'Bengaluru' : 'Mumbai',
+                bowlingTeam: innings === 2 ? 'MUM' : 'BLR',
+                toss: 'Mumbai elected to bat.',
+                ...(innings === 2 ? { target: DEMO_CHASE_TARGET } : {}),
+                ...(matchEnded ? { result: innings === 2 && displayedState.runs >= DEMO_CHASE_TARGET ? 'Bengaluru won the chase.' : 'Match ended.' } : {}),
+              }}
+              onRetry={handleRetry}
+            />
+            <ImpactDelivery
+              ball={lastBall}
+              variant={preview?.variant ?? (boundary?.seq === lastBall?.seq ? boundary?.variant : undefined)}
+              animate={preview !== undefined || boundary?.animate === true}
+              preview={preview !== undefined}
+              playbackKey={preview === undefined ? (lastBall?.seq ?? 0) : -preview.replay}
+            />
 
             <nav aria-label="Match centre" className="match-centre-nav">
               <div
@@ -618,60 +880,49 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                           ? 'Predict'
                           : tab === 'chat'
                             ? 'Chat'
-                            : 'Ask'}
+                            : tab === 'ask' ? 'Ask' : 'Leaderboard'}
                     </button>
                   );
                 })}
               </div>
             </nav>
 
-            {/* Match-centre grid on desktop; single column on mobile/tablet */}
-            <div
-              className={layout.isDesktop ? 'match-centre-grid' : undefined}
-            >
+            <div>
+              {activeTab !== 'predictions' && (
+                <div id={layout.tabPanelId} role="tabpanel" aria-labelledby={layout.activeTabButtonId} className="match-centre-panel">
+                  {renderTabPanel()}
+                </div>
+              )}
               <div
-                id={layout.tabPanelId}
-                role="tabpanel"
-                aria-labelledby={layout.activeTabButtonId}
-                className={layout.isDesktop ? 'match-centre-grid__main match-centre-panel' : 'match-centre-panel'}
+                hidden={activeTab !== 'predictions'}
+                id={activeTab === 'predictions' ? layout.tabPanelId : undefined}
+                role={activeTab === 'predictions' ? 'tabpanel' : undefined}
+                aria-labelledby={activeTab === 'predictions' ? layout.activeTabButtonId : undefined}
+                className="match-centre-panel"
               >
-                {renderTabPanel()}
+                {predictionsPanelNode}
               </div>
-
-              {layout.isDesktop ? (
-                <aside
-                  className="match-centre-sidebar"
-                  aria-label="Predictions"
-                >
-                  {predictionsPanelNode}
-                  <details className="demo">
-                    <summary>Demo tools · Predictions</summary>
-                    <div className="demo__body demo__body--single">{predictionTools}</div>
-                  </details>
-                </aside>
-              ) : null}
             </div>
 
-            {/* Demo tools panel stays full-width below the grid */}
             {activeTab === 'feed' ? (
-              <details className="demo">
-                <summary>
-                  <span>Demo tools &amp; registry notes</span>
-                </summary>
+              <details className="demo demo--floating">
+                <summary><span>Demo tools</span></summary>
                 <div className="demo__body">
                   {timelineControlsNode ?? (
-                    <div className="demo__section">
-                      <h3 className="demo__heading">Sequence diagnostics</h3>
+                    <details className="demo__section">
+                      <summary className="demo__heading">Sequence diagnostics</summary>
                       <p className="demo__note tabular-nums">
                         {displayedState.hasSnapshot
                           ? `${displayedState.legalBalls} legal · Seq ${displayedState.lastAppliedCursor} · Scenario: ${scenarioValue}.`
                           : `No snapshot loaded · Scenario: ${scenarioValue}.`}
                       </p>
-                    </div>
+                    </details>
                   )}
 
-                  <div className="demo__section">
-                    <h3 className="demo__heading">Commentary fixture</h3>
+                  {layout.isDesktop && predictionTools}
+
+                  <details className="demo__section">
+                    <summary className="demo__heading">Commentary fixture</summary>
                     <p className="demo__note">
                       Toggle simulated AI unavailability to verify that pre-generated
                       fallback commentary remains intact without a broken or pending
@@ -693,14 +944,13 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                           : 'Simulate AI unavailable'}
                       </button>
                     </div>
-                  </div>
+                  </details>
 
-                  <div className="demo__registry">
-                    <h3 className="demo__heading">Registry notes</h3>
+                  <details className="demo__registry demo__section">
+                    <summary className="demo__heading">Registry notes</summary>
                     <ul>
                       <li>
-                        P01–P03 · Over wire identity and opening window are open.
-                        Predict cue reflects the demo fixture.
+                        P03 · Opening-over prediction windows are pending. This timeline uses local fixtures.
                       </li>
                       <li>
                         D07 · First delivery of an over locks predictions, including
@@ -711,21 +961,20 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                         policies are open.
                       </li>
                     </ul>
-                  </div>
+                  </details>
                 </div>
               </details>
             ) : null}
 
             {activeTab !== 'feed' ? (
-              <details className="demo">
-                <summary>
-                  <span>Demo tools &amp; registry notes</span>
-                </summary>
+              <details className="demo demo--floating">
+                <summary><span>Demo tools</span></summary>
                 <div className="demo__body">
                   {activeTab === 'predictions' ? predictionTools : null}
+                  {activeTab === 'leaderboard' ? leaderboardTools : null}
                   {activeTab === 'chat' ? (
-                    <div className="demo__section">
-                      <h3 className="demo__heading">Chat fixture controls</h3>
+                    <details className="demo__section">
+                      <summary className="demo__heading">Chat fixture controls</summary>
                       <div className="demo__group" role="group" aria-label="Chat feed preview">
                         <span className="demo__label">Chat feed preview</span>
                         <div className="demo__actions demo__actions--columns">
@@ -758,11 +1007,11 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                           ))}
                         </div>
                       </div>
-                    </div>
+                    </details>
                   ) : null}
                   {activeTab === 'ask' ? (
-                    <div className="demo__section">
-                      <h3 className="demo__heading">Ask fixture controls</h3>
+                    <details className="demo__section">
+                      <summary className="demo__heading">Ask fixture controls</summary>
                       <div className="demo__group" role="group" aria-label="Ask preview state">
                         <span className="demo__label">Ask preview state</span>
                         <div className="demo__actions demo__actions--columns">
@@ -779,7 +1028,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                           ))}
                         </div>
                       </div>
-                    </div>
+                    </details>
                   ) : null}
                   {timelineControlsNode}
                 </div>

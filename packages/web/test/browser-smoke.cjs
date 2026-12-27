@@ -18,9 +18,16 @@ async function main() {
     const score = page.getByTestId('score-value');
     await score.waitFor();
     assert.equal((await score.innerText()).trim(), '10/1');
-    await page.getByText('Demo tools & registry notes', { exact: true }).click();
-    await page.getByRole('button', { name: 'Commit Next Ball' }).click();
+    const demoTools = page.locator('details.demo--floating');
+    assert.equal(await demoTools.count(), 1);
+    await demoTools.locator('summary').getByText('Demo tools', { exact: true }).click();
+    await demoTools.locator('summary').getByText('Timeline controls', { exact: true }).click();
+    await demoTools.getByRole('button', { name: 'Commit Next Ball', exact: true }).click();
     assert.equal((await score.innerText()).trim(), '11/1');
+    await page.getByRole('tab', { name: 'Predict' }).click();
+    await page.getByRole('heading', { name: /Runs in Over/ }).waitFor();
+    await page.getByRole('tab', { name: 'Leaderboard' }).click();
+    await page.getByTestId('leaderboard-table').waitFor();
     assert.deepEqual(errors, []);
     assert.deepEqual(unexpectedRequests, []);
     // The live backend is not part of this frontend-only CI job.

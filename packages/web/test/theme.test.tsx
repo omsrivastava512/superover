@@ -99,13 +99,13 @@ describe('Theme mode', () => {
     });
   });
 
-  it('keeps aria-live="polite" and role="status" strictly scoped to ConnectionBadge', () => {
+  it('keeps prediction feedback empty until the user submits', () => {
     const { container } = render(<DemoSurface scenario="connected" />);
 
     const politeRegions = container.querySelectorAll('[aria-live="polite"]');
     expect(politeRegions).toHaveLength(1);
-    expect(politeRegions[0]).toHaveAttribute('role', 'status');
-    expect(politeRegions[0]).toHaveTextContent('Connected');
+    expect(screen.getByRole('status')).toHaveTextContent('Connected');
+    expect(screen.getByTestId('prediction-toasts')).not.toHaveTextContent(/./);
 
     const statusElements = container.querySelectorAll('[role="status"]');
     expect(statusElements).toHaveLength(1);

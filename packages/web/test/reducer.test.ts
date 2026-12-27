@@ -421,6 +421,7 @@ describe('scoreboardReducer', () => {
     expect(state.legalBalls).toBe(25);
     expect(state.lastAppliedCursor).toBe(25);
     expect(state.balls).toHaveLength(20);
+    expect(state.chatBalls).toHaveLength(25);
     expect(state.balls.map((b) => b.seq)).toEqual(
       Array.from({ length: 20 }, (_, i) => i + 6),
     );

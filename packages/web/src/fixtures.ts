@@ -85,6 +85,74 @@ export const BALL_16: BallFrame = {
   overLabel: '1.5',
 };
 
+// Extend the existing timeline through Over 5 so the demo can settle a pick.
+const PREDICTION_DEMO_FRAMES: readonly BallFrame[] = [
+  { type: 'ball', seq: 17, deliveryType: 'legal', runsDelta: 0, wicketDelta: 0, label: 'Dot', overLabel: '1.6' },
+  { type: 'ball', seq: 18, deliveryType: 'wide', runsDelta: 1, wicketDelta: 0, label: 'Wide', overLabel: '2.0 WD' },
+  { type: 'ball', seq: 19, deliveryType: 'legal', runsDelta: 1, wicketDelta: 0, label: '1 run', overLabel: '2.1' },
+  { type: 'ball', seq: 20, deliveryType: 'legal', runsDelta: 4, wicketDelta: 0, label: '4 runs', overLabel: '2.2' },
+  { type: 'ball', seq: 21, deliveryType: 'legal', runsDelta: 0, wicketDelta: 0, label: 'Dot', overLabel: '2.3' },
+  { type: 'ball', seq: 22, deliveryType: 'legal', runsDelta: 1, wicketDelta: 0, label: '1 run', overLabel: '2.4' },
+  { type: 'ball', seq: 23, deliveryType: 'legal', runsDelta: 0, wicketDelta: 0, label: 'Dot', overLabel: '2.5' },
+  { type: 'ball', seq: 24, deliveryType: 'legal', runsDelta: 1, wicketDelta: 0, label: '1 run', overLabel: '2.6' },
+  ...[3, 4].flatMap((over) =>
+    [0, 1, 0, over === 4 ? 6 : 4, 1, 0].map((runsDelta, index): BallFrame => ({
+      type: 'ball',
+      seq: 25 + (over - 3) * 6 + index,
+      deliveryType: 'legal',
+      wicketDelta: 0,
+      runsDelta,
+      label: runsDelta === 0 ? 'Dot' : runsDelta === 1 ? '1 run' : runsDelta + ' runs',
+      overLabel: `${over}.${index + 1}`,
+    })),
+  ),
+];
+
+const DEMO_LIVE_FRAMES: readonly BallFrame[] = [
+  BALL_13_WIDE,
+  BALL_14,
+  BALL_15,
+  BALL_16,
+  ...PREDICTION_DEMO_FRAMES,
+];
+
+export interface DemoDelivery extends BallRow {
+  readonly innings: number;
+  readonly over: number;
+}
+
+const CHASE_START: MatchSnapshot = {
+  ...SNAPSHOT_EMPTY,
+  innings: 2,
+  lastSeq: 36,
+};
+
+const CHASE_FRAMES: readonly BallFrame[] = [1, 0, 4, 1, 0, 6, 2, 4, 1, 0, 6, 4, 1, 0, 6, 6].map(
+  (runsDelta, index) => ({
+    type: 'ball',
+    seq: CHASE_START.lastSeq + index + 1,
+    deliveryType: 'legal',
+    wicketDelta: 0,
+    runsDelta,
+    overLabel: Math.floor(index / 6) + '.' + (index % 6 + 1),
+    label: runsDelta === 0 ? 'Dot' : runsDelta === 1 ? '1 run' : runsDelta + ' runs',
+  }),
+);
+
+const DEMO_DELIVERIES: readonly DemoDelivery[] = [...SEQ_1_TO_12_BALLS, ...DEMO_LIVE_FRAMES, ...CHASE_FRAMES].map((ball) => ({
+  ...ball,
+  innings: ball.seq > CHASE_START.lastSeq ? 2 : 1,
+  over: Number.parseInt(ball.overLabel!, 10) + 1,
+}));
+
+export const DEMO_INNINGS_END = [CHASE_START.lastSeq, CHASE_FRAMES.at(-1)!.seq] as const;
+export const DEMO_CHASE_TARGET = DEMO_DELIVERIES.filter((ball) => ball.innings === 1)
+  .reduce((runs, ball) => runs + ball.runsDelta, 1);
+
+export function getDemoDeliveries(cursor: number): readonly DemoDelivery[] {
+  return DEMO_DELIVERIES.filter((ball) => ball.seq <= cursor);
+}
+
 const VALID_SCENARIOS: ReadonlySet<ScenarioName> = new Set<ScenarioName>([
   'loading',
   'empty',
@@ -379,14 +447,10 @@ export interface DemoTransports {
   reset(): void;
 }
 
-export function createDemoTransports(): DemoTransports {
+export function createDemoTransports(chase = false): DemoTransports {
   const fixture = createTimelineFixture();
-  const scriptedFrames: readonly BallFrame[] = [
-    BALL_13_WIDE,
-    BALL_14,
-    BALL_15,
-    BALL_16,
-  ];
+  if (chase) fixture.setSnapshot('B', CHASE_START);
+  const scriptedFrames = chase ? CHASE_FRAMES : DEMO_LIVE_FRAMES;
   let stepIndex = 0;
 
   return {
@@ -419,6 +483,7 @@ export function createDemoTransports(): DemoTransports {
     reset() {
       stepIndex = 0;
       fixture.reset();
+      if (chase) fixture.setSnapshot('B', CHASE_START);
     },
   };
 }

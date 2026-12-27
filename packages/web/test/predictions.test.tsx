@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PredictionsPanel } from '../src/components/PredictionsPanel';
 import { ConnectionBadge } from '../src/components/ConnectionBadge';
+import { Leaderboard } from '../src/components/Leaderboard';
+import type { DemoRank } from '../src/demo/predictionTimeline';
 import {
   LEADERBOARD_FIXTURE_EMPTY,
   LEADERBOARD_FIXTURE_POPULATED,
@@ -14,6 +16,43 @@ afterEach(() => {
 });
 
 describe('PredictionsPanel — buckets and next-over context', () => {
+  it('moves a single personal leaderboard row after the top three without changing ranks', () => {
+    const opponents = LEADERBOARD_FIXTURE_POPULATED.map((entry, index) => ({
+      ...entry,
+      fanId: `opponent-${index}`,
+      isCurrentFan: false,
+    }));
+    const personalAt = (rank: number): readonly DemoRank[] => {
+      const rows = [...opponents];
+      rows.splice(rank - 1, 0, {
+        fanId: 'current-fan',
+        fanName: 'Personal fan',
+        rank,
+        points: rank === 5 ? 11 : 0,
+        isCurrentFan: true,
+      });
+      return rows.map((row, index) => ({ ...row, rank: index + 1 }));
+    };
+    const view = (rank: number) => (
+      <Leaderboard isSignedIn rankings={personalAt(rank)} />
+    );
+    const { rerender } = render(view(6));
+    const personalRow = screen.getByText('Personal fan').closest('tr');
+    const order = () => within(screen.getByTestId('leaderboard-table')).getAllByRole('row').slice(1).map((row) => Number(row.dataset.rank));
+    expect(order()).toEqual([1, 2, 3, 6, 4, 5, 7, 8, 9, 10, 11]);
+    expect(personalRow).toHaveClass('leaderboard-table__row--current');
+    rerender(view(2));
+    expect(screen.getByText('Personal fan').closest('tr')).toBe(personalRow);
+    expect(order()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    rerender(view(4));
+    expect(order()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    rerender(view(11));
+    expect(order()).toEqual([1, 2, 3, 11, 4, 5, 6, 7, 8, 9, 10]);
+    expect(screen.getAllByText('Personal fan')).toHaveLength(1);
+    rerender(<Leaderboard isSignedIn={false} rankings={personalAt(11)} />);
+    expect(order()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  });
+
   it('renders next-over context and all 3 published buckets inside an accessible fieldset', () => {
     render(
       <PredictionsPanel
@@ -26,7 +65,7 @@ describe('PredictionsPanel — buckets and next-over context', () => {
     );
 
     expect(screen.getByText(/Innings 1 · Target: Over 3 · Match m-demo-1/)).toBeInTheDocument();
-    expect(screen.queryByText('Demo tools & registry notes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Demo tools')).not.toBeInTheDocument();
     expect(screen.queryByText(/D08/)).not.toBeInTheDocument();
 
     const fieldset = screen.getByRole('group', { name: 'Predict runs in Over 3' });
@@ -130,6 +169,10 @@ describe('PredictionsPanel — all 6 prediction states', () => {
       'Ready to submit',
     );
     expect(submitButton).toBeEnabled();
+
+    fireEvent.click(submitButton);
+    expect(screen.getByRole('button', { name: 'Confirm prediction' })).toBe(submitButton);
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
 
     fireEvent.click(submitButton);
 
@@ -236,6 +279,7 @@ describe('PredictionsPanel — guest prompt', () => {
     expect(rulesDetails).toHaveAttribute('open');
 
     // Guest leaderboard omits (You) marker and current-fan highlight
+    render(<Leaderboard isSignedIn={false} />);
     const table = screen.getByTestId('leaderboard-table');
     expect(within(table).queryByText(/\(You\)/)).not.toBeInTheDocument();
     expect(table.querySelector('.leaderboard-table__row--current')).toBeNull();
@@ -262,7 +306,7 @@ describe('PredictionsPanel — leaderboard views', () => {
   it('renders populated leaderboard with semantic table, supplied ranks/points, (You) marker, and empty state', () => {
     expect(LEADERBOARD_FIXTURE_EMPTY).toHaveLength(0);
 
-    const { rerender } = render(<PredictionsPanel isSignedIn onRequestAuth={vi.fn()} />);
+    const { rerender } = render(<Leaderboard isSignedIn />);
 
     const table = screen.getByTestId('leaderboard-table');
     expect(table.querySelector('caption')).toHaveTextContent(/Match leaderboard/i);
@@ -295,13 +339,7 @@ describe('PredictionsPanel — leaderboard views', () => {
       expect(cells[2]).toHaveTextContent(String(entry.points));
     });
 
-    rerender(
-      <PredictionsPanel
-        isSignedIn
-        onRequestAuth={vi.fn()}
-        previewLeaderboardView="empty"
-      />,
-    );
+    rerender(<Leaderboard isSignedIn view="empty" />);
     expect(screen.getByTestId('leaderboard-empty')).toHaveTextContent(
       'No rankings yet',
     );
@@ -475,6 +513,8 @@ describe('PredictionsPanel — target-scoped state', () => {
     rerender(<PredictionsPanel {...props} legalBalls={9} />);
     expect(screen.getByLabelText('11+ runs')).toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm prediction' }));
     expect(screen.getByTestId('prediction-submitted')).toBeInTheDocument();
     rerender(<PredictionsPanel {...props} legalBalls={12} />);
     expect(screen.getByText('Runs in Over 4')).toBeInTheDocument();
@@ -540,6 +580,8 @@ describe('PredictionsPanel — match identity', () => {
     const { rerender } = render(<PredictionsPanel {...props} matchId="first" />);
     fireEvent.click(screen.getByLabelText('11+ runs'));
     fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm prediction' }));
     expect(screen.getByTestId('prediction-submitted')).toBeInTheDocument();
     rerender(<PredictionsPanel {...props} matchId="second" />);
     expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent('Open');

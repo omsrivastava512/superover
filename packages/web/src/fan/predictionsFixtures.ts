@@ -74,6 +74,11 @@ export const LEADERBOARD_FIXTURE_POPULATED: readonly LeaderboardEntry[] = [
   { rank: 3, fanName: 'Rohan', points: 13 },
   { rank: 4, fanName: 'Ananya', points: 10, isCurrentFan: true },
   { rank: 5, fanName: 'Vikram', points: 10 },
+  { rank: 6, fanName: 'Priya', points: 8 },
+  { rank: 7, fanName: 'Arjun', points: 6 },
+  { rank: 8, fanName: 'Neha', points: 5 },
+  { rank: 9, fanName: 'Kabir', points: 3 },
+  { rank: 10, fanName: 'Diya', points: 1 },
 ];
 
 export const LEADERBOARD_FIXTURE_EMPTY: readonly LeaderboardEntry[] = [];

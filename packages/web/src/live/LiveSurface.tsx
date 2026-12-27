@@ -4,8 +4,15 @@ import { AuthView } from '../components/AuthView';
 import { BallFeed } from '../components/BallFeed';
 import { ChatPanel } from '../components/ChatPanel';
 import { ConnectionBadge } from '../components/ConnectionBadge';
+import {
+  chooseBoundary,
+  ImpactDelivery,
+  type BoundaryVariant,
+} from '../components/ImpactDelivery';
+import { Leaderboard } from '../components/Leaderboard';
 import { PredictionsPanel } from '../components/PredictionsPanel';
 import { Scoreboard } from '../components/Scoreboard';
+import '../styles/redline.css';
 import {
   createLiveTransport,
   resolveLiveTransportOptions,
@@ -59,6 +66,7 @@ const browserOnlineEvents: OnlineEvents = {
 
 export function LiveSurface() {
   const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
+  const [chatDraft, setChatDraft] = useState('');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [session, setSession] = useState<FanSession>(GUEST_SESSION);
   const [liveState, setLiveState] = useState<ScoreboardState>(() =>
@@ -127,24 +135,14 @@ export function LiveSurface() {
   const isSignedIn = session.status === 'signed-in';
   const fanName = session.status === 'signed-in' ? session.user.name : undefined;
 
-  const layout = useMatchCentreLayout('feed');
+  const layout = useMatchCentreLayout('feed', true);
 
   const predictionsPanelNode = (
     <PredictionsPanel
       isSignedIn={isSignedIn}
       fanName={fanName}
       onRequestAuth={handleOpenAuth}
-      legalBalls={
-        liveState.hasSnapshot
-          ? liveState.legalBalls
-          : undefined
-      }
-      wickets={
-        liveState.hasSnapshot
-          ? liveState.wickets
-          : undefined
-      }
-      matchId={liveState.matchId ?? undefined}
+      unavailable={true}
     />
   );
 
@@ -166,6 +164,16 @@ export function LiveSurface() {
     if (activeTab === 'chat') {
       return (
         <ChatPanel
+          draft={chatDraft}
+          onDraftChange={setChatDraft}
+          timeline={{
+            deliveries: liveState.chatBalls ?? liveState.balls,
+            connected: liveState.connectionStatus === 'connected',
+            reconnecting: liveState.connectionStatus === 'reconnecting',
+            loading: liveState.loadStatus === 'loading' && !liveState.hasSnapshot,
+            error: liveState.loadStatus === 'error',
+            retry: handleRetry,
+          }}
           isSignedIn={isSignedIn}
           fanName={fanName}
           onRequestAuth={handleOpenAuth}
@@ -180,11 +188,51 @@ export function LiveSurface() {
         />
       );
     }
+    if (activeTab === 'leaderboard') {
+      return (
+        <Leaderboard
+          isSignedIn={isSignedIn}
+          fanName={fanName}
+          rankings={[]}
+        />
+      );
+    }
     return null;
   };
 
+  const lastBall = liveState.balls.at(-1);
+  const lastSeenSeqRef = useRef<number | null>(null);
+  const [liveBoundary, setLiveBoundary] = useState<{
+    readonly seq: number;
+    readonly variant: BoundaryVariant;
+    readonly animate: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!liveState.hasSnapshot) {
+      lastSeenSeqRef.current = null;
+      setLiveBoundary(null);
+      return;
+    }
+    const seq = lastBall?.seq ?? 0;
+    const prevSeq = lastSeenSeqRef.current;
+    lastSeenSeqRef.current = seq;
+    if (!lastBall) {
+      setLiveBoundary(null);
+      return;
+    }
+    const variant = chooseBoundary(lastBall);
+    if (!variant) {
+      setLiveBoundary(null);
+      return;
+    }
+    if (prevSeq === null || seq !== prevSeq) {
+      setLiveBoundary({ seq, variant, animate: prevSeq !== null && seq > prevSeq });
+    }
+  }, [liveState.hasSnapshot, lastBall?.seq, lastBall]);
+
   return (
-    <div className="app-frame">
+    <div className="app-frame redline-demo">
       <header className="mast">
         <div className="app-shell mast__inner">
           <div className="mast__identity">
@@ -315,6 +363,13 @@ export function LiveSurface() {
         ) : (
           <>
             <Scoreboard state={liveState} onRetry={handleRetry} />
+            <ImpactDelivery
+              ball={lastBall}
+              variant={liveBoundary?.seq === lastBall?.seq ? liveBoundary?.variant : undefined}
+              animate={liveBoundary?.animate === true}
+              preview={false}
+              playbackKey={lastBall?.seq ?? 0}
+            />
 
             <nav aria-label="Match centre" className="match-centre-nav">
               <div
@@ -381,35 +436,22 @@ export function LiveSurface() {
                           ? 'Predict'
                           : tab === 'chat'
                             ? 'Chat'
-                            : 'Ask'}
+                            : tab === 'ask'
+                              ? 'Ask'
+                              : 'Leaderboard'}
                     </button>
                   );
                 })}
               </div>
             </nav>
 
-            <div className={layout.isDesktop ? 'match-centre-grid' : undefined}>
-              <div
-                id={layout.tabPanelId}
-                role="tabpanel"
-                aria-labelledby={layout.activeTabButtonId}
-                className={
-                  layout.isDesktop
-                    ? 'match-centre-panel match-centre-grid__main'
-                    : 'match-centre-panel'
-                }
-              >
-                {renderTabPanel()}
-              </div>
-
-              {layout.isDesktop ? (
-                <aside
-                  className="match-centre-sidebar"
-                  aria-label="Predictions"
-                >
-                  {predictionsPanelNode}
-                </aside>
-              ) : null}
+            <div
+              id={layout.tabPanelId}
+              role="tabpanel"
+              aria-labelledby={layout.activeTabButtonId}
+              className="match-centre-panel"
+            >
+              {renderTabPanel()}
             </div>
           </>
         )}

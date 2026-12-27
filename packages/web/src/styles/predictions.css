@@ -537,3 +537,117 @@
     font-size: 24px;
   }
 }
+
+.prediction-toast-stack {
+  position: fixed;
+  z-index: 20;
+  inset: max(12px, env(safe-area-inset-top)) 16px auto;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.prediction-toast {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  font-weight: 750;
+}
+
+.prediction-toast--success {
+  color: var(--success-ink);
+  background-color: var(--success-bg);
+  border-color: var(--success-border);
+}
+
+.prediction-toast--failure {
+  color: var(--danger-ink);
+  background-color: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+
+.pick-actions .btn[aria-disabled='true'] {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.prediction-result {
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.prediction-result p,
+.prediction-result__label {
+  margin: 0;
+  font-size: 13px;
+  color: var(--soft);
+}
+
+.prediction-result__outcome {
+  font: 800 clamp(1.55rem, 3vw, 2.3rem)/1.12 var(--font-display);
+}
+
+.prediction-result .prediction-result__points,
+.leaderboard-gain {
+  color: var(--success-ink);
+  font-weight: 750;
+}
+
+.leaderboard-gain {
+  margin-inline-start: 5px;
+  font-size: 12px;
+}
+
+.leaderboard-table-wrap--demo {
+  max-block-size: 228px;
+  overflow: auto;
+}
+
+.leaderboard-table-wrap--demo .leaderboard-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.leaderboard-table-wrap--demo .leaderboard-table td,
+.leaderboard-table-wrap--demo .leaderboard-table th {
+  box-sizing: border-box;
+  block-size: 39px;
+  padding-block: 4px;
+}
+
+.leaderboard-table-wrap--demo .leaderboard-table th {
+  position: sticky;
+  inset-block-start: 0;
+  block-size: 33px;
+  z-index: 2;
+}
+
+.leaderboard-table-wrap--demo .leaderboard-table__fan {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leaderboard-table-wrap--demo .leaderboard-table__points {
+  inline-size: 79px;
+}
+
+.leaderboard-table-wrap--demo:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.predict-grid--single {
+  display: block;
+}

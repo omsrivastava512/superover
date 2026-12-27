@@ -3,12 +3,13 @@ export interface ChatMessage {
   readonly author: string;
   readonly text: string;
   readonly overLabel: string;
+  readonly deliverySeq?: number | undefined;
   readonly isCurrentFan?: boolean | undefined;
 }
 
 export type ChatFeedView = 'populated' | 'empty';
 
-export type ChatSendOutcome = 'accept' | 'sending' | 'moderated' | 'rate-limited';
+export type ChatSendOutcome = 'accept' | 'failed' | 'sending' | 'moderated' | 'rate-limited';
 
 export const CHAT_RATE_LIMIT_MAX_MESSAGES = 5;
 export const CHAT_RATE_LIMIT_WINDOW_MS = 10_000;
@@ -53,24 +54,28 @@ export function evaluateChatRateLimit(
 export const CHAT_MESSAGES_FIXTURE: readonly ChatMessage[] = [
   {
     id: 'fixture-msg-1',
+    deliverySeq: 2,
     author: 'Aarav',
     text: 'Great tight start from the seamers in the first over!',
     overLabel: '0.2',
   },
   {
     id: 'fixture-msg-2',
+    deliverySeq: 5,
     author: 'Meera',
     text: 'Shot! Timed that boundary straight down the ground.',
     overLabel: '0.4',
   },
   {
     id: 'fixture-msg-3',
+    deliverySeq: 7,
     author: 'Rohan',
     text: 'Huge wicket right after the four, this contest is heating up.',
     overLabel: '0.5',
   },
   {
     id: 'fixture-msg-4',
+    deliverySeq: 11,
     author: 'Ananya',
     text: 'Keeping an eye on the extras count, two free hits already in play.',
     overLabel: '1.1',
@@ -78,12 +83,14 @@ export const CHAT_MESSAGES_FIXTURE: readonly ChatMessage[] = [
   },
   {
     id: 'fixture-msg-5',
+    deliverySeq: 12,
     author: 'Vikram',
     text: 'Wide down leg adds another run. Pressure building on the bowler.',
     overLabel: '1.2',
   },
   {
     id: 'fixture-msg-6',
+    deliverySeq: 15,
     author: 'Kavya',
     text: 'Reckon the next over goes for 11+ if the batters keep rotating strike.',
     overLabel: '1.4',
