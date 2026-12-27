@@ -441,7 +441,7 @@ export function ChatPanel({
       id: `demo-msg-${timeline?.messages ? timeline.messages.length + 1 : nextId}`,
       author,
       text,
-      overLabel: lastDelivery?.overLabel?.replace(/ (WD|NB)$/i, '') ?? '—',
+      overLabel: lastDelivery?.overLabel?.replace(/ (WD|NB)$/i, '') ?? '-',
       deliverySeq: lastDelivery?.seq ?? (timeline ? 0 : undefined),
       isCurrentFan: true,
     };
@@ -501,7 +501,7 @@ export function ChatPanel({
                     const label = deliveryLabel(next.ball);
                     run.push(
                       <span key={next.seq} className="chat-delivery" data-delivery-seq={next.seq}>
-                        <span className="chat-delivery__over tabular-nums">{next.ball.overLabel?.replace(/ (WD|NB)$/i, '') ?? '—'}</span>
+                        <span className="chat-delivery__over tabular-nums">{next.ball.overLabel?.replace(/ (WD|NB)$/i, '') ?? '-'}</span>
                         <strong data-major={/FOUR|SIX|WICKET/.test(label)}>· {label}</strong>
                       </span>,
                     );
@@ -521,7 +521,7 @@ export function ChatPanel({
                     className={`chat-message${isSelf ? ' chat-message--self' : ''}`}
                     data-message-id={message.id}
                   >
-                    <span className="chat-message__over tabular-nums">{message.overLabel || '—'}</span>
+                    <span className="chat-message__over tabular-nums">{message.overLabel || '-'}</span>
                     <span className="chat-message__author" style={{ color: authorColor(message.author) }}>
                       {isSelf ? 'You' : message.author}
                     </span>
