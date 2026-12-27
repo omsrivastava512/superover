@@ -203,6 +203,7 @@ export function LiveSurface() {
         <Leaderboard
           isSignedIn={isSignedIn}
           fanName={fanName}
+          rankings={[]}
         />
       );
     }

@@ -116,9 +116,8 @@ describe('LiveSurface shared Redline shell, ImpactDelivery, and Leaderboard', ()
     expect(container.querySelector('.redline-demo__columns')).toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
-    expect(screen.getByTestId('leaderboard-table')).toBeInTheDocument();
-    expect(screen.getByTestId('leaderboard-table').querySelectorAll('.leaderboard-initials')).toHaveLength(10);
-    expect(screen.getByRole('region', { name: 'Match standings' })).toHaveClass('leaderboard-table-wrap--demo');
+    expect(screen.getByTestId('leaderboard-empty')).toHaveTextContent('No rankings yet');
+    expect(screen.queryByTestId('leaderboard-table')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'THE GRID.' })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
   });
