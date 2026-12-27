@@ -290,12 +290,12 @@ function PredictionTarget({
     if (!canSubmit || targetOver === null || selectedBucket === null) {
       return;
     }
-    if (submitDemoPrediction === undefined) {
-      setPredictionState('submitted');
-      return;
-    }
     if (!isArmed) {
       setArmedTargetOver(targetOver);
+      return;
+    }
+    if (submitDemoPrediction === undefined) {
+      setPredictionState('submitted');
       return;
     }
 
@@ -403,9 +403,7 @@ function PredictionTarget({
             {isSignedIn
               ? isArmed
                 ? 'Confirm to submit your pick.'
-                : submitDemoPrediction === undefined
-                  ? 'Submit to lock in your pick.'
-                  : 'Review your pick before confirming.'
+                : 'Review your pick before confirming.'
               : 'Sign in to submit your pick.'}
           </p>
         ) : null}

@@ -167,6 +167,10 @@ describe('PredictionsPanel — all 6 prediction states', () => {
     expect(submitButton).toBeEnabled();
 
     fireEvent.click(submitButton);
+    expect(screen.getByRole('button', { name: 'Confirm prediction' })).toBe(submitButton);
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+
+    fireEvent.click(submitButton);
 
     expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent('Submitted');
     expect(screen.getByTestId('prediction-submitted')).toHaveTextContent(
@@ -510,6 +514,8 @@ describe('PredictionsPanel — target-scoped state', () => {
     rerender(<PredictionsPanel {...props} legalBalls={9} />);
     expect(screen.getByLabelText('11+ runs')).toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm prediction' }));
     expect(screen.getByTestId('prediction-submitted')).toBeInTheDocument();
     rerender(<PredictionsPanel {...props} legalBalls={12} />);
     expect(screen.getByText('Runs in Over 4')).toBeInTheDocument();
@@ -575,6 +581,8 @@ describe('PredictionsPanel — match identity', () => {
     const { rerender } = render(<PredictionsPanel {...props} matchId="first" />);
     fireEvent.click(screen.getByLabelText('11+ runs'));
     fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm prediction' }));
     expect(screen.getByTestId('prediction-submitted')).toBeInTheDocument();
     rerender(<PredictionsPanel {...props} matchId="second" />);
     expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent('Open');

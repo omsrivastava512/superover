@@ -519,6 +519,7 @@ input {
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  min-height: 178px;
   margin-top: 24px;
   background-color: var(--scoreboard-bg);
   color: var(--scoreboard-text);
@@ -1764,6 +1765,7 @@ input {
   }
 
   .scoreboard {
+    min-height: 174px;
     margin-top: 13px;
     padding: 12px 13px 13px;
   }
