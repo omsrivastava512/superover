@@ -4,7 +4,7 @@ SuperOver is a mobile-first cricket match centre for the AccioJob India AI Open 
 
 ## Run locally
 
-Use Node.js 24 or later and npm. Run each command block from the repository root.
+Use Node.js 24 and npm. Run each command block from the repository root. Keep `packages/cricket-domain` and `data/` in the checkout. The backend compiles the shared scorer and reads the calibrated weights at startup.
 
 **Backend (live feed)**
 
@@ -14,15 +14,17 @@ npm ci
 npm run dev
 ```
 
-The backend listens on `http://127.0.0.1:5198` by default and starts the looping demo automatically. For a compiled run, use `npm run build` followed by `npm start`. Keep this terminal running while starting the web app in another terminal.
+For a local run, leave `DATABASE_URL` unset and use the default development environment. The backend listens on `http://127.0.0.1:5198` and starts the looping demo automatically. `npm run dev` compiles and starts the server. Keep it running while starting the web app in another terminal.
 
 | Backend environment variable | Default / purpose |
 | --- | --- |
 | `HOST` | `127.0.0.1`; listening address |
 | `PORT` | `5198`; HTTP and WebSocket port |
-| `DATA_DIR` | `packages/backend/data/`; local persistence directory |
-| `DATABASE_URL` | Server-only Supabase session pooler URI. Required in production. See [the environment example](packages/backend/.env.example). |
-| `DATABASE_CA_PEM` | Public database CA certificate in PEM format. Set this to the [Supabase CA certificate](https://supabase.com/docs/guides/database/psql) for the session pooler. |
+| `DATA_DIR` | Local JSON store directory. Defaults to `packages/backend/data/`. |
+| `DATABASE_URL` | Server-only PostgreSQL URI. Setting it selects Postgres. Render and `NODE_ENV=production` require it. |
+| `DATABASE_CA_PEM` | Public Supabase root CA in PEM format for pooler TLS verification. |
+
+The server reads process environment variables. [The backend environment example](packages/backend/.env.example) lists the Render settings. Keep database credentials out of Vite variables.
 
 **Web app**
 
@@ -32,7 +34,18 @@ npm ci
 npm run dev
 ```
 
-Open `/demo` at the local URL printed by Vite to use deterministic fixtures without credentials or environment variables. Open `/` with the backend running to watch the live match. In development the web app defaults to `http://localhost:5198` and match ID `demo`. Optional Vite configuration: `VITE_API_BASE_URL` and `VITE_MATCH_ID`. Production builds default to the page origin when no API URL is configured; cross-origin production hosting requires additional backend CORS configuration (this slice allows localhost origins only).
+Open `/` at the URL printed by Vite to watch the live match as a guest. Open `/demo` to use deterministic browser fixtures without a backend. In development, `VITE_API_BASE_URL` defaults to `http://localhost:5198` and `VITE_MATCH_ID` defaults to `demo`. If localhost resolves to IPv6, set `VITE_API_BASE_URL=http://127.0.0.1:5198` before starting Vite.
+
+Production builds default to the page origin. A same-origin proxy must forward both `/api/` requests and `/ws` upgrades. The included Vercel rewrites serve `/demo` only. The backend currently permits cross-origin HTTP requests from localhost and loopback origins only.
+
+**Demo test logins**
+
+These accounts exercise browser fixtures at `/demo`. The backend has no fan or admin login.
+
+| Fan | Email | Demo password |
+| --- | --- | --- |
+| Ananya Rao | `ananya@demo.superover.local` | `demo-pass-1` |
+| Rohan Kulkarni | `rohan@demo.superover.local` | `demo-pass-2` |
 
 To try a prediction, open **Sign in**, expand **Demo tools · Auth** below the form, and select **Use Ananya**. Sign in, return to the match, and pick a range in Predict. Select **Submit prediction**, then **Confirm prediction**. Use **Simulate over already started** in the prediction tools to exercise the rejection. Chat and Ask each have their own fixture controls.
 
@@ -57,34 +70,48 @@ The simulator uses the shared cricket domain and finalized 18-outcome probabilit
 | Interface | Behavior |
 | --- | --- |
 | `GET /api/health` | Returns `{"status":"ok"}` when healthy; HTTP 503 when unhealthy. |
+| `HEAD /api/health` | Returns the same 200 or 503 status without a body. |
 | `GET /api/matches` | Returns the match list, including `demo`. |
 | `GET /api/matches/demo/balls?since=0` | Returns persisted ball frames in ascending sequence order; the cursor is exclusive. |
 | `WS /ws?matchId=demo&since=0` | Replays persisted frames after the cursor, then streams live deliveries. |
 
-The single-instance JSON store maintains an append-only `balls.ndjson` log and a `state.json` snapshot containing the sequence watermark and active match state. The simulator persists deliveries before broadcasting, reconstructs state on restart and checks replay integrity at checkpoints. The WebSocket hub orders replay and live delivery; the web client deduplicates by sequence and derives its scoreboard from ball history.
+To check replay, read the last `seq` from the HTTP response and reconnect to `/ws?matchId=demo&since=<seq>` using that value. The first new frame should have the next sequence number. If you disconnect for several deliveries, reuse the last sequence you applied to receive the missed frames in order.
 
-The production Store uses the existing Supabase V2 schema with the `demo` counter and lease seeds, match cycles, deliveries and over summaries. Use the session pooler on port 5432 with an encoded password and no query parameters. The server verifies TLS, retains committed history and rebuilds the active score on startup.
+Local development uses an append-only `balls.ndjson` log and a `state.json` snapshot. Postgres stores the original match configuration and committed deliveries and rebuilds the active score on restart. Both paths persist before broadcasting.
 
-Configure Render with Node 24, `HOST=0.0.0.0`, the assigned `PORT`, and health check path `/api/health`. Build from the repository root with `npm --prefix packages/backend ci --include=dev && npm --prefix packages/backend run build`, and start with `npm --prefix packages/backend start`. Deployed replay and capacity verification are pending.
+### Supabase and Render
+
+The backend expects an existing V2 database. This checkout contains no schema migration. The database needs `demo` rows in `seq_counters` and `simulator_leases`, plus `match_cycles`, `deliveries` and `over_summaries`. See the [storage model](ARCHITECTURE.md#data-model) for the fields and relationships.
+
+Use the Supabase session pooler on port 5432 with a URL-encoded password and no query parameters. Supply the [Supabase root CA](https://supabase.com/docs/guides/database/psql) in `DATABASE_CA_PEM`. The server verifies TLS certificates.
+
+Set Render to Node 24, `HOST=0.0.0.0`, the assigned `PORT` and health check path `/api/health`. Use the repository root as the working directory.
+
+| Render setting | Command |
+| --- | --- |
+| Build | `npm --prefix packages/backend ci --include=dev && npm --prefix packages/backend run build` |
+| Start | `npm --prefix packages/backend start` |
 
 ### Backend verification
 
-From `packages/backend`, run:
+From `packages/backend`, build before testing so the binary test runs the current code.
 
 ```sh
 npm run typecheck
-npm test
 npm run build
+npm test
 ```
 
-The backend suite includes HTTP contracts, ordered replay/live equivalence, restart recovery, two-client reconnect convergence, 50-client local fan-out, and a binary cadence check. These are local checks, not evidence of deployed capacity.
+The suite checks HTTP contracts, ordered replay, JSON restart recovery, two-client reconnect, local fan-out to 50 clients and delivery cadence. The binary test inherits the process environment. Run it with `DATABASE_URL` unset and outside production mode to use temporary local files.
+
+[PR #16](https://github.com/omsrivastava512/superover/pull/16) reports 14 passing backend tests at `93e4a42` and a separate in-memory PGlite exercise covering rollback, restart and replay. The later `e678868` revision adds HEAD health coverage. The reported Render startup at `93e4a42` reached PostgreSQL and failed authentication (`28P01`). Hosted startup, continuous delivery, replay and the 50-client latency target still need verification.
 
 ## Feature status
 
 | Area | Status |
 | --- | --- |
 | Scoring and replay | The pure domain implements five-over innings, weighted delivery proposals, immutable scoring, closure facts, and deterministic replay of credited history. Historical IPL calibration uses a finalized 50/50 blend of opening overs 1–5 and death overs 16–20 (see `data/krikbuzz_5over_probabilities_final.json`). |
-| Scoreboard and reconnect | The live match centre loads a snapshot over HTTP, streams deliveries over WebSocket, and preserves the last confirmed score during reconnect. The fixture demo runs at `/demo`. |
+| Scoreboard and reconnect | The live route derives a score from HTTP history and resumes WebSocket delivery from the last applied sequence. A new match can inherit totals if the previous match ended in innings 1. Chase figures are unavailable. |
 | Fan features | Sign-in, predictions, leaderboard, chat, commentary, and Ask the Match use browser fixtures or scripted responses. |
 | Backend | HTTP and WebSocket feed, local JSON persistence, Supabase V2 persistence, restart recovery and looping simulator are implemented. |
 | Remaining integration | Server-side authentication, admin simulation, prediction settlement, chat moderation, AI provider integration and deployed verification remain follow-on work. |
@@ -100,3 +127,5 @@ Codex added and tested the demo prediction confirmation and restored the button-
 Antigravity assisted with the original backend core implementation; Claude reviewed the historical local implementation. ChatGPT inspected PR #10 and updated this README against its current source and configuration. This documentation update did not rerun the backend test suite.
 
 Codex added V2 persistence and verified rollback, restart, replay and local fan-out.
+
+Codex compared PRs #10 and #16 with the backend and web source, checked the live reducer against HTTP snapshot totals and updated the setup, feature status and architecture documentation.
