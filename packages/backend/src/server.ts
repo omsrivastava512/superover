@@ -28,6 +28,7 @@ export const systemClock: Clock = {
 export interface BackendServerOptions {
   readonly dataDir?: string | undefined;
   readonly databaseUrl?: string | undefined;
+  readonly databaseCa?: string | undefined;
   readonly port?: number | undefined;
   readonly host?: string | undefined;
   readonly matchId?: string | undefined;
@@ -79,7 +80,7 @@ export async function createBackendServer(
   const validMatchIds = new Set<string>([matchId]);
   const store = options.databaseUrl === undefined
     ? new JsonFileStore(dataDir)
-    : await PostgresStore.open(matchId, options.databaseUrl);
+    : await PostgresStore.open(matchId, options.databaseUrl, options.databaseCa);
   const wsHub = new WsHub({ store, validMatchIds });
 
   const simulator = new MatchSimulator({
@@ -181,6 +182,7 @@ if (isDirectEntry) {
     host,
     dataDir,
     databaseUrl,
+    databaseCa: process.env.DATABASE_CA_PEM,
   }).catch((error: unknown) => {
     if (!databaseUrl) throw error;
     const code = error instanceof Error && 'code' in error ? error.code : 'startup';

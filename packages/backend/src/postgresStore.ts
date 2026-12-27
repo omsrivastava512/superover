@@ -85,14 +85,14 @@ export class PostgresStore implements Store {
     private readonly readers: Pool,
   ) {}
 
-  static async open(matchId: string, connectionString: string): Promise<PostgresStore> {
+  static async open(matchId: string, connectionString: string, ca?: string): Promise<PostgresStore> {
     const url = new URL(connectionString);
     if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.search || !url.password) {
       throw new Error('Use a PostgreSQL connection URL with a password and no query parameters');
     }
     const options = {
       connectionString,
-      ssl: { rejectUnauthorized: true },
+      ssl: { rejectUnauthorized: true, ...(ca ? { ca } : {}) },
       connectionTimeoutMillis: 5000,
       statement_timeout: 5000,
       query_timeout: 8000,

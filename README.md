@@ -22,6 +22,7 @@ The backend listens on `http://127.0.0.1:5198` by default and starts the looping
 | `PORT` | `5198`; HTTP and WebSocket port |
 | `DATA_DIR` | `packages/backend/data/`; local persistence directory |
 | `DATABASE_URL` | Server-only Supabase session pooler URI. Required in production. See [the environment example](packages/backend/.env.example). |
+| `DATABASE_CA_PEM` | Public database CA certificate in PEM format. Set this to the [Supabase CA certificate](https://supabase.com/docs/guides/database/psql) for the session pooler. |
 
 **Web app**
 
