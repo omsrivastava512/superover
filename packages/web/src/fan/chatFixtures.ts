@@ -71,7 +71,7 @@ export const CHAT_MESSAGES_FIXTURE: readonly ChatMessage[] = [
   },
   {
     id: 'fixture-msg-4',
-    author: 'Ananya Demo',
+    author: 'Ananya',
     text: 'Keeping an eye on the extras count, two free hits already in play.',
     overLabel: '1.1',
     isCurrentFan: true,
@@ -95,7 +95,7 @@ export const CHAT_EMPTY_FIXTURE: readonly ChatMessage[] = [];
 export const CHAT_SCRIPTED_RESPONSES = {
   sending: 'Sending message…',
   moderated:
-    'Message blocked by demo moderation (scripted HTTP 422 outcome). Please keep chat respectful.',
+    'Message blocked by moderation. Please keep chat respectful.',
   'rate-limited':
-    'Rate limit reached: demo 5 messages per 10 seconds (scripted HTTP 429 outcome). Wait before sending again.',
+    'Rate limit reached: 5 messages per 10 seconds. Wait before sending again.',
 } as const;

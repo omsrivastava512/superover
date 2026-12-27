@@ -13,10 +13,10 @@ afterEach(() => {
 });
 
 describe('ChatPanel feed and guest access', () => {
-  it('renders populated synthetic messages in an ordered list with demo badge', () => {
-    render(<ChatPanel isSignedIn={true} fanName="Ananya Demo" onRequestAuth={vi.fn()} />);
+  it('renders populated synthetic messages in an ordered list without a demo badge', () => {
+    render(<ChatPanel isSignedIn={true} fanName="Ananya" onRequestAuth={vi.fn()} />);
 
-    expect(screen.getByText('Demo / synthetic chat')).toBeInTheDocument();
+    expect(screen.queryByText('Demo / synthetic chat')).not.toBeInTheDocument();
 
     const list = screen.getByTestId('chat-list');
     expect(list.tagName).toBe('OL');
@@ -25,58 +25,23 @@ describe('ChatPanel feed and guest access', () => {
     expect(items).toHaveLength(CHAT_MESSAGES_FIXTURE.length);
     expect(items[0]).toHaveTextContent('Aarav');
     expect(items[0]).toHaveTextContent('O.B 0.2');
-    expect(items[3]).toHaveTextContent('Ananya Demo');
+    expect(items[3]).toHaveTextContent('Ananya');
     expect(items[3]).toHaveTextContent('(You)');
   });
 
-  it('toggles between populated Messages and Empty state with aria-pressed', () => {
-    render(<ChatPanel isSignedIn={false} onRequestAuth={vi.fn()} />);
+  it('renders the empty feed preview without demo toggle controls', () => {
+    render(
+      <ChatPanel
+        isSignedIn={false}
+        onRequestAuth={vi.fn()}
+        previewFeedView="empty"
+      />,
+    );
 
-    const messagesButton = screen.getByRole('button', { name: 'Messages' });
-    const emptyButton = screen.getByRole('button', { name: 'Empty' });
-
-    expect(messagesButton).toHaveAttribute('aria-pressed', 'true');
-    expect(emptyButton).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByTestId('chat-list')).toBeInTheDocument();
-
-    expect(screen.getByTestId('chat-count')).toHaveTextContent('6 messages');
-
-    fireEvent.click(emptyButton);
-
-    expect(messagesButton).toHaveAttribute('aria-pressed', 'false');
-    expect(emptyButton).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Messages' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('chat-list')).not.toBeInTheDocument();
     expect(screen.getByTestId('chat-empty')).toHaveTextContent('No chat messages yet');
     expect(screen.getByTestId('chat-count')).toHaveTextContent('0 messages');
-
-    fireEvent.click(messagesButton);
-    expect(screen.getByTestId('chat-list')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-count')).toHaveTextContent('6 messages');
-  });
-
-  it('marks the selected Next send outcome button with aria-pressed', () => {
-    render(<ChatPanel isSignedIn={false} onRequestAuth={vi.fn()} />);
-
-    const acceptButton = screen.getByRole('button', { name: 'Accept' });
-    const sendingButton = screen.getByRole('button', { name: 'Sending' });
-    const moderatedButton = screen.getByRole('button', {
-      name: 'Moderation blocked (422)',
-    });
-    const rateLimitedButton = screen.getByRole('button', {
-      name: 'Rate limited (429)',
-    });
-
-    expect(acceptButton).toHaveAttribute('aria-pressed', 'true');
-    expect(sendingButton).toHaveAttribute('aria-pressed', 'false');
-    expect(moderatedButton).toHaveAttribute('aria-pressed', 'false');
-    expect(rateLimitedButton).toHaveAttribute('aria-pressed', 'false');
-
-    fireEvent.click(sendingButton);
-
-    expect(acceptButton).toHaveAttribute('aria-pressed', 'false');
-    expect(sendingButton).toHaveAttribute('aria-pressed', 'true');
-    expect(moderatedButton).toHaveAttribute('aria-pressed', 'false');
-    expect(rateLimitedButton).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('keeps messages visible for guests and calls onRequestAuth when Sign in to chat is clicked', () => {
@@ -88,7 +53,8 @@ describe('ChatPanel feed and guest access', () => {
     expect(within(list).queryByText('(You)')).not.toBeInTheDocument();
 
     const guestPrompt = screen.getByTestId('chat-guest-prompt');
-    expect(guestPrompt).toHaveTextContent('I02');
+    expect(guestPrompt).toHaveTextContent('Sign in to post');
+    expect(guestPrompt).not.toHaveTextContent('I02');
 
     const signInButton = screen.getByRole('button', { name: 'Sign in to chat' });
     fireEvent.click(signInButton);
@@ -119,7 +85,7 @@ describe('ChatPanel signed-in composer', () => {
     expect(appended).toHaveTextContent(xssPayload);
     expect(list.querySelector('img')).toBeNull();
     expect(input).toHaveValue('');
-    expect(screen.getByRole('status')).toHaveTextContent('Demo / scripted outcome');
+    expect(screen.getByRole('status')).toHaveTextContent('Message posted');
   });
 
   it('validates empty and whitespace-only submissions with accessible error attributes', () => {
@@ -145,14 +111,18 @@ describe('ChatPanel signed-in composer', () => {
   });
 
   it('shows sending feedback, disables Send, and resets when cancelled or outcome changes', () => {
-    render(<ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />);
+    const { rerender } = render(
+      <ChatPanel
+        isSignedIn={true}
+        fanName="Priya Demo"
+        onRequestAuth={vi.fn()}
+        sendOutcome="sending"
+      />,
+    );
 
-    const sendingButton = screen.getByRole('button', { name: 'Sending' });
-    const acceptButton = screen.getByRole('button', { name: 'Accept' });
     const input = screen.getByLabelText('Message');
     const sendButton = screen.getByRole('button', { name: /^Send$/ });
 
-    fireEvent.click(sendingButton);
     fireEvent.change(input, { target: { value: 'Testing pending state' } });
     fireEvent.click(sendButton);
 
@@ -162,10 +132,6 @@ describe('ChatPanel signed-in composer', () => {
       CHAT_MESSAGES_FIXTURE.length,
     );
 
-    fireEvent.click(sendingButton);
-    expect(sendButton).toBeDisabled();
-    expect(screen.getByRole('status')).toHaveTextContent(CHAT_SCRIPTED_RESPONSES.sending);
-
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(sendButton).not.toBeDisabled();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -173,25 +139,47 @@ describe('ChatPanel signed-in composer', () => {
     fireEvent.click(sendButton);
     expect(sendButton).toBeDisabled();
 
-    fireEvent.click(acceptButton);
+    rerender(
+      <ChatPanel
+        isSignedIn={true}
+        fanName="Priya Demo"
+        onRequestAuth={vi.fn()}
+        sendOutcome="accept"
+      />,
+    );
     expect(sendButton).not.toBeDisabled();
   });
 
   it('clears sending state if the user signs out while sending', () => {
     const { rerender } = render(
-      <ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />,
+      <ChatPanel
+        isSignedIn={true}
+        fanName="Priya Demo"
+        onRequestAuth={vi.fn()}
+        sendOutcome="sending"
+      />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sending' }));
     fireEvent.change(screen.getByLabelText('Message'), {
       target: { value: 'Pending draft' },
     });
     fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
     expect(screen.getByRole('button', { name: /^Send$/ })).toBeDisabled();
 
-    rerender(<ChatPanel isSignedIn={false} onRequestAuth={vi.fn()} />);
     rerender(
-      <ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />,
+      <ChatPanel
+        isSignedIn={false}
+        onRequestAuth={vi.fn()}
+        sendOutcome="sending"
+      />,
+    );
+    rerender(
+      <ChatPanel
+        isSignedIn={true}
+        fanName="Priya Demo"
+        onRequestAuth={vi.fn()}
+        sendOutcome="sending"
+      />,
     );
 
     expect(screen.getByRole('button', { name: /^Send$/ })).not.toBeDisabled();
@@ -199,35 +187,45 @@ describe('ChatPanel signed-in composer', () => {
   });
 
   it('shows HTTP 422 moderation alert without adding message to the feed', () => {
-    render(<ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />);
+    render(
+      <ChatPanel
+        isSignedIn={true}
+        fanName="Priya Demo"
+        onRequestAuth={vi.fn()}
+        sendOutcome="moderated"
+      />,
+    );
 
     const input = screen.getByLabelText('Message');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Moderation blocked (422)' }));
     fireEvent.change(input, { target: { value: 'Blocked demo message' } });
     fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(CHAT_SCRIPTED_RESPONSES.moderated);
-    expect(alert).toHaveTextContent('Demo / scripted outcome');
+    expect(alert).toHaveTextContent('Message was not added to the feed.');
     expect(screen.queryByText('Blocked demo message')).not.toBeInTheDocument();
     expect(within(screen.getByTestId('chat-list')).getAllByRole('listitem')).toHaveLength(
       CHAT_MESSAGES_FIXTURE.length,
     );
   });
 
-  it('shows HTTP 429 rate-limit alert noting open D12 policy without adding message to the feed', () => {
-    render(<ChatPanel isSignedIn={true} fanName="Priya Demo" onRequestAuth={vi.fn()} />);
+  it('shows HTTP 429 rate-limit alert without adding message to the feed', () => {
+    render(
+      <ChatPanel
+        isSignedIn={true}
+        fanName="Priya Demo"
+        onRequestAuth={vi.fn()}
+        sendOutcome="rate-limited"
+      />,
+    );
 
     const input = screen.getByLabelText('Message');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Rate limited (429)' }));
     fireEvent.change(input, { target: { value: 'Rate limited message' } });
     fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(CHAT_SCRIPTED_RESPONSES['rate-limited']);
-    expect(alert).toHaveTextContent('D12');
+    expect(alert).toHaveTextContent('Wait before retrying.');
     expect(screen.queryByText('Rate limited message')).not.toBeInTheDocument();
     expect(within(screen.getByTestId('chat-list')).getAllByRole('listitem')).toHaveLength(
       CHAT_MESSAGES_FIXTURE.length,

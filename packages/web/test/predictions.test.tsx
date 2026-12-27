@@ -13,24 +13,20 @@ afterEach(() => {
 });
 
 describe('PredictionsPanel — buckets and next-over context', () => {
-  it('renders demo/synthetic fixture banner, context notes, and all 3 published buckets inside an accessible fieldset', () => {
+  it('renders next-over context and all 3 published buckets inside an accessible fieldset', () => {
     render(
       <PredictionsPanel
         isSignedIn
-        fanName="Ananya Demo"
+        fanName="Ananya"
         onRequestAuth={vi.fn()}
-        currentOver={2}
+        legalBalls={8}
         matchId="m-demo-1"
       />,
     );
 
     expect(screen.getByText(/Innings 1 · Target: Over 3 · Match m-demo-1/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Demo tools & registry notes'));
-    expect(screen.getByTestId('demo-fixture-banner')).toHaveTextContent(
-      /Demo \/ synthetic fixture/i,
-    );
-    expect(screen.getByText(/D07/)).toBeInTheDocument();
-    expect(screen.getAllByText(/D08/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('Demo tools & registry notes')).not.toBeInTheDocument();
+    expect(screen.queryByText(/D08/)).not.toBeInTheDocument();
 
     const fieldset = screen.getByRole('group', { name: 'Predict runs in Over 3' });
     expect(fieldset.tagName).toBe('FIELDSET');
@@ -51,9 +47,8 @@ describe('PredictionsPanel — buckets and next-over context', () => {
 
 describe('PredictionsPanel — all 6 prediction states', () => {
   it('demonstrates open, selected, submitting, submitted, locked, and rejected states with text badges', () => {
-    render(<PredictionsPanel isSignedIn onRequestAuth={vi.fn()} />);
+    const { rerender } = render(<PredictionsPanel isSignedIn onRequestAuth={vi.fn()} />);
 
-    fireEvent.click(screen.getByText('Demo tools & registry notes'));
     const badge = screen.getByTestId('prediction-status-badge');
     const submitButton = screen.getByRole('button', { name: 'Submit prediction' });
 
@@ -62,13 +57,19 @@ describe('PredictionsPanel — all 6 prediction states', () => {
     expect(submitButton).toBeDisabled();
 
     // 2. selected
-    fireEvent.click(screen.getByRole('button', { name: 'Selected' }));
-    expect(badge).toHaveTextContent('Ready to submit');
-    expect(submitButton).toBeEnabled();
+    rerender(
+      <PredictionsPanel isSignedIn onRequestAuth={vi.fn()} previewState="selected" />,
+    );
+    expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent(
+      'Ready to submit',
+    );
+    expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeEnabled();
 
     // 3. submitting
-    fireEvent.click(screen.getByRole('button', { name: 'Submitting' }));
-    expect(badge).toHaveTextContent('Submitting');
+    rerender(
+      <PredictionsPanel isSignedIn onRequestAuth={vi.fn()} previewState="submitting" />,
+    );
+    expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent('Submitting');
     expect(screen.getByTestId('prediction-submitting')).toHaveTextContent(
       'Submitting prediction…',
     );
@@ -78,8 +79,10 @@ describe('PredictionsPanel — all 6 prediction states', () => {
     }
 
     // 4. submitted
-    fireEvent.click(screen.getByRole('button', { name: 'Submitted' }));
-    expect(badge).toHaveTextContent('Submitted');
+    rerender(
+      <PredictionsPanel isSignedIn onRequestAuth={vi.fn()} previewState="submitted" />,
+    );
+    expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent('Submitted');
     expect(screen.getByTestId('prediction-submitted')).toHaveTextContent(
       /Accepted pick:.*6–10 runs/,
     );
@@ -91,8 +94,10 @@ describe('PredictionsPanel — all 6 prediction states', () => {
     }
 
     // 5. locked
-    fireEvent.click(screen.getByRole('button', { name: 'Locked' }));
-    expect(badge).toHaveTextContent('Locked');
+    rerender(
+      <PredictionsPanel isSignedIn onRequestAuth={vi.fn()} previewState="locked" />,
+    );
+    expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent('Locked');
     expect(screen.getByTestId('prediction-locked')).toHaveTextContent(/wide or no-ball/i);
     const lockedBucket = screen.getByLabelText('6–10 runs').closest('label');
     expect(lockedBucket).not.toHaveClass('bucket--accepted');
@@ -101,8 +106,10 @@ describe('PredictionsPanel — all 6 prediction states', () => {
     }
 
     // 6. rejected
-    fireEvent.click(screen.getByRole('button', { name: 'Rejected' }));
-    expect(badge).toHaveTextContent('Rejected');
+    rerender(
+      <PredictionsPanel isSignedIn onRequestAuth={vi.fn()} previewState="rejected" />,
+    );
+    expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent('Rejected');
     expect(screen.getByTestId('prediction-rejected')).toHaveAttribute('role', 'alert');
     expect(screen.getByTestId('prediction-rejected')).toHaveTextContent(
       /Prediction rejected/i,
@@ -110,7 +117,7 @@ describe('PredictionsPanel — all 6 prediction states', () => {
   });
 
   it('transitions signed-in fan interactively from open -> selected -> submitted', () => {
-    render(<PredictionsPanel isSignedIn fanName="Ananya Demo" onRequestAuth={vi.fn()} />);
+    render(<PredictionsPanel isSignedIn fanName="Ananya" onRequestAuth={vi.fn()} />);
 
     const submitButton = screen.getByRole('button', { name: 'Submit prediction' });
     expect(submitButton).toBeDisabled();
@@ -133,8 +140,72 @@ describe('PredictionsPanel — all 6 prediction states', () => {
   });
 });
 
+describe('Demo prediction confirmation', () => {
+  it('arms the same button, requires reconfirmation after a bucket change, and shows the accepted bucket', async () => {
+    const submitDemoPrediction = vi.fn().mockResolvedValue('accepted');
+    render(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={8}
+        matchId="demo"
+        submitDemoPrediction={submitDemoPrediction}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText('0–5 runs'));
+    const button = screen.getByRole('button', { name: 'Submit prediction' });
+    button.focus();
+    fireEvent.click(button);
+    expect(screen.getByRole('button', { name: 'Confirm prediction' })).toBe(button);
+    expect(button).toHaveFocus();
+    expect(submitDemoPrediction).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText('11+ runs'));
+    expect(button).toHaveAccessibleName('Submit prediction');
+    fireEvent.click(button);
+    expect(button).toHaveAccessibleName('Confirm prediction');
+    expect(submitDemoPrediction).not.toHaveBeenCalled();
+
+    fireEvent.click(button);
+    expect(submitDemoPrediction).toHaveBeenCalledExactlyOnceWith(3, '11+');
+    expect(button).toHaveAccessibleName('Submitting prediction…');
+    expect(button).toBeDisabled();
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+
+    expect(await screen.findByTestId('prediction-submitted')).toHaveTextContent(
+      /Prediction logged.*11\+ runs/,
+    );
+  });
+
+  it('ends submission with an over-started alert and prevents another pick', async () => {
+    const submitDemoPrediction = vi.fn().mockResolvedValue('over-started');
+    render(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={8}
+        matchId="demo"
+        submitDemoPrediction={submitDemoPrediction}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText('6–10 runs'));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm prediction' }));
+    expect(screen.getByTestId('prediction-submitting')).toBeInTheDocument();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Over already started.');
+    expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent('Locked');
+    expect(screen.queryByTestId('prediction-submitting')).not.toBeInTheDocument();
+    expect(screen.queryByText('Prediction logged')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Prediction closed' })).toBeDisabled();
+    expect(screen.getByLabelText('6–10 runs')).toBeDisabled();
+  });
+});
+
 describe('PredictionsPanel — guest prompt', () => {
-  it('shows a single Sign in to submit prediction CTA calling onRequestAuth while allowing demo state inspection', () => {
+  it('shows a single Sign in to submit prediction CTA calling onRequestAuth', () => {
     const onRequestAuth = vi.fn();
     render(<PredictionsPanel isSignedIn={false} onRequestAuth={onRequestAuth} />);
 
@@ -156,14 +227,6 @@ describe('PredictionsPanel — guest prompt', () => {
     fireEvent.click(screen.getByLabelText('0–5 runs'));
     expect(within(actions!).getAllByRole('button')).toHaveLength(1);
 
-    // Guest can still inspect other demo states inside Demo tools disclosure
-    fireEvent.click(screen.getByText('Demo tools & registry notes'));
-    fireEvent.click(screen.getByRole('button', { name: 'Locked' }));
-    expect(screen.getByTestId('prediction-locked')).toBeInTheDocument();
-    expect(within(actions!).getAllByRole('button')).toHaveLength(1);
-    expect(actionButtons[0]).toHaveTextContent('Sign in to submit prediction');
-
-    // Prediction rules disclosure toggles open cleanly
     const rulesSummary = screen.getByText('Prediction rules');
     const rulesDetails = rulesSummary.closest('details');
     expect(rulesDetails).not.toBeNull();
@@ -176,22 +239,32 @@ describe('PredictionsPanel — guest prompt', () => {
     expect(within(table).queryByText(/\(You\)/)).not.toBeInTheDocument();
     expect(table.querySelector('.leaderboard-table__row--current')).toBeNull();
   });
+
+  it('keeps the guest CTA while a locked preview is shown', () => {
+    render(
+      <PredictionsPanel
+        isSignedIn={false}
+        onRequestAuth={vi.fn()}
+        previewState="locked"
+      />,
+    );
+
+    expect(screen.getByTestId('prediction-locked')).toBeInTheDocument();
+    const prompt = screen.getByTestId('guest-prompt');
+    const actions = prompt.closest<HTMLElement>('.pick-actions');
+    expect(within(actions!).getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Sign in to submit prediction' })).toBeInTheDocument();
+  });
 });
 
 describe('PredictionsPanel — leaderboard views', () => {
-  it('renders populated leaderboard with semantic table, supplied ranks/points, (You) marker, and toggles to empty state', () => {
+  it('renders populated leaderboard with semantic table, supplied ranks/points, (You) marker, and empty state', () => {
     expect(LEADERBOARD_FIXTURE_EMPTY).toHaveLength(0);
 
-    render(<PredictionsPanel isSignedIn onRequestAuth={vi.fn()} />);
-
-    fireEvent.click(screen.getByText('Demo tools & registry notes'));
-    const populatedBtn = screen.getByRole('button', { name: 'Populated' });
-    const emptyBtn = screen.getByRole('button', { name: 'Empty' });
-    expect(populatedBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(emptyBtn).toHaveAttribute('aria-pressed', 'false');
+    const { rerender } = render(<PredictionsPanel isSignedIn onRequestAuth={vi.fn()} />);
 
     const table = screen.getByTestId('leaderboard-table');
-    expect(table.querySelector('caption')).toHaveTextContent(/Demo match leaderboard/i);
+    expect(table.querySelector('caption')).toHaveTextContent(/Match leaderboard/i);
 
     const headers = within(table).getAllByRole('columnheader');
     expect(headers.map((header) => header.textContent)).toEqual([
@@ -221,17 +294,174 @@ describe('PredictionsPanel — leaderboard views', () => {
       expect(cells[2]).toHaveTextContent(String(entry.points));
     });
 
-    const demoDisclosure = screen.getByText('Demo tools & registry notes').closest('details');
-    expect(demoDisclosure).not.toBeNull();
-    expect(within(demoDisclosure!).getByText(/tie-breaking/i)).toHaveTextContent(/P07/);
-
-    // Toggle to empty view
-    fireEvent.click(emptyBtn);
-    expect(emptyBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(populatedBtn).toHaveAttribute('aria-pressed', 'false');
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        previewLeaderboardView="empty"
+      />,
+    );
     expect(screen.getByTestId('leaderboard-empty')).toHaveTextContent(
       'No rankings yet',
     );
     expect(screen.queryByTestId('leaderboard-table')).not.toBeInTheDocument();
+  });
+});
+
+describe('PredictionsPanel — target-over calculation and innings-complete guard', () => {
+  it('renders the correct upcoming target over for legalBalls counts including final-over and completion boundaries', () => {
+    const cases: Array<[number, number | null, string?]> = [
+      [0, 2],
+      [1, 2],
+      [5, 2],
+      [6, 3],
+      [8, 3],
+      [12, 4],
+      [18, 5],
+      [23, 5],
+      [24, null, 'Final over in progress'],
+      [29, null, 'Final over in progress'],
+      [30, null, 'Innings complete'],
+      [31, null, 'Innings complete'],
+    ];
+
+    for (const [legalBalls, expectedOver, expectedClosedHeading] of cases) {
+      const { unmount } = render(
+        <PredictionsPanel
+          isSignedIn
+          onRequestAuth={vi.fn()}
+          legalBalls={legalBalls}
+        />,
+      );
+
+      if (expectedOver === null) {
+        expect(screen.getByText(expectedClosedHeading!)).toBeInTheDocument();
+        expect(screen.queryByTestId('prediction-status-badge')).not.toBeInTheDocument();
+        expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+      } else {
+        expect(screen.getByText(/Runs in Over/)).toHaveTextContent(
+          `Runs in Over ${expectedOver}`,
+        );
+      }
+
+      unmount();
+    }
+  });
+
+  it('shows Innings complete cleanly without leaking Open badge, stale prompts, or Over - copy', () => {
+    const { rerender } = render(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={30}
+      />,
+    );
+
+    expect(screen.getByText('Innings complete')).toBeInTheDocument();
+    expect(
+      screen.getByText('All overs are complete. No more predictions this innings.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('prediction-status-badge')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Choose a range to prepare your prediction/i),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Submit prediction' })).not.toBeInTheDocument();
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={30}
+        previewState="selected"
+      />,
+    );
+    expect(screen.queryByText(/Submit to lock in your pick/i)).not.toBeInTheDocument();
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={30}
+        previewState="submitted"
+      />,
+    );
+    expect(screen.getByTestId('prediction-submitted')).toHaveTextContent(
+      'Your pick is final.',
+    );
+    expect(screen.getByTestId('prediction-submitted')).not.toHaveTextContent('Over -');
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={30}
+        previewState="locked"
+      />,
+    );
+    expect(screen.getByTestId('prediction-locked')).toHaveTextContent(
+      'Picks are closed for this innings.',
+    );
+    expect(screen.getByTestId('prediction-locked')).not.toHaveTextContent('Over -');
+  });
+
+  it('closes predictions when all out (wickets >= 10) before 30 balls', () => {
+    render(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={12}
+        wickets={10}
+      />,
+    );
+
+    expect(screen.getByText('Innings complete')).toBeInTheDocument();
+    expect(
+      screen.getByText('All out. No more predictions this innings.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('prediction-status-badge')).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  });
+
+  it('handles non-finite inputs and currentOver >= 5 without rendering Over NaN or Over 6', () => {
+    const { rerender } = render(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        legalBalls={Number.NaN}
+      />,
+    );
+    expect(screen.getByText('Prediction unavailable')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Over NaN');
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        currentOver={Number.NaN}
+      />,
+    );
+    expect(screen.getByText('Prediction unavailable')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Over NaN');
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        currentOver={5}
+      />,
+    );
+    expect(screen.getByText('Final over in progress')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Over 6');
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        currentOver={6}
+      />,
+    );
+    expect(screen.getByText('Final over in progress')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Over 6');
   });
 });

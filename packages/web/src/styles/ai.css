@@ -67,11 +67,6 @@
   color: var(--accent-crimson-ink);
 }
 
-.btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 /* Commentary list */
 .commentary-list {
   list-style: none;
