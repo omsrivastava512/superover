@@ -18,9 +18,14 @@ function clampLegalBalls(value: number): number {
   return Math.min(Math.floor(value), TOTAL_LEGAL_BALLS);
 }
 
-/** Balls remaining in the current innings (always non-negative, max 30). */
+/** Whether the wicket limit has ended the innings. */
+function isAllOut(wickets: number): boolean {
+  return Number.isFinite(wickets) && Math.floor(wickets) >= ALL_OUT_WICKETS;
+}
+
+/** Playable balls remaining in the current innings (always non-negative, max 30). */
 export function computeBallsRemaining(state: ScoreboardState): number {
-  return TOTAL_LEGAL_BALLS - clampLegalBalls(state.legalBalls);
+  return isAllOut(state.wickets) ? 0 : TOTAL_LEGAL_BALLS - clampLegalBalls(state.legalBalls);
 }
 
 /** Current run rate (runs per over), or null when unavailable or invalid. */
@@ -36,13 +41,17 @@ export function computeCurrentRunRate(state: ScoreboardState): number | null {
 }
 
 /**
- * Projected total at innings completion, or null when no legal ball has been bowled
- * or runs is invalid. Uses exact integer ceiling arithmetic for integer run totals
+ * Projected total at innings completion, or the final score when all out.
+ * Returns null for invalid runs or an ongoing innings without legal deliveries.
+ * Uses exact integer ceiling arithmetic for integer run totals
  * to avoid IEEE-754 rounding errors (e.g. Math.ceil((31 / 30) * 30) === 32).
  */
 export function computeProjectedTotal(state: ScoreboardState): number | null {
   if (!Number.isFinite(state.runs) || state.runs < 0) {
     return null;
+  }
+  if (isAllOut(state.wickets)) {
+    return state.runs;
   }
   const balls = clampLegalBalls(state.legalBalls);
   if (balls === 0) {
@@ -131,7 +140,7 @@ export function getNextTargetOver(
 ): number | null {
   if (
     wickets !== undefined &&
-    (!Number.isFinite(wickets) || wickets < 0 || Math.floor(wickets) >= ALL_OUT_WICKETS)
+    (!Number.isFinite(wickets) || wickets < 0 || isAllOut(wickets))
   ) {
     return null;
   }

@@ -1,3 +1,4 @@
+import { retainBallHistory } from './ball-history';
 import type {
   BallFrame,
   BallRow,
@@ -295,9 +296,10 @@ export function scoreboardReducer(
         }
       }
 
-      const normalizedBalls = Array.from(bySeq.values())
-        .sort((a, b) => a.seq - b.seq)
-        .slice(-MAX_BALL_ROWS);
+      const normalizedBalls = retainBallHistory(
+        Array.from(bySeq.values()).sort((a, b) => a.seq - b.seq),
+        MAX_BALL_ROWS,
+      );
 
       return {
         ...state,
@@ -375,7 +377,7 @@ export function scoreboardReducer(
         legalBalls,
         lastAppliedCursor: cursor,
         pendingFrames: nextPending,
-        balls: [...state.balls, ...appliedRows].slice(-MAX_BALL_ROWS),
+        balls: retainBallHistory([...state.balls, ...appliedRows], MAX_BALL_ROWS),
       };
     }
 

@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
+import { initialScoreboardState, scoreboardReducer } from '../src/reducer';
 import { BallFeed, filterCurrentOverBalls } from '../src/components/BallFeed';
 import {
   createLiveTransport,
@@ -265,5 +266,50 @@ describe('Production live commentary and cue gating', () => {
       '10',
       '11',
     ]);
+  });
+});
+
+describe('bounded live over history', () => {
+  const frames = [
+    makeBall(1, { overLabel: '0.1' }),
+    makeBall(2),
+    ...Array.from({ length: 24 }, (_, i) =>
+      makeBall(i + 3, { deliveryType: i % 2 === 0 ? 'wide' : 'no-ball' }),
+    ),
+    makeBall(27),
+  ];
+
+  it('preserves the over anchor when loading a truncated live snapshot', () => {
+    const snapshot = deriveSnapshotFromBalls('demo', frames);
+    expect(snapshot.balls).toHaveLength(20);
+    expect(snapshot.balls[0]?.overLabel).toBe('0.2 NB');
+    const state = scoreboardReducer(initialScoreboardState(), { type: 'SNAPSHOT_LOADED', snapshot });
+    const { container } = render(<BallFeed state={state} disableCommentary />);
+    expect(screen.getByRole('heading', { name: 'Over 1' })).toBeInTheDocument();
+    expect(container.querySelector('.latest__over')).toHaveTextContent('O.B 0.3');
+  });
+
+  it('preserves context through repeated trims and a buffered delivery drain', () => {
+    let state = scoreboardReducer(initialScoreboardState(), {
+      type: 'SNAPSHOT_LOADED',
+      snapshot: deriveSnapshotFromBalls('demo', frames.slice(0, 2)),
+    });
+    for (const frame of frames.slice(2, -2)) {
+      state = scoreboardReducer(state, { type: 'BALL_RECEIVED', frame });
+    }
+    state = scoreboardReducer(state, { type: 'BALL_RECEIVED', frame: frames[26]! });
+    state = scoreboardReducer(state, { type: 'BALL_RECEIVED', frame: frames[25]! });
+    expect(state.balls).toHaveLength(20);
+    expect(state.balls[0]?.overLabel).toBe('0.2 NB');
+    expect(state.lastAppliedCursor).toBe(27);
+    expect(state.legalBalls).toBe(3);
+    const { container } = render(<BallFeed state={state} disableCommentary />);
+    expect(container.querySelector('.latest__over')).toHaveTextContent('O.B 0.3');
+  });
+
+  it('does not invent an anchor for unlabeled history', () => {
+    const snapshot = deriveSnapshotFromBalls('demo', Array.from({ length: 25 }, (_, i) => makeBall(i + 1)));
+    expect(snapshot.balls).toHaveLength(20);
+    expect(snapshot.balls[0]?.overLabel).toBeUndefined();
   });
 });

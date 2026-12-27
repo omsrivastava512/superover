@@ -8,9 +8,7 @@ import { PredictionsPanel } from '../components/PredictionsPanel';
 import { Scoreboard } from '../components/Scoreboard';
 import {
   createLiveTransport,
-  DEFAULT_API_BASE_URL,
-  DEFAULT_LIVE_MATCH_ID,
-  type LiveTransportOptions,
+  resolveLiveTransportOptions,
 } from '../live-transport';
 import { createMatchConnection, createSeededRng } from '../connection';
 import { GUEST_SESSION, type FanSession } from '../fan/authFixtures';
@@ -71,9 +69,11 @@ export function LiveSurface() {
     readonly controller: ReturnType<typeof createMatchConnection>;
   } | null>(null);
 
-  const transportConfig = useMemo<LiveTransportOptions>(() => ({
-    apiBaseUrl: DEFAULT_API_BASE_URL,
-    matchId: DEFAULT_LIVE_MATCH_ID,
+  const transportConfig = useMemo(() => resolveLiveTransportOptions({
+    apiBaseUrl: import.meta.env.VITE_API_BASE_URL,
+    matchId: import.meta.env.VITE_MATCH_ID,
+    development: import.meta.env.DEV,
+    origin: window.location.origin,
   }), []);
 
   useLayoutEffect(() => {
