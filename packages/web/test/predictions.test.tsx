@@ -275,6 +275,7 @@ describe('PredictionsPanel — guest prompt', () => {
     expect(rulesDetails).toHaveAttribute('open');
 
     // Guest leaderboard omits (You) marker and current-fan highlight
+    render(<Leaderboard isSignedIn={false} />);
     const table = screen.getByTestId('leaderboard-table');
     expect(within(table).queryByText(/\(You\)/)).not.toBeInTheDocument();
     expect(table.querySelector('.leaderboard-table__row--current')).toBeNull();
@@ -301,7 +302,7 @@ describe('PredictionsPanel — leaderboard views', () => {
   it('renders populated leaderboard with semantic table, supplied ranks/points, (You) marker, and empty state', () => {
     expect(LEADERBOARD_FIXTURE_EMPTY).toHaveLength(0);
 
-    const { rerender } = render(<PredictionsPanel isSignedIn onRequestAuth={vi.fn()} />);
+    const { rerender } = render(<Leaderboard isSignedIn />);
 
     const table = screen.getByTestId('leaderboard-table');
     expect(table.querySelector('caption')).toHaveTextContent(/Match leaderboard/i);
@@ -334,13 +335,7 @@ describe('PredictionsPanel — leaderboard views', () => {
       expect(cells[2]).toHaveTextContent(String(entry.points));
     });
 
-    rerender(
-      <PredictionsPanel
-        isSignedIn
-        onRequestAuth={vi.fn()}
-        previewLeaderboardView="empty"
-      />,
-    );
+    rerender(<Leaderboard isSignedIn view="empty" />);
     expect(screen.getByTestId('leaderboard-empty')).toHaveTextContent(
       'No rankings yet',
     );

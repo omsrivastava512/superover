@@ -1,6 +1,5 @@
 import { useId, useState } from 'react';
 import type { DemoResult } from '../demo/predictionTimeline';
-import { Leaderboard } from './Leaderboard';
 import {
   NEXT_OVER_CONTEXT,
   PREDICTION_BUCKETS,
@@ -126,7 +125,7 @@ export function PredictionsPanel(props: PredictionsPanelProps) {
 
   return (
     <div className="predict-view" data-testid="predictions-panel">
-      <div className={demo === undefined ? 'predict-grid' : 'predict-grid predict-grid--single'}>
+      <div className="predict-grid predict-grid--single">
         <section className="pick" aria-label="Next-over prediction">
           <PredictionTarget
             key={JSON.stringify([matchId, targetOver])}
@@ -154,10 +153,6 @@ export function PredictionsPanel(props: PredictionsPanelProps) {
                   <li>{demo === undefined ? '10 points for the exact range.' : '10 points for an exact pick, 3 for an adjacent range.'}</li>
                 </ul>
               </details>
-              <p className="lock-rule">
-                Locks on the first delivery, including a wide or no-ball. Accepted picks
-                are final.
-              </p>
             </>
           ) : null}
           {demo?.result && (
@@ -183,9 +178,6 @@ export function PredictionsPanel(props: PredictionsPanelProps) {
             </div>
           )}
         </section>
-        {demo === undefined && (
-          <Leaderboard isSignedIn={props.isSignedIn} fanName={props.fanName} view={props.previewLeaderboardView} />
-        )}
       </div>
     </div>
   );

@@ -228,11 +228,39 @@
 }
 
 .redline-demo .pick {
-  padding: clamp(12px, 2vw, 20px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: clamp(16px, 2.5vw, 22px);
+}
+
+.redline-demo .pick__form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .redline-demo .bucket-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.redline-demo .pick-feedback {
+  margin: 0;
+}
+
+.redline-demo .pick-actions {
+  margin-top: 2px;
+}
+
+.redline-demo .pick-actions__guest {
+  display: block;
+  inline-size: 100%;
+}
+
+.redline-demo .rules {
+  margin-top: 2px;
 }
 
 .redline-demo .bucket {
@@ -487,6 +515,28 @@
   border-block-start: 0;
 }
 
+.redline-demo .leaderboard-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.redline-demo .leaderboard-status {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: #19191b;
+  color: #d8d5d5;
+  font-size: 12px;
+}
+
+.redline-demo .leaderboard-controls__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .redline-demo .leaderboard-gain {
   margin-inline: 0 6px;
   white-space: nowrap;
@@ -615,5 +665,36 @@
 
 .redline-demo .demo--floating .demo__section + .demo__section,
 .redline-demo .demo--floating .demo__registry {
-  margin-top: 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, .08);
+}
+
+.redline-demo .demo--floating details.demo__section > summary.demo__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 2px 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.redline-demo .demo--floating details.demo__section > summary.demo__heading::-webkit-details-marker {
+  display: none;
+}
+
+.redline-demo .demo--floating details.demo__section > summary.demo__heading::after {
+  content: '+';
+  font-size: 14px;
+  line-height: 1;
+  color: var(--redline-muted);
+}
+
+.redline-demo .demo--floating details.demo__section[open] > summary.demo__heading {
+  margin-bottom: 10px;
+}
+
+.redline-demo .demo--floating details.demo__section[open] > summary.demo__heading::after {
+  content: '−';
 }
