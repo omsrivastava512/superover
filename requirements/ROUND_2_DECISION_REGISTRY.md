@@ -235,7 +235,7 @@ Step 2 D01–D15 in original order. Every default below awaits approval. Check D
 
 **Decision** — Pending.
 
-**Batch 4–6 discussion update** — Guests, fans and admins may read the scoreboard, leaderboard and fan chat; predictions, chat posting and Ask are authenticated-fan-only; simulation admin-only; server-side enforcement. Whether guests may access AI commentary is deferred pending architecture and cost. Evaluator admin credential delivery is still I02. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
+**Batch 4–6 discussion update** — Guests, fans and admins may read the scoreboard, leaderboard and fan chat; predictions, chat posting and Ask are authenticated-fan-only; simulation admin-only; server-side enforcement. Whether guests may access AI commentary is deferred pending architecture and cost. Evaluator admin credential delivery is still I02. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)* **Update 27 Dec 2026 IST:** admins also have fan capabilities (I01).
 
 **Discussion** — Public match viewing, scores, commentary, history, subscription and leaderboard. Require fan login for predictions, chat posting and Ask. Anonymous Ask is unresolved.
 
@@ -491,7 +491,9 @@ Brief contract lines 47–55 and M1 · AC01–AC06, AC55 · Research U1–U2 and
 
 ### I01 · RESOLVED · Can admins participate as fans?
 
-**Decision** — Authenticated fans alone may submit predictions, post chat and use Ask; admins may view public match content but may not participate in fan-only writes as admins. The simulation endpoint is admin-only. Enforce authorization server-side. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
+**Decision** — Admins have all fan capabilities, including predictions, chat posting and Ask. This overrides the 23 December restriction. Simulation stays admin-only and authorization is enforced server-side. *(Entrant-approved M1 decision, recorded 27 Dec 2026 IST)*
+
+**Earlier decision (history)** — Authenticated fans alone may submit predictions, post chat and use Ask; admins may view public match content but may not participate in fan-only writes as admins. The simulation endpoint is admin-only. Enforce authorization server-side. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Decide separately for predictions, chat and Ask. Private admin provisioning and standard fan signup avoid public self-promotion.
 
@@ -499,29 +501,35 @@ Brief contract lines 47–55 and M1 · AC01–AC06, AC55 · Research U1–U2 and
 
 **Decision** — Pending.
 
-**Batch 4–6 discussion update** — Guests, fans and admins may read fan chat. Authenticated fans alone post messages. Secure provisioning and delivery of evaluator admin credentials remain unresolved; do not publish privileged credentials without an approved policy. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
+**Batch 4–6 discussion update** — Guests, fans and admins may read fan chat. Authenticated fans alone post messages. Secure provisioning and delivery of evaluator admin credentials remain unresolved; do not publish privileged credentials without an approved policy. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)* **Update 27 Dec 2026 IST:** admins may also post (I01).
 
 **Discussion** — Decide visitor chat access, synthetic test fan logins and safe judge access to admin functions without publishing privileged credentials.
 
-### I03 · OPEN · What account validation applies?
+### I03 · RESOLVED · What account validation applies?
 
-**Decision** — Pending.
+**Decision** — Email is trimmed and lowercased; a duplicate signup is rejected. Name must be non-empty after trimming. Signup password needs at least six characters and cannot be all whitespace. Login failures are generic. Per process, per 15 minutes: signup allows 5 attempts per client and 3 per email, login 20 per client and 5 per email. *(Entrant-approved M1 decision, recorded 27 Dec 2026 IST)*
+
+**Earlier decision (history)** — Pending.
 
 **Batch 4–6 discussion update** — Defer account validation rules, including email normalization and uniqueness, name/password requirements and invalid-login details, until the technology-stack discussion. Mandatory signup/login contract remains binding. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Choose email normalization, duplicate handling, name and password bounds, invalid-login responses and abuse limits. Immediate bearer issuance must work for both signup and login.
 
-### I04 · OPEN · Who manages identity and passwords?
+### I04 · RESOLVED · Who manages identity and passwords?
 
-**Decision** — Pending.
+**Decision** — Supabase Auth manages identity and passwords. The Node.js backend handles application logic and the public.users profile. *(Entrant-approved M1 decision, recorded 27 Dec 2026 IST)*
+
+**Earlier decision (history)** — Pending.
 
 **Batch 4–6 discussion update** — Defer identity ownership until stack selection. Consider hybrid Supabase-managed PostgreSQL and potentially Supabase Auth, with Node.js handling application-specific logic, versus self-managed identity. Neither a provider nor an identity architecture is approved. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
 **Discussion** — Compare managed authentication with local verification. Research suggests Argon2id for local credentials, bounded hash work and benchmarking during live traffic.
 
-### I05 · OPEN · How do sessions expire or lose privileges?
+### I05 · RESOLVED · How do sessions expire or lose privileges?
 
-**Decision** — Pending.
+**Decision** — The backend returns only the access token; the user logs in again after expiry. Every protected request verifies the token with Supabase and checks its expiry, the active session and the current role. Logout behaviour and browser token storage are not covered by this decision. *(Entrant-approved M1 decision, recorded 27 Dec 2026 IST)*
+
+**Earlier decision (history)** — Pending.
 
 **Batch 4–6 discussion update** — Defer session management, bearer/token lifecycle, expiry, refresh/re-login, revocation and storage choices until the technology-stack decision. No specific JWT lifetime or auth provider approved. *(Entrant-supplied Batch 4–6 updates, recorded 23 Dec 2026 IST)*
 
@@ -939,7 +947,7 @@ Step 2 AC01–AC58 · Brief lines 78–114 and FAQ · Research E1–E3 · Runboo
 
 **Decision** — Adopt a hybrid contract-testing strategy: define independent tests for the explicitly published organizer interfaces and approved behaviors first, then supplement them as product/architecture choices and implementation are resolved. The entrant originally provisionally approved the approach during 6A.8 and subsequently explicitly approved it without requiring immediate implementation or immediate focus. Prioritize the isolated cricket domain first; API contract test implementation can be a subsequent workstream. *(Entrant, 23 Dec 2026 IST, Batch 6A.8)*
 
-**Boundary and rationale** — Independent contract tests check externally observable behavior rather than internals of a framework. Preserve all required routes, request/response fields, JSON shapes, bearer/role behavior and socket path, increasing sequence and ordered reconnect replay (I06–I10 and the brief). Examples: exact healthy JSON with 200; abusive chat 422; fan denied access to simulation; history with since=10 returns only later deliveries; socket reconnect after 10 receives missed deliveries in order before live. Do not prematurely hard-code unresolved details (e.g. adjacent scoring D08, auth/identity I03–I05, admin endpoint success semantics D14, prediction identities and boundary windows P01–P03, unprescribed response fields). Implementation-first-only and a full premature contract suite were alternatives; the hybrid preserves independence while deferring unsettled policies. Some tests cannot execute until the service exists. No backend stack, test runner or new dependency selected, no parallel API contract work authorized now, and no overlap with V12's isolated scoring verification.
+**Boundary and rationale** — Independent contract tests check externally observable behavior rather than internals of a framework. Preserve all required routes, request/response fields, JSON shapes, bearer/role behavior and socket path, increasing sequence and ordered reconnect replay (I06–I10 and the brief). Examples: exact healthy JSON with 200; abusive chat 422; fan denied access to simulation; history with since=10 returns only later deliveries; socket reconnect after 10 receives missed deliveries in order before live. Do not prematurely hard-code unresolved details (e.g. adjacent scoring D08, auth/identity I03–I05, admin endpoint success semantics D14, prediction identities and boundary windows P01–P03, unprescribed response fields). Implementation-first-only and a full premature contract suite were alternatives; the hybrid preserves independence while deferring unsettled policies. Some tests cannot execute until the service exists. No backend stack, test runner or new dependency selected, no parallel API contract work authorized now, and no overlap with V12's isolated scoring verification. **Update 27 Dec 2026 IST:** I03–I05 are now resolved.
 
 ### V14 · RESOLVED · How should the isolated domain implementation and independent verification work be divided?
 
@@ -1111,7 +1119,7 @@ The audit's additional test cases are tracked under V12 as coverage candidates; 
 | 2 · Timing and recovery · D04–D05, S07–S08, W01–W02, W07 | RESOLVED D04/S07/S08: 2.7 seconds (2.5 if needed), immediate transitions, resume last durable delivery without invented backlog, single simulator advancer. D05 and W01/W02/W07 remain OPEN. | History visibility vs durable replay retention and cursor/sequence policies still need resolution; neither tick target guarantees live compliance. |
 | 3 · Predictions · D06–D10, P03–P07 | RESOLVED D06/D07/D09/D10/P04–P06: ordinary windows open at preceding over start; immutable picks; atomic first-delivery lock; idempotent retries; settle every started over once on actual runs including extras, void only unstarted targets; independent per-match leaderboards. | OPEN D08 (adjacent points), P03 (boundary windows), P07 (ranking), D05 (history). |
 | 4 · Prediction identity · P01–P02 | OPEN. Entrant prefers unique internal match IDs and conventional innings 1/2; continuous wire innings numbering or an additional match/window identifier remain alternatives. | Bare identical delayed requests cannot distinguish matches without extra identity. No new required fields or final numbering policy approved. |
-| 5 · Access and simulation · D11, D14, I01–I10 | APPROVED public score/leaderboard/chat reads, authenticated fan predictions/posts/Ask, admin-only simulation and server-side authorization. I06–I10 resolved for contract, 422, health, testing/docs and basic security. | OPEN guest AI commentary and evaluator admin credential delivery; I03–I05 deferred until stack, including possible Supabase/Node hybrid. D14 effect awaits independent Claude assessment; advancing one delivery is tentative. |
+| 5 · Access and simulation · D11, D14, I01–I10 | APPROVED public score/leaderboard/chat reads, authenticated fan predictions/posts/Ask, admin-only simulation and server-side authorization. I06–I10 resolved for contract, 422, health, testing/docs and basic security. | OPEN guest AI commentary and evaluator admin credential delivery; I03–I05 deferred until stack, including possible Supabase/Node hybrid (resolved 27 Dec 2026; admins also gained fan capabilities under I01). D14 effect awaits independent Claude assessment; advancing one delivery is tentative. |
 | 6 · Chat · D12, C01–C02 | Five admitted attempts per fan per match across tabs in a rolling ten seconds. Expire at ten seconds. Limit first with 429, moderate admitted text, return 422 for abuse. Count blocks and timeouts. | Counting published messages alone is friendlier during outages but leaves repeated model calls less bounded. The brief fixes 422 for abuse and does not specify mixed-error priority. |
 | 7 · AI behaviour · D13, A07–A09 | Recover one validated line per ball asynchronously. Answer current-game stats from stored facts, including ties. Refuse unknowns. Withhold unmoderated text. Report service failure separately from refusal or abuse. | A limited question set reduces coverage but makes incorrect numbers easier to detect. No model is selected. |
 | 8 · Scope and feasibility · D15, V01, T02, T08–T10 | Defer optional features. Retain AC01–AC58 with the evidence distinctions above. Keep runtime and provider selection pending. Choose a zero-cost constraint or name a planning ceiling for a later feasibility review. | The research estimate of about USD 42.83 assumes two full months of specified base charges and 42 days of commentary. It excludes traffic, taxes, retries and interactive AI. No sustainable free route, paid eligibility, account capacity or approved budget has been established. |
