@@ -117,6 +117,8 @@ describe('LiveSurface shared Redline shell, ImpactDelivery, and Leaderboard', ()
 
     fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
     expect(screen.getByTestId('leaderboard-table')).toBeInTheDocument();
+    expect(screen.getByTestId('leaderboard-table').querySelectorAll('.leaderboard-initials')).toHaveLength(10);
+    expect(screen.getByRole('region', { name: 'Match standings' })).toHaveClass('leaderboard-table-wrap--demo');
     expect(screen.queryByRole('heading', { name: 'THE GRID.' })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
   });

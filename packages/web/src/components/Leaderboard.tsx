@@ -102,9 +102,9 @@ export function Leaderboard({
     ? withPreviewRank(baseRows, previewRank, fanName)
     : baseRows;
   const effectiveIsSignedIn = isSignedIn || previewRank !== null;
-  const pinnedFan = rankings === undefined && previewRank === null
-    ? undefined
-    : leaderboardRows.find((row) => row.isCurrentFan && row.rank > 5);
+  const pinnedFan = effectiveIsSignedIn
+    ? leaderboardRows.find((row) => row.isCurrentFan && row.rank > 5)
+    : undefined;
   const displayedRows = pinnedFan === undefined
     ? leaderboardRows
     : [...leaderboardRows.filter((row) => row !== pinnedFan), pinnedFan];
@@ -122,11 +122,11 @@ export function Leaderboard({
         </div>
       ) : (
         <div
-          ref={rankings === undefined ? undefined : leaderboardRef}
-          className={`leaderboard-table-wrap${rankings === undefined ? '' : ' leaderboard-table-wrap--demo'}${pinnedFan === undefined ? '' : ' leaderboard-table-wrap--pinned'}`}
-          tabIndex={rankings === undefined ? undefined : 0}
-          role={rankings === undefined ? undefined : 'region'}
-          aria-label={rankings === undefined ? undefined : 'Match standings'}
+          ref={leaderboardRef}
+          className={`leaderboard-table-wrap leaderboard-table-wrap--demo${pinnedFan === undefined ? '' : ' leaderboard-table-wrap--pinned'}`}
+          tabIndex={0}
+          role="region"
+          aria-label="Match standings"
         >
           <table className="leaderboard-table" data-testid="leaderboard-table">
             <caption className="sr-only">Match leaderboard</caption>
@@ -147,18 +147,18 @@ export function Leaderboard({
               {displayedRows.map((entry) => {
                 const isYou = effectiveIsSignedIn && entry.isCurrentFan === true;
                 const displayName = isYou && fanName ? fanName : entry.fanName;
-                const fanId = 'fanId' in entry ? String(entry.fanId) : undefined;
-                const gain = fanId === undefined ? undefined : pointsGains?.get(fanId);
+                const fanId = 'fanId' in entry ? String(entry.fanId) : `fixture-${entry.fanName}`;
+                const gain = pointsGains?.get(fanId);
                 const pinned = entry === pinnedFan;
                 const rowClass = isYou
                   ? `leaderboard-table__row--current${pinned ? ' leaderboard-table__row--pinned' : ''}`
                   : undefined;
                 return (
                   <tr
-                    key={fanId ?? `${entry.rank}-${entry.fanName}`}
+                    key={fanId}
                     className={rowClass}
                     data-rank={entry.rank}
-                    ref={fanId === undefined ? undefined : (row) => {
+                    ref={(row) => {
                       if (row) {
                         rowNodes.current.set(fanId, row);
                       } else {
@@ -170,11 +170,9 @@ export function Leaderboard({
                       {entry.rank}
                     </td>
                     <td className="leaderboard-table__fan">
-                      {rankings !== undefined && (
-                        <span className="leaderboard-initials" aria-hidden="true">
-                          {displayName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}
-                        </span>
-                      )}
+                      <span className="leaderboard-initials" aria-hidden="true">
+                        {displayName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}
+                      </span>
                       <span className="leaderboard-fan-name">{displayName}</span>
                       {isYou ? (
                         <span className="leaderboard-you-marker"> (You)</span>
