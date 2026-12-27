@@ -9,6 +9,7 @@ import {
   ImpactDelivery,
   type BoundaryVariant,
 } from '../components/ImpactDelivery';
+import { Leaderboard } from '../components/Leaderboard';
 import { PredictionsPanel } from '../components/PredictionsPanel';
 import { Scoreboard } from '../components/Scoreboard';
 import '../styles/redline.css';
@@ -133,7 +134,7 @@ export function LiveSurface() {
   const isSignedIn = session.status === 'signed-in';
   const fanName = session.status === 'signed-in' ? session.user.name : undefined;
 
-  const layout = useMatchCentreLayout('feed');
+  const layout = useMatchCentreLayout('feed', true);
 
   const predictionsPanelNode = (
     <PredictionsPanel
@@ -183,6 +184,14 @@ export function LiveSurface() {
         <AskPanel
           isSignedIn={isSignedIn}
           onRequestAuth={handleOpenAuth}
+        />
+      );
+    }
+    if (activeTab === 'leaderboard') {
+      return (
+        <Leaderboard
+          isSignedIn={isSignedIn}
+          fanName={fanName}
         />
       );
     }
@@ -425,35 +434,22 @@ export function LiveSurface() {
                           ? 'Predict'
                           : tab === 'chat'
                             ? 'Chat'
-                            : 'Ask'}
+                            : tab === 'ask'
+                              ? 'Ask'
+                              : 'Leaderboard'}
                     </button>
                   );
                 })}
               </div>
             </nav>
 
-            <div className={layout.isDesktop ? 'match-centre-grid' : undefined}>
-              <div
-                id={layout.tabPanelId}
-                role="tabpanel"
-                aria-labelledby={layout.activeTabButtonId}
-                className={
-                  layout.isDesktop
-                    ? 'match-centre-panel match-centre-grid__main'
-                    : 'match-centre-panel'
-                }
-              >
-                {renderTabPanel()}
-              </div>
-
-              {layout.isDesktop ? (
-                <aside
-                  className="match-centre-sidebar"
-                  aria-label="Predictions"
-                >
-                  {predictionsPanelNode}
-                </aside>
-              ) : null}
+            <div
+              id={layout.tabPanelId}
+              role="tabpanel"
+              aria-labelledby={layout.activeTabButtonId}
+              className="match-centre-panel"
+            >
+              {renderTabPanel()}
             </div>
           </>
         )}

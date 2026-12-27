@@ -13,9 +13,6 @@ const MOBILE_TABS: readonly MatchCentreTab[] = [
 
 const DEMO_TABS: readonly MatchCentreTab[] = [...MOBILE_TABS, 'leaderboard'];
 
-const DESKTOP_TABS: readonly MatchCentreTab[] = ['feed', 'chat', 'ask'];
-const DEMO_DESKTOP_TABS: readonly MatchCentreTab[] = [...DESKTOP_TABS, 'leaderboard'];
-
 function getInitialDesktop(): boolean {
   if (
     typeof window === 'undefined' ||
@@ -50,9 +47,7 @@ export function useMatchCentreLayout(
 ): UseMatchCentreLayoutResult {
   const navBaseId = useId();
   const [isDesktop, setIsDesktop] = useState<boolean>(getInitialDesktop);
-  const [activeTab, setActiveTabRaw] = useState<MatchCentreTab>(() =>
-    getInitialDesktop() && initialTab === 'predictions' ? 'feed' : initialTab,
-  );
+  const [activeTab, setActiveTabRaw] = useState<MatchCentreTab>(initialTab);
 
   useEffect(() => {
     if (
@@ -67,9 +62,6 @@ export function useMatchCentreLayout(
       const mql = window.matchMedia(`(min-width: ${DESKTOP_BREAKPOINT}px)`);
       const applyMatch = (matches: boolean) => {
         setIsDesktop(matches);
-        if (matches) {
-          setActiveTabRaw((prev) => (prev === 'predictions' ? 'feed' : prev));
-        }
       };
 
       applyMatch(mql.matches);
@@ -86,22 +78,13 @@ export function useMatchCentreLayout(
     }
   }, []);
 
-  const setActiveTab = useCallback(
-    (tab: MatchCentreTab) => {
-      if (tab === 'predictions' && isDesktop) {
-        return;
-      }
-      setActiveTabRaw(tab);
-    },
-    [isDesktop],
-  );
+  const setActiveTab = useCallback((tab: MatchCentreTab) => {
+    setActiveTabRaw(tab);
+  }, []);
 
-  const effectiveActiveTab =
-    isDesktop && activeTab === 'predictions' ? 'feed' : activeTab;
+  const effectiveActiveTab = activeTab;
 
-  const visibleTabs = isDesktop
-    ? (includeLeaderboard ? DEMO_DESKTOP_TABS : DESKTOP_TABS)
-    : (includeLeaderboard ? DEMO_TABS : MOBILE_TABS);
+  const visibleTabs = includeLeaderboard ? DEMO_TABS : MOBILE_TABS;
 
   const tabPanelId = `${navBaseId}-panel`;
   const activeTabButtonId = `${navBaseId}-tab-${effectiveActiveTab}`;

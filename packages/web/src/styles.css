@@ -423,6 +423,9 @@ input {
 /* ─── MASTHEAD ──────────────────────────────────────── */
 
 .mast {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   background-color: var(--surface);
   border-bottom: 1px solid var(--border);
 }

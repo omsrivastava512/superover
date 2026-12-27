@@ -33,7 +33,7 @@ describe('Fixture broadcast demo', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
     expect(screen.getByRole('region', { name: 'Last delivery' })).toBe(impact);
-    expect(screen.getByRole('heading', { name: 'THE GRID.' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Leaderboard' })).toBeInTheDocument();
   });
 
   it('can select each boundary variant and treats extras separately from bat runs', () => {

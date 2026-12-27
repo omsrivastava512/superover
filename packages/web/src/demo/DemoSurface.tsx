@@ -852,22 +852,21 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
               </div>
             </nav>
 
-            <div className={layout.isDesktop && activeTab !== 'leaderboard' ? 'redline-demo__columns' : undefined}>
+            <div>
               {activeTab !== 'predictions' && (
                 <div id={layout.tabPanelId} role="tabpanel" aria-labelledby={layout.activeTabButtonId} className="match-centre-panel">
                   {renderTabPanel()}
                 </div>
               )}
-              <aside
-                hidden={layout.isDesktop ? activeTab === 'leaderboard' : activeTab !== 'predictions'}
-                className="redline-demo__predictions"
+              <div
+                hidden={activeTab !== 'predictions'}
                 id={activeTab === 'predictions' ? layout.tabPanelId : undefined}
                 role={activeTab === 'predictions' ? 'tabpanel' : undefined}
                 aria-labelledby={activeTab === 'predictions' ? layout.activeTabButtonId : undefined}
-                aria-label={layout.isDesktop ? 'Predictions' : undefined}
+                className="match-centre-panel"
               >
                 {predictionsPanelNode}
-              </aside>
+              </div>
             </div>
 
             {activeTab === 'feed' ? (

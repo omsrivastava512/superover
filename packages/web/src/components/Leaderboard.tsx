@@ -66,11 +66,6 @@ export function Leaderboard({ isSignedIn, fanName, view = 'populated', rankings,
     : [...leaderboardRows.filter((row) => row !== pinnedFan), pinnedFan];
   return (
     <section className="leaderboard" aria-label="Leaderboard">
-      <div className="leaderboard__head">
-        <h3 className="leaderboard__title">{rankings === undefined ? 'Leaderboard' : 'THE GRID.'}</h3>
-        {rankings === undefined && <p className="leaderboard__sub">Match standings</p>}
-      </div>
-
       {view === 'empty' || leaderboardRows.length === 0 ? (
         <div
           className="standings-empty"
