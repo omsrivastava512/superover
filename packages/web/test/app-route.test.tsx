@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
 
@@ -14,6 +14,7 @@ afterEach(() => {
   window.history.replaceState({}, '', '/');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('App routing', () => {
@@ -40,5 +41,74 @@ describe('App routing', () => {
     });
     expect(screen.queryByText('Demo tools')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Commit Next Ball' })).toBeNull();
+  });
+
+  it('uses backend login, remains a guest on 401, and displays the verified role', async () => {
+    const apiBaseUrl = 'https://api.example.test';
+    const email = 'admin@example.test';
+    const password = 'example-passphrase';
+    const admin = { id: 'admin-id', email, name: 'Verified Admin', role: 'admin' };
+    vi.stubEnv('VITE_API_BASE_URL', apiBaseUrl);
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    let accepted = false;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (url === `${apiBaseUrl}/api/auth/login`) {
+        return accepted
+          ? Response.json({ token: 'test-access-token', user: admin })
+          : Response.json({ error: 'Invalid credentials' }, { status: 401 });
+      }
+      return Response.json({ balls: [] });
+    });
+
+    render(<App route={{ route: 'production', isDemo: false }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } });
+    fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: password } });
+    const workspace = within(screen.getByTestId('auth-workspace'));
+    fireEvent.click(workspace.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or passphrase');
+    expect(screen.queryByTestId('auth-signed-in')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(`${apiBaseUrl}/api/auth/login`, expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }));
+
+    accepted = true;
+    fireEvent.click(workspace.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByTestId('auth-signed-in')).toHaveTextContent('Verified Admin');
+    expect(screen.getByTestId('auth-role-badge')).toHaveTextContent('Role: admin');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(screen.queryByTestId('auth-signed-in')).not.toBeInTheDocument();
+  });
+
+  it('uses backend signup and fails closed when the response has no token', async () => {
+    const apiBaseUrl = 'https://api.example.test';
+    const name = 'New Fan';
+    const email = 'fan@example.test';
+    const password = 'example-passphrase';
+    vi.stubEnv('VITE_API_BASE_URL', apiBaseUrl);
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (url === `${apiBaseUrl}/api/auth/signup`) {
+        return Response.json({ user: { id: 'fan-id', email, name, role: 'fan' } }, { status: 201 });
+      }
+      return Response.json({ balls: [] });
+    });
+
+    render(<App route={{ route: 'production', isDemo: false }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Sign up' }));
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } });
+    fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: password } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Authentication is unavailable');
+    expect(screen.queryByTestId('auth-signed-in')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(`${apiBaseUrl}/api/auth/signup`, expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ name, email, password }),
+    }));
   });
 });
