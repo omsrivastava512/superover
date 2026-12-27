@@ -555,7 +555,7 @@ describe('PredictionsPanel — accessible status and stable disclosure', () => {
   it('keeps the missing-data explanation descriptive without adding a second live status region', () => {
     const { container } = render(
       <>
-        <ConnectionBadge connectionStatus="connected" loadStatus="loaded" />
+        <ConnectionBadge connectionStatus="connected" loadStatus="ready" />
         <PredictionsPanel
           isSignedIn
           onRequestAuth={vi.fn()}
