@@ -2,10 +2,10 @@ import { request as httpRequest } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { seededRng } from '../src/domain.js';
 import { createBackendServer, type RunningBackendServer } from '../src/server.js';
-import type { BallFrame, Clock } from '../src/types.js';
+import type { BallFrame, Clock, PersistedBall, Store } from '../src/types.js';
 
 const tempDirs: string[] = [];
 const runningServers: RunningBackendServer[] = [];
@@ -165,7 +165,7 @@ describe('HTTP contract (brief, DLOG-007, DLOG-009, DLOG-010, DLOG-014, I08)', (
     // Commit 5 balls
     for (let i = 0; i < 5; i++) {
       clock.nowMs += 2700;
-      server.simulator.step();
+      await server.simulator.step();
     }
 
     // since=0 returns full history ascending
@@ -219,6 +219,43 @@ describe('HTTP contract (brief, DLOG-007, DLOG-009, DLOG-010, DLOG-014, I08)', (
     expect((await fetch(`${server.baseUrl}/api/health`)).status).toBe(200);
   });
 
+  it('supports bodyless HEAD health checks with GET-equivalent status and route scope', async () => {
+    const clock = makeManualClock(10_000);
+    const server = await createBackendServer({
+      dataDir: makeTempDir(),
+      port: 0,
+      rng: seededRng(103),
+      clock,
+      autoSchedule: false,
+      tickIntervalMs: 2700,
+      stallThresholdTicks: 2,
+    });
+    runningServers.push(server);
+
+    const assertHealthHead = async (status: number) => {
+      const response = await fetch(`${server.baseUrl}/api/health`, { method: 'HEAD' });
+      expect(response.status).toBe(status);
+      expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(await response.text()).toBe('');
+    };
+
+    await assertHealthHead(200);
+    clock.nowMs = 10_000 + 2700 * 3 - 1;
+    await assertHealthHead(200);
+    clock.nowMs += 1;
+    await assertHealthHead(503);
+
+    await server.simulator.step();
+    await assertHealthHead(200);
+
+    server.store.setAvailableForTest(false);
+    await assertHealthHead(503);
+
+    const unsupported = await fetch(`${server.baseUrl}/api/matches`, { method: 'HEAD' });
+    expect(unsupported.status).toBe(404);
+    expect(await unsupported.text()).toBe('');
+  });
+
   it('returns 503 on stall (>= 2 consecutive missed ticks) and when store is unavailable (I08, DLOG-014)', async () => {
     const clock = makeManualClock(10_000);
     const server = await createBackendServer({
@@ -243,7 +280,7 @@ describe('HTTP contract (brief, DLOG-007, DLOG-009, DLOG-010, DLOG-014, I08)', (
     expect(await stalledRes.json()).toEqual({ status: 'error', error: 'simulator stalled' });
 
     // Stepping recovers progress timestamp -> 200
-    server.simulator.step();
+    await server.simulator.step();
     expect((await fetch(`${server.baseUrl}/api/health`)).status).toBe(200);
 
     // Store unavailable -> 503
@@ -255,6 +292,47 @@ describe('HTTP contract (brief, DLOG-007, DLOG-009, DLOG-010, DLOG-014, I08)', (
 });
 
 describe('WebSocket replay, byte-identity, restart-seed, 2-client convergence, and 50-client fan-out', () => {
+  it('holds live deliveries during a delayed history read and publishes only after commit', async () => {
+    const server = await createBackendServer({
+      dataDir: makeTempDir(),
+      port: 0,
+      rng: seededRng(61),
+      autoSchedule: false,
+    });
+    runningServers.push(server);
+    await server.simulator.step();
+    const history = server.store.getBallsSince('demo', 0);
+    let markRead!: () => void;
+    const read = new Promise<void>((resolve) => { markRead = resolve; });
+    let resume!: (balls: readonly PersistedBall[]) => void;
+    const delayed = new Promise<readonly PersistedBall[]>((resolve) => { resume = resolve; });
+    const store: Store = server.store;
+    const getBalls = vi.spyOn(store, 'getBallsSince');
+    getBalls.mockImplementationOnce(() => {
+      markRead();
+      return delayed;
+    });
+    const client = await connectNativeWs(`${server.wsUrl}?matchId=demo&since=0`);
+    await read;
+    await server.simulator.step();
+    resume(history);
+    await client.waitForCount(2);
+    expect(client.frames.map((frame) => frame.seq)).toEqual([1, 2]);
+
+    let rejectWrite!: (error: Error) => void;
+    const write = new Promise<void>((_, reject) => { rejectWrite = reject; });
+    vi.spyOn(store, 'commitBall').mockImplementationOnce(() => write);
+    const pending = server.simulator.step();
+    await expect(server.simulator.step()).rejects.toThrow('already in progress');
+    rejectWrite(new Error('Rolled back'));
+    await expect(pending).rejects.toThrow('Rolled back');
+    expect(server.store.getWatermark()).toBe(2);
+    await server.simulator.step();
+    await client.waitForCount(3);
+    expect(client.frames.map((frame) => frame.seq)).toEqual([1, 2, 3]);
+    client.close();
+  });
+
   it('closes cleanly for unknown matchId or invalid since cursor', async () => {
     const server = await createBackendServer({
       dataDir: makeTempDir(),
@@ -282,7 +360,7 @@ describe('WebSocket replay, byte-identity, restart-seed, 2-client convergence, a
 
     const liveClient = await connectNativeWs(`${server.wsUrl}?matchId=demo&since=0`);
     for (let i = 0; i < 6; i++) {
-      server.simulator.step();
+      await server.simulator.step();
     }
     await liveClient.waitForCount(6);
 
@@ -293,8 +371,8 @@ describe('WebSocket replay, byte-identity, restart-seed, 2-client convergence, a
     expect(replayClient.frames.map((f) => f.seq)).toEqual([1, 2, 3, 4, 5, 6]);
 
     // Step 2 more balls and confirm replay client transitions cleanly into live
-    server.simulator.step();
-    server.simulator.step();
+    await server.simulator.step();
+    await server.simulator.step();
     await liveClient.waitForCount(8);
     await replayClient.waitForCount(8);
 
@@ -313,7 +391,7 @@ describe('WebSocket replay, byte-identity, restart-seed, 2-client convergence, a
       autoSchedule: false,
     });
     for (let i = 0; i < 8; i++) {
-      first.simulator.step();
+      await first.simulator.step();
     }
     const tossBefore = {
       tossWinner: first.simulator.getActiveCycle()!.config.tossWinner,
@@ -338,7 +416,7 @@ describe('WebSocket replay, byte-identity, restart-seed, 2-client convergence, a
     };
     expect(tossAfter).toEqual(tossBefore);
 
-    const nextBall = second.simulator.step();
+    const nextBall = await second.simulator.step();
     expect(nextBall.seq).toBe(9);
 
     const res = await fetch(`${second.baseUrl}/api/matches/demo/balls?since=0`);
@@ -360,7 +438,7 @@ describe('WebSocket replay, byte-identity, restart-seed, 2-client convergence, a
     });
     runningServers.push(third);
     expect(third.store.getWatermark()).toBe(9);
-    expect(third.simulator.step().seq).toBe(10);
+    expect((await third.simulator.step()).seq).toBe(10);
   });
 
   it('converges two reconnecting real WS clients with different cursors', async () => {
@@ -375,26 +453,26 @@ describe('WebSocket replay, byte-identity, restart-seed, 2-client convergence, a
     const clientA = await connectNativeWs(`${server.wsUrl}?matchId=demo&since=0`);
     const clientB = await connectNativeWs(`${server.wsUrl}?matchId=demo&since=0`);
 
-    for (let i = 0; i < 4; i++) server.simulator.step();
+    for (let i = 0; i < 4; i++) await server.simulator.step();
     await clientA.waitForCount(4);
     await clientB.waitForCount(4);
     clientA.close();
     await clientA.closePromise;
 
-    for (let i = 0; i < 3; i++) server.simulator.step();
+    for (let i = 0; i < 3; i++) await server.simulator.step();
     await clientB.waitForCount(7);
     clientB.close();
     await clientB.closePromise;
 
     // Advance while both are offline
-    for (let i = 0; i < 5; i++) server.simulator.step();
+    for (let i = 0; i < 5; i++) await server.simulator.step();
 
     const reconnectA = await connectNativeWs(`${server.wsUrl}?matchId=demo&since=4`);
     const reconnectB = await connectNativeWs(`${server.wsUrl}?matchId=demo&since=7`);
     await reconnectA.waitForCount(8); // 5..12
     await reconnectB.waitForCount(5); // 8..12
 
-    for (let i = 0; i < 3; i++) server.simulator.step(); // 13..15
+    for (let i = 0; i < 3; i++) await server.simulator.step(); // 13..15
     await reconnectA.waitForCount(11);
     await reconnectB.waitForCount(8);
 
@@ -432,7 +510,7 @@ describe('WebSocket replay, byte-identity, restart-seed, 2-client convergence, a
 
     for (let b = 1; b <= ballCount; b++) {
       const t0 = performance.now();
-      const entry = server.simulator.step();
+      const entry = await server.simulator.step();
       expectedRaw.push(JSON.stringify(entry.frame));
       await Promise.all(clients.map((c) => c.waitForCount(b, 1000)));
       const elapsed = performance.now() - t0;

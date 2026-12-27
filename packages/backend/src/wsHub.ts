@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
+import { readHistory } from './store.js';
 import type { PersistedBall, Store } from './types.js';
 
 interface ClientSession {
@@ -72,11 +73,11 @@ export class WsHub {
     }
 
     this.wss.handleUpgrade(request, socket, head, (ws) => {
-      this.onConnection(ws, url);
+      void this.onConnection(ws, url);
     });
   }
 
-  private onConnection(ws: WebSocket, url: URL): void {
+  private async onConnection(ws: WebSocket, url: URL): Promise<void> {
     const matchId = url.searchParams.get('matchId') ?? '';
     if (!this.validMatchIds.has(matchId)) {
       ws.close(1008, 'Unknown match');
@@ -108,24 +109,25 @@ export class WsHub {
     });
 
     // W03 Step 2: Replay every persisted ball with seq > since, ascending.
-    let replayBalls: readonly PersistedBall[];
     try {
-      replayBalls = this.store.getBallsSince(matchId, since);
+      for await (const batch of readHistory(this.store, matchId, since)) {
+        for (const entry of batch) {
+          if (ws.readyState !== WebSocket.OPEN) return;
+          const payload = JSON.stringify(entry.frame);
+          if (ws.bufferedAmount > 64 * 1024) {
+            await new Promise<void>((resolve, reject) => {
+              ws.send(payload, (err) => err ? reject(err) : resolve());
+            });
+          } else {
+            ws.send(payload);
+          }
+          session.sentSeq = entry.seq;
+        }
+      }
     } catch {
       this.clients.delete(session);
       ws.close(1011, 'Store unavailable');
       return;
-    }
-
-    for (const entry of replayBalls) {
-      if (ws.readyState !== WebSocket.OPEN) {
-        this.clients.delete(session);
-        return;
-      }
-      if (entry.seq > session.sentSeq) {
-        ws.send(JSON.stringify(entry.frame));
-        session.sentSeq = entry.seq;
-      }
     }
 
     // W03 Step 3: Drain live frames queued during replay, strictly above sentSeq.

@@ -2,6 +2,7 @@ import type {
   CreditedDelivery,
   MatchConfig,
   MatchState,
+  TransitionFacts,
 } from '../../cricket-domain/src/index.js';
 
 export type WireDeliveryType = 'legal' | 'wide' | 'no-ball';
@@ -23,7 +24,7 @@ export interface BallFrame {
 }
 
 /**
- * Durable record stored in the append-only ball log (D05/DLOG-006).
+ * A committed delivery (D05/DLOG-006).
  * `seq` is the global monotonic sequence across match loops and restarts (D05).
  * `credit` is the canonical domain record for T15 replay verification.
  */
@@ -47,21 +48,24 @@ export interface MatchCycleRecord {
 }
 
 /**
- * Persistence boundary isolating the temporary JSON-file store (DLOG-006)
- * from the unsettled database choice (T02/T03 open).
+ * The simulator reads its current cycle from memory. Durable writes and older
+ * history reads can require database I/O.
  */
 export interface Store {
+  syncWriter?(intervalMs: number): Promise<boolean>;
   getWatermark(): number;
-  getBallsSince(matchId: string, sinceSeq: number): readonly PersistedBall[];
-  getAllBalls(matchId: string): readonly PersistedBall[];
+  getBallsSince(matchId: string, sinceSeq: number, limit?: number): readonly PersistedBall[] | Promise<readonly PersistedBall[]>;
+  getAllBalls(matchId: string): readonly PersistedBall[] | Promise<readonly PersistedBall[]>;
   getBallsForCycle(matchId: string, matchCycle: number): readonly PersistedBall[];
   getLastWindow(matchId: string): readonly PersistedBall[];
   getActiveCycle(matchId: string): MatchCycleRecord | null;
-  commitBall(entry: PersistedBall, cycle: MatchCycleRecord): void;
+  commitBall(entry: PersistedBall, cycle: MatchCycleRecord, facts: TransitionFacts): void | Promise<void>;
   saveCycle(cycle: MatchCycleRecord): void;
   isAvailable(): boolean;
-  close(): void;
+  close(): void | Promise<void>;
 }
+
+export class WriterConflict extends Error {}
 
 export interface Clock {
   now(): number;

@@ -9,6 +9,7 @@ import {
 } from './domain.js';
 import { formatBallFrame } from './format.js';
 import { createDemoMatchConfig } from './teams.js';
+import { WriterConflict } from './types.js';
 import type {
   Clock,
   HealthStatus,
@@ -63,6 +64,7 @@ export class MatchSimulator {
   private running = false;
   private haltedReason: string | null = null;
   private lastProgressAtMs = 0;
+  private inFlight: Promise<unknown> | null = null;
 
   constructor(options: MatchSimulatorOptions) {
     this.store = options.store;
@@ -128,24 +130,46 @@ export class MatchSimulator {
     this.onIntegrityFailure?.(reason);
   }
 
-  private scheduleNextTick(): void {
+  private scheduleNextTick(following = false): void {
     if (!this.running || this.haltedReason !== null) {
       return;
     }
+    const elapsed = this.clock.now() - this.lastProgressAtMs;
     this.timerHandle = this.clock.setTimeout(() => {
       this.timerHandle = null;
       if (!this.running || this.haltedReason !== null) {
         return;
       }
-      try {
-        this.step();
-      } catch (err) {
+      this.inFlight = this.runTick().then((advanced) => {
+        this.inFlight = null;
+        this.scheduleNextTick(!advanced);
+      }).catch((err: unknown) => {
+        this.inFlight = null;
+        if (err instanceof WriterConflict) {
+          this.scheduleNextTick(true);
+          return;
+        }
         const message = err instanceof Error ? err.message : String(err);
         this.halt(`Simulator step error: ${message}`);
-        return;
+      });
+    }, following ? 200 : Math.max(0, this.tickIntervalMs - elapsed));
+  }
+
+  private async runTick(): Promise<boolean> {
+    if (this.store.syncWriter) {
+      const previous = this.store.getWatermark();
+      const ready = await this.store.syncWriter(this.tickIntervalMs);
+      if (!this.running) return false;
+      if (this.store.getWatermark() > previous) {
+        this.activeCycle = this.store.getActiveCycle(this.matchId);
+        const missed = await this.store.getBallsSince(this.matchId, previous);
+        for (const ball of missed) this.onBallCommitted?.(ball);
+        this.lastProgressAtMs = this.clock.now();
       }
-      this.scheduleNextTick();
-    }, this.tickIntervalMs);
+      if (!ready) return false;
+    }
+    await this.commitNextBall();
+    return true;
   }
 
   /**
@@ -153,7 +177,18 @@ export class MatchSimulator {
    * Immediately transitions past a completed innings or match without pausing
    * delivery cadence (S07). Seq is strictly monotonic across loops (D05).
    */
-  step(): PersistedBall {
+  async step(): Promise<PersistedBall> {
+    if (this.inFlight !== null) throw new Error('A delivery is already in progress');
+    const pending = this.commitNextBall();
+    this.inFlight = pending;
+    try {
+      return await pending;
+    } finally {
+      this.inFlight = null;
+    }
+  }
+
+  private async commitNextBall(): Promise<PersistedBall> {
     if (this.haltedReason !== null) {
       throw new Error(`Simulator halted: ${this.haltedReason}`);
     }
@@ -170,8 +205,6 @@ export class MatchSimulator {
         state: createMatchState(config),
         completed: false,
       };
-      this.store.saveCycle(cycle);
-      this.activeCycle = cycle;
     }
 
     // Immediate match rollover when previous match finished (S07/D05).
@@ -183,8 +216,6 @@ export class MatchSimulator {
         state: createMatchState(nextCycleConfig),
         completed: false,
       };
-      this.store.saveCycle(cycle);
-      this.activeCycle = cycle;
     }
 
     // Immediate innings rollover after innings 1 finishes (S07/S13).
@@ -202,8 +233,6 @@ export class MatchSimulator {
         ...cycle,
         state: adv.state,
       };
-      this.store.saveCycle(cycle);
-      this.activeCycle = cycle;
     }
 
     const prevState = cycle.state;
@@ -242,7 +271,7 @@ export class MatchSimulator {
       completed: transition.facts.match !== null,
     };
 
-    this.store.commitBall(entry, nextCycle);
+    await this.store.commitBall(entry, nextCycle, transition.facts);
     this.activeCycle = nextCycle;
     this.lastProgressAtMs = entry.committedAtMs;
 
@@ -262,8 +291,13 @@ export class MatchSimulator {
       }
     }
 
-    this.onBallCommitted?.(entry);
-    return entry;
+    const committed = { ...entry, committedAtMs: this.clock.now() };
+    this.onBallCommitted?.(committed);
+    return committed;
+  }
+
+  async drain(): Promise<void> {
+    await this.inFlight;
   }
 
   getActiveCycle(): MatchCycleRecord | null {
