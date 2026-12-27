@@ -23,8 +23,11 @@ For a local run, leave `DATABASE_URL` unset and use the default development envi
 | `DATA_DIR` | Local JSON store directory. Defaults to `packages/backend/data/`. |
 | `DATABASE_URL` | Server-only PostgreSQL URI. Setting it selects Postgres. Render and `NODE_ENV=production` require it. |
 | `DATABASE_CA_PEM` | Public Supabase root CA in PEM format for pooler TLS verification. |
+| `SUPABASE_URL` | Supabase project URL used for `/auth/v1/*` calls. With `SUPABASE_PUBLISHABLE_KEY`, enables backend auth. |
+| `SUPABASE_PUBLISHABLE_KEY` | Supabase publishable API key sent with Auth requests. |
+| `FRONTEND_ORIGIN` | Exact browser origin without a trailing slash, added to the allowed CORS origins. |
 
-The server reads process environment variables. [The backend environment example](packages/backend/.env.example) lists the Render settings. Keep database credentials out of Vite variables.
+The server reads process environment variables. [The backend environment example](packages/backend/.env.example) lists the Render settings. Keep database credentials out of Vite variables. Auth is enabled only when both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set; missing auth settings return 503 on auth routes while public reads stay available. The backend does not return refresh tokens, so a client logs in again after the access token expires.
 
 **Web app**
 
@@ -36,11 +39,11 @@ npm run dev
 
 Open `/` at the URL printed by Vite to watch the live match as a guest. Open `/demo` to use deterministic browser fixtures without a backend. In development, `VITE_API_BASE_URL` defaults to `http://localhost:5198` and `VITE_MATCH_ID` defaults to `demo`. If localhost resolves to IPv6, set `VITE_API_BASE_URL=http://127.0.0.1:5198` before starting Vite.
 
-Production builds default to the page origin. A same-origin proxy must forward both `/api/` requests and `/ws` upgrades. The included Vercel rewrites serve `/demo` only. The backend currently permits cross-origin HTTP requests from localhost and loopback origins only.
+Production builds default to the page origin. A same-origin proxy must forward both `/api/` requests and `/ws` upgrades. The included Vercel rewrites serve `/demo` only. The backend sets CORS headers for `FRONTEND_ORIGIN` and localhost or loopback origins only. Allowed methods are `GET`, `POST` and `OPTIONS`, and allowed headers are `Content-Type` and `Authorization`.
 
 **Demo test logins**
 
-These accounts exercise browser fixtures at `/demo`. The backend has no fan or admin login.
+These accounts exercise browser fixtures at `/demo`. The live UI does not call the backend auth routes yet.
 
 | Fan | Email | Demo password |
 | --- | --- | --- |
@@ -74,6 +77,10 @@ The simulator uses the shared cricket domain and finalized 18-outcome probabilit
 | `GET /api/matches` | Returns the match list, including `demo`. |
 | `GET /api/matches/demo/balls?since=0` | Returns persisted ball frames in ascending sequence order; the cursor is exclusive. |
 | `WS /ws?matchId=demo&since=0` | Replays persisted frames after the cursor, then streams live deliveries. |
+| `POST /api/auth/signup` | Creates a Supabase account and profile; returns 201 with `token` and `user` (`id`, `email`, `name`, `role`). |
+| `POST /api/auth/login` | Verifies credentials and repairs a missing profile; returns 200 with `token` and `user`, or 401 for invalid credentials. |
+
+Auth requests are JSON with a 16 KiB body limit and a five-second provider timeout. Signup requires a name and a password of at least six characters that is not whitespace-only. Each process allows five signup and twenty login attempts per client, and three signup and five login attempts per normalized email, in a 15-minute window; restarts reset the counters. On Render, the client is the first valid `X-Forwarded-For` address; otherwise it is the socket address. `requireAuth` rejects missing, expired or revoked bearer tokens with 401, and `requireAdmin` adds a 403 for non-admins. Downstream routes still need to call these guards.
 
 To check replay, read the last `seq` from the HTTP response and reconnect to `/ws?matchId=demo&since=<seq>` using that value. The first new frame should have the next sequence number. If you disconnect for several deliveries, reuse the last sequence you applied to receive the missed frames in order.
 
@@ -114,7 +121,8 @@ The suite checks HTTP contracts, ordered replay, JSON restart recovery, two-clie
 | Scoreboard and reconnect | The live route derives a score from HTTP history and resumes WebSocket delivery from the last applied sequence. A new match can inherit totals if the previous match ended in innings 1. Chase figures are unavailable. |
 | Fan features | Sign-in, predictions, leaderboard, chat, commentary, and Ask the Match use browser fixtures or scripted responses. |
 | Backend | HTTP and WebSocket feed, local JSON persistence, Supabase V2 persistence, restart recovery and looping simulator are implemented. |
-| Remaining integration | Server-side authentication, admin simulation, prediction settlement, chat moderation, AI provider integration and deployed verification remain follow-on work. |
+| Backend auth | Supabase signup, login, bearer verification and `requireAuth` / `requireAdmin` guards are implemented and offline-verified with a fake provider. Live synthetic signup, role changes and revocation checks are pending. |
+| Remaining integration | Admin simulation, prediction settlement, chat moderation, AI provider integration and deployed verification remain follow-on work. |
 
 See [Architecture](ARCHITECTURE.md) for data flow and trade-offs, and the [cricket-domain contract](packages/cricket-domain/CONTRACT.md) for module interfaces and supported deliveries.
 
