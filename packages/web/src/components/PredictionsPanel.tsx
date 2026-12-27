@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   LEADERBOARD_FIXTURE_EMPTY,
   LEADERBOARD_FIXTURE_POPULATED,
@@ -80,31 +80,8 @@ function deriveTargetOverFromCurrentOver(currentOver: number): number | null {
   return nextOver > TOTAL_OVERS ? null : nextOver;
 }
 
-export function PredictionsPanel({
-  isSignedIn,
-  fanName,
-  onRequestAuth,
-  currentOver,
-  legalBalls,
-  wickets,
-  matchId,
-  submitDemoPrediction,
-  previewState,
-  readOnlyPreview = false,
-  previewBucket,
-  previewLeaderboardView,
-}: PredictionsPanelProps) {
-  const [internalPredictionState, setPredictionState] = useState<PredictionState>('open');
-  const [internalSelectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
-  const [armedTargetOver, setArmedTargetOver] = useState<number | null>(null);
-  const predictionState = previewState ?? internalPredictionState;
-  const selectedBucket =
-    previewBucket ??
-    (previewState !== undefined && previewState !== 'open'
-      ? (internalSelectedBucket ?? '6-10')
-      : internalSelectedBucket);
-  const leaderboardView = previewLeaderboardView ?? 'populated';
-
+export function PredictionsPanel(props: PredictionsPanelProps) {
+  const { currentOver, legalBalls, wickets, matchId } = props;
   const isAllOut =
     wickets !== undefined &&
     Number.isFinite(wickets) &&
@@ -132,6 +109,84 @@ export function PredictionsPanel({
         : currentOver !== undefined
           ? deriveTargetOverFromCurrentOver(currentOver)
           : NEXT_OVER_CONTEXT.targetOver;
+
+  return (
+    <div className="predict-view" data-testid="predictions-panel">
+      <PredictionTarget
+        key={JSON.stringify([matchId, targetOver])}
+        {...props}
+        targetOver={targetOver}
+        isAllOut={isAllOut}
+        isBallsComplete={isBallsComplete}
+        isInvalidLegalBalls={isInvalidLegalBalls}
+        isInvalidWickets={isInvalidWickets}
+        isInvalidCurrentOver={isInvalidCurrentOver}
+        inningsComplete={inningsComplete}
+      />
+      {targetOver !== null ? (
+        <>
+          <details className="rules">
+            <summary>
+              <span>Prediction rules</span>
+            </summary>
+            <ul className="rules__list">
+              <li>
+                Locks on the first delivery of Over {targetOver}, including a wide or
+                no-ball.
+              </li>
+              <li>One pick per fan per over. Once accepted, your pick is final.</li>
+              <li>10 points for the exact range.</li>
+            </ul>
+          </details>
+          <p className="lock-rule">
+            Locks on the first delivery, including a wide or no-ball. Accepted picks
+            are final.
+          </p>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+interface PredictionTargetProps extends PredictionsPanelProps {
+  readonly targetOver: number | null;
+  readonly isAllOut: boolean;
+  readonly isBallsComplete: boolean;
+  readonly isInvalidLegalBalls: boolean;
+  readonly isInvalidWickets: boolean;
+  readonly isInvalidCurrentOver: boolean;
+  readonly inningsComplete: boolean;
+}
+
+function PredictionTarget({
+  isSignedIn,
+  fanName,
+  onRequestAuth,
+  matchId,
+  submitDemoPrediction,
+  previewState,
+  readOnlyPreview = false,
+  previewBucket,
+  previewLeaderboardView,
+  targetOver,
+  isAllOut,
+  isBallsComplete,
+  isInvalidLegalBalls,
+  isInvalidWickets,
+  isInvalidCurrentOver,
+  inningsComplete,
+}: PredictionTargetProps) {
+  const unavailableMessageId = useId();
+  const [internalPredictionState, setPredictionState] = useState<PredictionState>('open');
+  const [internalSelectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
+  const [armedTargetOver, setArmedTargetOver] = useState<number | null>(null);
+  const predictionState = previewState ?? internalPredictionState;
+  const selectedBucket =
+    previewBucket ??
+    (previewState !== undefined && previewState !== 'open'
+      ? (internalSelectedBucket ?? '6-10')
+      : internalSelectedBucket);
+  const leaderboardView = previewLeaderboardView ?? 'populated';
 
   const predictionsClosed = targetOver === null;
   const isArmed = armedTargetOver !== null && armedTargetOver === targetOver;
@@ -161,10 +216,11 @@ export function PredictionsPanel({
     predictionState === 'submitted' ||
     predictionState === 'locked';
 
+  const isMatchUnavailable = submitDemoPrediction !== undefined && matchId === undefined;
   const canSubmit =
     !inputsDisabled &&
     isSignedIn &&
-    (submitDemoPrediction === undefined || matchId !== undefined) &&
+    !isMatchUnavailable &&
     predictionState === 'selected' &&
     selectedBucket !== null;
 
@@ -203,8 +259,7 @@ export function PredictionsPanel({
   };
 
   return (
-    <div className="predict-view" data-testid="predictions-panel">
-      <div className="predict-grid">
+    <div className="predict-grid">
         <section className="pick" aria-label="Next-over prediction">
           <div className="pick__head">
             <h3 className="pick__title">
@@ -265,7 +320,13 @@ export function PredictionsPanel({
               </fieldset>
             )}
 
-            {targetOver !== null && predictionState === 'open' ? (
+            {targetOver !== null && isMatchUnavailable ? (
+              <p className="pick-feedback" id={unavailableMessageId}>
+                Predictions are unavailable until match data is loaded.
+              </p>
+            ) : null}
+
+            {targetOver !== null && !isMatchUnavailable && predictionState === 'open' ? (
               <p className="pick-feedback">
                 {isSignedIn
                   ? 'Choose a range to prepare your prediction.'
@@ -273,7 +334,7 @@ export function PredictionsPanel({
               </p>
             ) : null}
 
-            {targetOver !== null && predictionState === 'selected' ? (
+            {targetOver !== null && !isMatchUnavailable && predictionState === 'selected' ? (
               <p className="pick-feedback pick-feedback--selected">
                 Selected: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
                 {isSignedIn
@@ -360,6 +421,7 @@ export function PredictionsPanel({
                     type="submit"
                     className="btn btn--action"
                     disabled={!canSubmit}
+                    aria-describedby={isMatchUnavailable ? unavailableMessageId : undefined}
                   >
                     {predictionState === 'submitting'
                       ? 'Submitting prediction…'
@@ -376,27 +438,6 @@ export function PredictionsPanel({
             ) : null}
           </form>
 
-          {targetOver !== null ? (
-            <>
-              <details className="rules">
-                <summary>
-                  <span>Prediction rules</span>
-                </summary>
-                <ul className="rules__list">
-                  <li>
-                    Locks on the first delivery of Over {targetOver}, including a wide or
-                    no-ball.
-                  </li>
-                  <li>One pick per fan per over. Once accepted, your pick is final.</li>
-                  <li>10 points for the exact range.</li>
-                </ul>
-              </details>
-              <p className="lock-rule">
-                Locks on the first delivery, including a wide or no-ball. Accepted picks
-                are final.
-              </p>
-            </>
-          ) : null}
         </section>
 
         <section className="leaderboard" aria-label="Leaderboard">
@@ -464,7 +505,6 @@ export function PredictionsPanel({
             </div>
           )}
         </section>
-      </div>
     </div>
   );
 }

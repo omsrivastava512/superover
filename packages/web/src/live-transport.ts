@@ -158,6 +158,22 @@ export function deriveSnapshotFromBalls(
   };
 }
 
+/** Resolve deployment configuration without using visitor-controlled URL parameters. */
+export function resolveLiveTransportOptions(config: {
+  readonly apiBaseUrl?: string | undefined;
+  readonly matchId?: string | undefined;
+  readonly development: boolean;
+  readonly origin: string;
+}): { readonly apiBaseUrl: string; readonly matchId: string } {
+  const configuredApi = config.apiBaseUrl?.trim();
+  return {
+    apiBaseUrl: normalizeApiBaseUrl(
+      configuredApi || (config.development ? DEFAULT_API_BASE_URL : config.origin),
+    ),
+    matchId: config.matchId?.trim() || DEFAULT_LIVE_MATCH_ID,
+  };
+}
+
 export interface LiveTransportOptions {
   readonly apiBaseUrl?: string | undefined;
   readonly matchId?: string | undefined;
