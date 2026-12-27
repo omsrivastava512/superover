@@ -85,6 +85,28 @@ describe('scoreboardReducer', () => {
     expect(state.balls.map(ball => ball.seq)).toEqual([33]);
   });
 
+  it.each([
+    { overLabel: '0.1', deliveryType: 'legal', runsDelta: 4, legalBalls: 1 },
+    { overLabel: '0.0', deliveryType: 'wide', runsDelta: 1, legalBalls: 0 },
+    { overLabel: '0.0', deliveryType: 'no-ball', runsDelta: 1, legalBalls: 0 },
+  ] as const)('resets same-innings rollover on $deliveryType opening delivery', ({
+    overLabel, deliveryType, runsDelta, legalBalls,
+  }) => {
+    const previous = scoreboardReducer(initialScoreboardState(), {
+      type: 'SNAPSHOT_LOADED',
+      snapshot: { ...SNAPSHOT_EMPTY, runs: 3, wickets: 1, legalBalls: 6, lastSeq: 6 },
+    });
+    const frame: BallFrame = {
+      ...makeLegalFrame(7, runsDelta), inningsNumber: 1, overLabel, deliveryType,
+    };
+
+    const next = scoreboardReducer(previous, { type: 'BALL_RECEIVED', frame });
+
+    expect(next).toMatchObject({ innings: 1, runs: runsDelta, wickets: 0, legalBalls, lastAppliedCursor: 7 });
+    expect(next.balls.map(ball => ball.seq)).toEqual([7]);
+    expect(scoreboardReducer(next, { type: 'BALL_RECEIVED', frame })).toBe(next);
+  });
+
   it('loads SNAPSHOT_EMPTY (lastSeq: 0) with 0/0, 0.0 overs, Unavailable RR, and empty feed', () => {
     const start = deepFreeze(initialScoreboardState());
     const next = scoreboardReducer(start, {
