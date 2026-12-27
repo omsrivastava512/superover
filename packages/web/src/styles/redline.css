@@ -223,10 +223,6 @@
   min-inline-size: 0;
 }
 
-.redline-demo .match-centre-tabs {
-  justify-content: space-around;
-}
-
 .redline-demo .pick {
   display: flex;
   flex-direction: column;

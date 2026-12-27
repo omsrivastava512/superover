@@ -25,6 +25,8 @@ export interface ChatPanelProps {
   readonly isSignedIn: boolean;
   readonly fanName?: string | undefined;
   readonly onRequestAuth: () => void;
+  readonly draft?: string;
+  readonly onDraftChange?: (value: string) => void;
   readonly now?: (() => number) | undefined;
   /** Test seam for scripted send outcomes and empty-feed preview. */
   readonly sendOutcome?: ChatSendOutcome | undefined;
@@ -75,6 +77,9 @@ type FeedbackState =
   | null;
 
 interface ChatComposerProps {
+  readonly onRequestAuth: (() => void) | undefined;
+  readonly draft: string;
+  readonly setDraft: (value: string) => void;
   readonly fanName: string | undefined;
   readonly nextOutcome: ChatSendOutcome;
   readonly feedback: FeedbackState;
@@ -104,6 +109,9 @@ function authorColor(author: string) {
 }
 
 function ChatComposer({
+  onRequestAuth,
+  draft,
+  setDraft,
   fanName,
   nextOutcome,
   feedback,
@@ -113,7 +121,6 @@ function ChatComposer({
   const inputId = useId();
   const validationId = useId();
 
-  const [draft, setDraft] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const [seconds, setSeconds] = useState(0);
@@ -151,6 +158,10 @@ function ChatComposer({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (onRequestAuth) {
+      onRequestAuth();
+      return;
+    }
     if (isSending || seconds > 0) {
       return;
     }
@@ -234,9 +245,13 @@ function ChatComposer({
             aria-invalid={validationError !== null ? true : undefined}
             aria-describedby={validationError !== null ? validationId : undefined}
           />
-          <button type="submit" className="btn btn--action" disabled={isSending || seconds > 0 || !draft.trim()} aria-label="Send">
-            ➤
-          </button>
+          {onRequestAuth ? (
+            <button type="submit" className="btn btn--action" aria-label="Sign in to chat">Sign in</button>
+          ) : (
+            <button type="submit" className="btn btn--action" disabled={isSending || seconds > 0 || !draft.trim()} aria-label="Send">
+              ➤
+            </button>
+          )}
         </div>
       </div>
 
@@ -330,12 +345,15 @@ export function ChatPanel({
   isSignedIn,
   fanName,
   onRequestAuth,
+  draft,
+  onDraftChange,
   now = defaultNow,
   sendOutcome,
   previewFeedView,
   onFeedViewChange,
   timeline,
 }: ChatPanelProps) {
+  const [localDraft, setLocalDraft] = useState('');
   const [internalFeedView, setFeedView] = useState<ChatFeedView>('populated');
   const feedView = previewFeedView ?? internalFeedView;
   const nextOutcome = sendOutcome ?? 'accept';
@@ -392,11 +410,14 @@ export function ChatPanel({
     }
   };
 
+  const wasSignedIn = useRef(isSignedIn);
   useEffect(() => {
-    if (!isSignedIn && feedback?.kind === 'sending') {
+    if (wasSignedIn.current && !isSignedIn) {
       setFeedback(null);
+      (onDraftChange ?? setLocalDraft)('');
     }
-  }, [isSignedIn, feedback?.kind]);
+    wasSignedIn.current = isSignedIn;
+  }, [isSignedIn, onDraftChange]);
 
   useEffect(() => {
     if (feedback?.kind === 'sending' && nextOutcome !== 'sending') {
@@ -518,34 +539,22 @@ export function ChatPanel({
         </section>
 
         <div className="chat-side">
-          {isSignedIn ? (
-            <section className="chat-action-card" aria-label="Chat composer">
-              <ChatComposer
-                fanName={fanName}
-                nextOutcome={nextOutcome}
-                feedback={feedback}
-                onFeedbackChange={setFeedback}
-                onTryAcceptMessage={handleTryAcceptMessage}
-              />
-            </section>
-          ) : (
-            <section
-              className="chat-action-card chat-guest-prompt"
-              aria-label="Chat access"
-              data-testid="chat-guest-prompt"
-            >
-              <p className="chat-action-card__text">
-                Guests can read messages alongside the match. Sign in to post.
-              </p>
-              <button
-                type="button"
-                className="btn btn--action"
-                onClick={onRequestAuth}
-              >
-                Sign in to chat
-              </button>
-            </section>
-          )}
+          <section
+            className="chat-action-card"
+            aria-label="Chat composer"
+            data-testid={isSignedIn ? undefined : 'chat-guest-prompt'}
+          >
+            <ChatComposer
+              onRequestAuth={isSignedIn ? undefined : onRequestAuth}
+              draft={draft ?? localDraft}
+              setDraft={onDraftChange ?? setLocalDraft}
+              fanName={fanName}
+              nextOutcome={nextOutcome}
+              feedback={isSignedIn ? feedback : null}
+              onFeedbackChange={setFeedback}
+              onTryAcceptMessage={handleTryAcceptMessage}
+            />
+          </section>
         </div>
       </div>
     </section>

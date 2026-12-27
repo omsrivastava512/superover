@@ -66,6 +66,7 @@ const browserOnlineEvents: OnlineEvents = {
 
 export function LiveSurface() {
   const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
+  const [chatDraft, setChatDraft] = useState('');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [session, setSession] = useState<FanSession>(GUEST_SESSION);
   const [liveState, setLiveState] = useState<ScoreboardState>(() =>
@@ -173,6 +174,8 @@ export function LiveSurface() {
     if (activeTab === 'chat') {
       return (
         <ChatPanel
+          draft={chatDraft}
+          onDraftChange={setChatDraft}
           timeline={{
             deliveries: liveState.chatBalls ?? liveState.balls,
             connected: liveState.connectionStatus === 'connected',

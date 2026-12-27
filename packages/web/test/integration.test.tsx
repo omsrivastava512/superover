@@ -178,8 +178,11 @@ describe('Match centre integration', () => {
     expect(screen.getByTestId('chat-guest-prompt')).toBeInTheDocument();
 
     // Guest prompt from Chat also opens AuthView
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Guest draft' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in to chat' }));
     expect(screen.getByTestId('auth-workspace')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to match' }));
+    expect(screen.getByLabelText('Message')).toHaveValue('Guest draft');
   }, 15_000);
 
   it('shows the fixture tools for the active mobile demo tab', () => {

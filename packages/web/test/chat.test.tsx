@@ -86,13 +86,15 @@ describe('ChatPanel feed and guest access', () => {
     expect(within(list).queryByText('You')).not.toBeInTheDocument();
 
     const guestPrompt = screen.getByTestId('chat-guest-prompt');
-    expect(guestPrompt).toHaveTextContent('Sign in to post');
+    expect(guestPrompt).toHaveTextContent('Sign in');
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Guest draft' } });
     expect(guestPrompt).not.toHaveTextContent('I02');
 
     const signInButton = screen.getByRole('button', { name: 'Sign in to chat' });
     fireEvent.click(signInButton);
     expect(onRequestAuth).toHaveBeenCalledTimes(1);
-    expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Message')).toHaveValue('Guest draft');
+    expect(within(list).queryByText('Guest draft')).toBeNull();
   });
 });
 

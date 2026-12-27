@@ -112,6 +112,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   const scenarioValue: ScenarioName = scenario ?? parseScenario(typeof window === 'undefined' ? '' : window.location.search);
 
   const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
+  const [chatDraft, setChatDraft] = useState('');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [session, setSession] = useState<FanSession>(GUEST_SESSION);
   const [delayedCommentary, setDelayedCommentary] = useState(false);
@@ -637,6 +638,8 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
     if (activeTab === 'chat') {
       return (
         <ChatPanel
+          draft={chatDraft}
+          onDraftChange={setChatDraft}
           isSignedIn={isSignedIn}
           fanName={fanName}
           onRequestAuth={handleOpenAuth}
