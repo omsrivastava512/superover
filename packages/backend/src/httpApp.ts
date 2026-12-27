@@ -1,9 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { once } from 'node:events';
+import { createAuthHandler, type AuthOptions } from './auth/index.js';
 import { readHistory } from './store.js';
 import type { HealthStatus, Store } from './types.js';
 
 export interface HttpHandlerOptions {
+  readonly auth?: AuthOptions | undefined;
+  readonly frontendOrigin?: string | undefined;
   readonly store: Store;
   readonly validMatchIds: ReadonlySet<string>;
   readonly getHealth: () => HealthStatus;
@@ -11,13 +14,13 @@ export interface HttpHandlerOptions {
 
 const LOCALHOST_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
 
-function applyDevCors(req: IncomingMessage, res: ServerResponse): void {
+function applyCors(req: IncomingMessage, res: ServerResponse, frontendOrigin?: string): void {
   const origin = req.headers.origin;
-  if (typeof origin === 'string' && LOCALHOST_ORIGIN_RE.test(origin)) {
+  if (origin && (LOCALHOST_ORIGIN_RE.test(origin) || origin === frontendOrigin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   }
 }
 
@@ -52,12 +55,13 @@ function parseSinceQuery(raw: string | null): number | null {
  * - `POST /api/matches/:id/simulate` (DLOG-009: M1 auth + D14 open)
  */
 export function createHttpHandler(options: HttpHandlerOptions) {
+  const handleAuth = createAuthHandler(options.auth);
   const matchesList = Array.from(options.validMatchIds, (id) => ({ id }));
   const matchesBody = JSON.stringify({ matches: matchesList });
   const ballsRouteRe = /^\/api\/matches\/([^/]+)\/balls$/;
 
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    applyDevCors(req, res);
+    applyCors(req, res, options.frontendOrigin);
 
     if (req.method === 'OPTIONS') {
       res.statusCode = 204;
@@ -74,6 +78,7 @@ export function createHttpHandler(options: HttpHandlerOptions) {
       return;
     }
     const pathname = url.pathname;
+    if (await handleAuth(req, res, pathname)) return;
 
     if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/api/health') {
       const health = options.getHealth();
