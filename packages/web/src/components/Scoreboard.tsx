@@ -43,7 +43,7 @@ export function Scoreboard({ state, onRetry, balls, context }: ScoreboardProps) 
   const matchTitle = matchId !== null && matchId !== 'demo' ? matchId : 'Match';
   const inningsNumber = innings ?? 1;
   const remaining = computeBallsRemaining(state);
-  const target = context?.target;
+  const target = context?.target ?? state.target;
   const chase = target !== undefined || inningsNumber === 2;
   const isDemoContext = context !== undefined;
   const needed = target !== undefined ? Math.max(0, target - runs) : 0;
@@ -51,8 +51,23 @@ export function Scoreboard({ state, onRetry, balls, context }: ScoreboardProps) 
     ? (context?.battingTeam ?? matchTitle) + ' need ' + needed + (needed === 1 ? ' run' : ' runs') + ' off ' + remaining + (remaining === 1 ? ' ball.' : ' balls.')
     : context?.toss);
   const visibleBalls = balls ?? state.balls;
-  const over = visibleBalls.at(-1)?.overLabel?.split('.')[0];
-  const markers = over === undefined ? [] : visibleBalls.filter((ball) => ball.overLabel?.split('.')[0] === over);
+  let currentOver: string | undefined;
+  for (let i = visibleBalls.length - 1; i >= 0; i -= 1) {
+    const label = visibleBalls[i]?.overLabel;
+    if (label !== undefined) {
+      currentOver = label.split('.')[0];
+      break;
+    }
+  }
+  let activeOver: string | undefined;
+  const markers = currentOver === undefined
+    ? []
+    : visibleBalls.filter((ball) => {
+        if (ball.overLabel !== undefined) {
+          activeOver = ball.overLabel.split('.')[0];
+        }
+        return activeOver === currentOver;
+      });
   const runRateText = isDemoContext
     ? displayRate(computeCurrentRunRate(state))
     : formatRunRate(runs, legalBalls);

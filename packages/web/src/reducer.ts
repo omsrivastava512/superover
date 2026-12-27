@@ -288,6 +288,7 @@ export function scoreboardReducer(
         hasSnapshot: true,
         matchId: snapshot.matchId,
         innings: snapshot.innings,
+        target: snapshot.target,
         runs: snapshot.runs,
         wickets: snapshot.wickets,
         legalBalls: snapshot.legalBalls,
@@ -328,7 +329,7 @@ export function scoreboardReducer(
       }
 
       // Apply only contiguous frames; an authoritative innings transition resets totals.
-      let { runs, wickets, legalBalls, innings } = state;
+      let { runs, wickets, legalBalls, innings, target } = state;
       let cursor = state.lastAppliedCursor;
       let rows = [...(state.chatBalls ?? state.balls)];
       const nextPending: Record<number, BallFrame> = { ...state.pendingFrames };
@@ -341,6 +342,14 @@ export function scoreboardReducer(
           break;
         }
         if (startsInnings) {
+          if (current.inningsNumber === 2 && innings === 1) {
+            const firstBall = rows[0];
+            target = firstBall?.overLabel === '0.0' || firstBall?.overLabel === '0.1'
+              ? runs + 1
+              : undefined;
+          } else if (current.inningsNumber === 1) {
+            target = undefined;
+          }
           runs = 0;
           wickets = 0;
           legalBalls = 0;
@@ -359,6 +368,7 @@ export function scoreboardReducer(
       return {
         ...state,
         innings,
+        target,
         runs,
         wickets,
         legalBalls,
