@@ -44,6 +44,7 @@ function parseSinceQuery(raw: string | null): number | null {
 /**
  * Core HTTP request handler preserving the organizer brief's exact routes:
  * - `GET /api/health` → exactly `{"status":"ok"}` (200) or 503 when unhealthy (I08)
+ * - `HEAD /api/health` → same health status as GET, without a response body
  * - `GET /api/matches` → `{"matches":[{"id":"demo"}]}` (DLOG-007)
  * - `GET /api/matches/:id/balls?since=<seq>` → `{"balls":[...]}` exclusive ascending
  *
@@ -74,7 +75,7 @@ export function createHttpHandler(options: HttpHandlerOptions) {
     }
     const pathname = url.pathname;
 
-    if (req.method === 'GET' && pathname === '/api/health') {
+    if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/api/health') {
       const health = options.getHealth();
       if (health.ok) {
         sendJson(res, 200, '{"status":"ok"}');
