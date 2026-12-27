@@ -74,7 +74,7 @@
 
 .prediction-status--selected {
   background-color: var(--hover);
-  color: var(--focus);
+  color: var(--ink-primary);
 }
 
 .prediction-status--submitting {
