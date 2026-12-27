@@ -261,6 +261,14 @@
 
 .pick-actions__guest {
   display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pick-actions .btn--action {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Collapsible rules with visible lock/finality summary */
