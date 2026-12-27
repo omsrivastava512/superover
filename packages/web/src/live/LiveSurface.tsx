@@ -173,6 +173,14 @@ export function LiveSurface() {
     if (activeTab === 'chat') {
       return (
         <ChatPanel
+          timeline={{
+            deliveries: liveState.chatBalls ?? liveState.balls,
+            connected: liveState.connectionStatus === 'connected',
+            reconnecting: liveState.connectionStatus === 'reconnecting',
+            loading: liveState.loadStatus === 'loading' && !liveState.hasSnapshot,
+            error: liveState.loadStatus === 'error',
+            retry: handleRetry,
+          }}
           isSignedIn={isSignedIn}
           fanName={fanName}
           onRequestAuth={handleOpenAuth}

@@ -53,7 +53,7 @@ function OvalStadium() {
   );
 }
 
-function BoundaryArt({ variant, animate }: { variant: BoundaryVariant; animate: boolean }) {
+export function BoundaryArt({ variant, animate }: { variant: BoundaryVariant; animate: boolean }) {
   const routeRef = useRef<SVGPathElement>(null);
   const ballRef = useRef<SVGGElement>(null);
   const streakRef = useRef<SVGGElement>(null);
@@ -143,7 +143,7 @@ function BoundaryArt({ variant, animate }: { variant: BoundaryVariant; animate: 
   );
 }
 
-function DeliveryArt({ ball }: { ball: BallRow }) {
+export function DeliveryArt({ ball }: { ball: BallRow }) {
   return (
     <svg className="impact__art impact__art--quiet" viewBox="0 0 160 105" fill="none" aria-hidden="true">
       {ball.wicketDelta ? (

@@ -151,12 +151,16 @@ describe('Match centre integration', () => {
     expect(screen.getByTestId('chat-list').querySelectorAll('[data-message-id]')).toHaveLength(0);
     expect(within(chatFeed).getByRole('button', { name: 'Empty' })).toHaveAttribute('aria-pressed', 'true');
 
+    vi.useFakeTimers();
     fireEvent.click(within(chatOutcomes).getByRole('button', { name: 'Rate limited (429)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(within(screen.getByRole('region', { name: 'Chat composer' })).getByRole('alert')).toHaveTextContent(/not added to the feed/i);
     expect(screen.getByTestId('chat-list').querySelectorAll('[data-message-id]')).toHaveLength(0);
     expect(within(chatFeed).getByRole('button', { name: 'Empty' })).toHaveAttribute('aria-pressed', 'true');
 
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    act(() => vi.advanceTimersByTime(10000));
+    vi.useRealTimers();
     fireEvent.click(within(chatOutcomes).getByRole('button', { name: 'Accept' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(within(screen.getByTestId('chat-list')).getByText('Demo chat message')).toBeInTheDocument();
@@ -360,7 +364,7 @@ describe('Match centre integration', () => {
       fireEvent.click(screen.getByRole('tab', { name: tabName }));
       expect(screen.queryByText('Demo tools')).toBeNull();
       expect(screen.queryByText(/Demo \/ /)).toBeNull();
-      expect(document.querySelector('[data-delivery-seq]')).toBeNull();
+      expect(Boolean(document.querySelector('[data-delivery-seq]'))).toBe(tabName === 'Chat');
       expect(screen.queryByTestId('prediction-result')).toBeNull();
     }
     fireEvent.click(within(screen.getByTestId('session-control')).getByRole('button', { name: 'Sign in' }));
@@ -445,8 +449,8 @@ describe('Redline demo across predictions, standings and chat', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Inject Duplicate 14' }));
     expect([...list.querySelectorAll('[data-delivery-seq]')].map((row) => Number(row.getAttribute('data-delivery-seq'))))
       .toEqual(Array.from({ length: 26 }, (_, index) => index + 1));
-    expect(list.querySelector('[data-delivery-seq="18"]')).toHaveTextContent('Wide');
-    expect(list.querySelector('[data-delivery-seq="21"]')).toHaveTextContent('Dot');
+    expect(list.querySelector('[data-delivery-seq="18"]')).toHaveTextContent('WIDE');
+    expect(list.querySelector('[data-delivery-seq="21"]')).toHaveTextContent('DOT BALL');
     vi.useRealTimers();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Predict' }));

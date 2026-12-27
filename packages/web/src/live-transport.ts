@@ -148,6 +148,7 @@ export function deriveSnapshotFromBalls(
     }
   }
 
+  const chatBalls = currentInningsBalls.map(toBallRow);
   return {
     matchId,
     innings: ordered[ordered.length - 1]!.inningsNumber ??
@@ -156,7 +157,8 @@ export function deriveSnapshotFromBalls(
     wickets: Math.min(10, wickets),
     legalBalls,
     lastSeq,
-    balls: currentInningsBalls.slice(-MAX_SNAPSHOT_BALLS).map(toBallRow),
+    balls: chatBalls.slice(-MAX_SNAPSHOT_BALLS),
+    chatBalls,
   };
 }
 

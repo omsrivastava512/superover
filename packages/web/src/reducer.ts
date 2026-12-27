@@ -274,15 +274,13 @@ export function scoreboardReducer(
       }
 
       const bySeq = new Map<number, BallRow>();
-      for (const rawRow of snapshot.balls) {
+      for (const rawRow of snapshot.chatBalls ?? snapshot.balls) {
         if (isValidBallRow(rawRow, snapshot.lastSeq) && !bySeq.has(rawRow.seq)) {
           bySeq.set(rawRow.seq, cloneBallRow(rawRow));
         }
       }
 
-      const normalizedBalls = Array.from(bySeq.values())
-        .sort((a, b) => a.seq - b.seq)
-        .slice(-MAX_BALL_ROWS);
+      const chatBalls = Array.from(bySeq.values()).sort((a, b) => a.seq - b.seq);
 
       return {
         ...state,
@@ -295,7 +293,8 @@ export function scoreboardReducer(
         legalBalls: snapshot.legalBalls,
         lastAppliedCursor: snapshot.lastSeq,
         pendingFrames: {},
-        balls: normalizedBalls,
+        balls: chatBalls.slice(-MAX_BALL_ROWS),
+        chatBalls,
         errorMessage: null,
       };
     }
@@ -331,7 +330,7 @@ export function scoreboardReducer(
       // Apply only contiguous frames; an authoritative innings transition resets totals.
       let { runs, wickets, legalBalls, innings } = state;
       let cursor = state.lastAppliedCursor;
-      let rows = [...state.balls];
+      let rows = [...(state.chatBalls ?? state.balls)];
       const nextPending: Record<number, BallFrame> = { ...state.pendingFrames };
       let current: BallFrame | undefined = frame;
       while (current !== undefined) {
@@ -366,6 +365,7 @@ export function scoreboardReducer(
         lastAppliedCursor: cursor,
         pendingFrames: nextPending,
         balls: rows.slice(-MAX_BALL_ROWS),
+        chatBalls: rows,
       };
     }
 

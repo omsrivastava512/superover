@@ -91,7 +91,7 @@ interface ResolvedBall {
  * live frames), derives `O.B` by counting legal deliveries from the over's
  * opening marker (`O.0` or `O.1`).
  */
-function resolveBallsWithOverInfo(balls: readonly BallRow[]): ResolvedBall[] {
+export function resolveBallsWithOverInfo(balls: readonly BallRow[]): ResolvedBall[] {
   let currentOverIndex: number | null = null;
   let legalInOver = 0;
 

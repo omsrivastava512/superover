@@ -9,7 +9,7 @@ export interface ChatMessage {
 
 export type ChatFeedView = 'populated' | 'empty';
 
-export type ChatSendOutcome = 'accept' | 'sending' | 'moderated' | 'rate-limited';
+export type ChatSendOutcome = 'accept' | 'failed' | 'sending' | 'moderated' | 'rate-limited';
 
 export const CHAT_RATE_LIMIT_MAX_MESSAGES = 5;
 export const CHAT_RATE_LIMIT_WINDOW_MS = 10_000;

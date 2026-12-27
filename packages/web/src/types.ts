@@ -46,6 +46,7 @@ export interface MatchSnapshot {
   readonly legalBalls: number;
   readonly lastSeq: number;
   readonly balls: readonly BallRow[];
+  readonly chatBalls?: readonly BallRow[];
 }
 
 export interface ScoreboardState {
@@ -60,6 +61,7 @@ export interface ScoreboardState {
   readonly lastAppliedCursor: number;
   readonly pendingFrames: Readonly<Record<number, BallFrame>>;
   readonly balls: readonly BallRow[];
+  readonly chatBalls?: readonly BallRow[];
   readonly errorMessage: string | null;
 }
 

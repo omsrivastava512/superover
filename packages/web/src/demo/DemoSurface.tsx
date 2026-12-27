@@ -45,6 +45,7 @@ const CHAT_FEED_OPTIONS = [
 const CHAT_SEND_OPTIONS = [
   { value: 'accept', label: 'Accept' },
   { value: 'sending', label: 'Sending' },
+  { value: 'failed', label: 'Failed' },
   { value: 'moderated', label: 'Moderation blocked (422)' },
   { value: 'rate-limited', label: 'Rate limited (429)' },
 ] as const;
@@ -642,9 +643,13 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           previewFeedView={chatFeedView}
           onFeedViewChange={setChatFeedView}
           sendOutcome={chatSendOutcome}
-          demoTimeline={{
+          timeline={{
             deliveries,
+            loading: displayedState.loadStatus === 'loading' && !displayedState.hasSnapshot,
+            error: displayedState.loadStatus === 'error',
+            retry: handleRetry,
             connected: displayedState.connectionStatus === 'connected',
+            reconnecting: displayedState.connectionStatus === 'reconnecting',
             messages: chatMessages,
             onAccept: (message) => setChatMessages((current) => [...current, message]),
           }}
