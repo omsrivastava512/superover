@@ -181,7 +181,7 @@ describe('Domain adapter & calibrated weights (Q2, D05, T15)', () => {
     expect(globalCredits.map((c) => c.seq)).toEqual([51, 52, 53]);
   });
 
-  it('loops across innings and matches with monotonic D05 seq and verified T15 replay', () => {
+  it('loops across innings and matches with monotonic D05 seq and verified T15 replay', async () => {
     const dir = makeTempDir();
     const store = new JsonFileStore(dir);
     const clock = makeFakeClock();
@@ -200,7 +200,7 @@ describe('Domain adapter & calibrated weights (Q2, D05, T15)', () => {
 
     for (let i = 0; i < 160; i++) {
       clock.nowMs += 2700;
-      const entry = sim.step();
+      const entry = await sim.step();
       allEntries.push(entry);
       if (entry.matchCycle === 1) {
         match1EndSeq = entry.seq;
