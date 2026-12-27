@@ -135,6 +135,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   const [askPreview, setAskPreview] = useState<AskStatus | undefined>();
   const [predictionPreview, setPredictionPreview] = useState<PredictionState | undefined>();
   const [leaderboardView, setLeaderboardView] = useState<LeaderboardView>('populated');
+  const [leaderboardPreviewRank, setLeaderboardPreviewRank] = useState<number | null>(null);
   const [recoveredFromError, setRecoveredFromError] = useState(false);
   const [liveGeneration, setLiveGeneration] = useState(0);
   const [liveState, setLiveState] = useState<ScoreboardState>(() =>
@@ -438,8 +439,8 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
 
   const timelineControlsNode =
     scenarioValue === 'live' ? (
-      <div className="demo__section" aria-label="Demo timeline controls">
-        <h3 className="demo__heading">Timeline controls</h3>
+      <details className="demo__section" aria-label="Demo timeline controls">
+        <summary className="demo__heading">Timeline controls</summary>
         <p className="demo__note tabular-nums">
           {displayedState.hasSnapshot
             ? `${displayedState.legalBalls} legal · Seq ${displayedState.lastAppliedCursor}. `
@@ -500,12 +501,12 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
             </button>
           ))}
         </div>
-      </div>
+      </details>
     ) : null;
 
   const predictionTools = (
-    <div className="demo__section">
-      <h3 className="demo__heading">Prediction fixture controls</h3>
+    <details className="demo__section">
+      <summary className="demo__heading">Prediction fixture controls</summary>
       <div className="demo__group" role="group" aria-label="Prediction state">
         <span className="demo__label">Prediction state</span>
         <div className="demo__actions demo__actions--columns">
@@ -533,26 +534,52 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
         </button>
         <button type="button" className="btn btn--secondary" onClick={() => setCountdown(6)}>Preview countdown</button>
       </div>
-    </div>
+    </details>
   );
 
   const leaderboardTools = (
-    <div className="demo__group" role="group" aria-label="Leaderboard view">
-      <span className="demo__label">Leaderboard view</span>
-      <div className="demo__actions demo__actions--columns">
-        {LEADERBOARD_OPTIONS.map(({ value, label }) => (
+    <details className="demo__section">
+      <summary className="demo__heading">Leaderboard view</summary>
+      <div className="demo__group" role="group" aria-label="Leaderboard view">
+        <div className="demo__actions demo__actions--columns">
+          {LEADERBOARD_OPTIONS.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              className="btn btn--secondary demo__btn"
+              aria-pressed={leaderboardView === value}
+              onClick={() => setLeaderboardView(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="demo__group" role="group" aria-label="Leaderboard rank preview">
+        <span className="demo__label">Rank preview</span>
+        <div className="demo__actions demo__actions--columns">
+          {[3, 6, 10].map((rank) => (
+            <button
+              key={rank}
+              type="button"
+              className="btn btn--secondary demo__btn"
+              aria-pressed={leaderboardPreviewRank === rank}
+              onClick={() => setLeaderboardPreviewRank(rank)}
+            >
+              Set my rank to {rank}
+            </button>
+          ))}
           <button
-            key={value}
             type="button"
             className="btn btn--secondary demo__btn"
-            aria-pressed={leaderboardView === value}
-            onClick={() => setLeaderboardView(value)}
+            aria-pressed={leaderboardPreviewRank === null}
+            onClick={() => setLeaderboardPreviewRank(null)}
           >
-            {label}
+            Reset rank
           </button>
-        ))}
+        </div>
       </div>
-    </div>
+    </details>
   );
 
   const predictionsPanelNode = (
@@ -604,7 +631,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
       );
     }
     if (activeTab === 'leaderboard') {
-      return <Leaderboard isSignedIn={isSignedIn} fanName={fanName} view={leaderboardView} rankings={rankings} pointsGains={gains} />;
+      return <Leaderboard isSignedIn={isSignedIn} fanName={fanName} view={leaderboardView} rankings={rankings} pointsGains={gains} previewRank={leaderboardPreviewRank} />;
     }
     if (activeTab === 'chat') {
       return (
@@ -874,20 +901,20 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                 <summary><span>Demo tools</span></summary>
                 <div className="demo__body">
                   {timelineControlsNode ?? (
-                    <div className="demo__section">
-                      <h3 className="demo__heading">Sequence diagnostics</h3>
+                    <details className="demo__section">
+                      <summary className="demo__heading">Sequence diagnostics</summary>
                       <p className="demo__note tabular-nums">
                         {displayedState.hasSnapshot
                           ? `${displayedState.legalBalls} legal · Seq ${displayedState.lastAppliedCursor} · Scenario: ${scenarioValue}.`
                           : `No snapshot loaded · Scenario: ${scenarioValue}.`}
                       </p>
-                    </div>
+                    </details>
                   )}
 
                   {layout.isDesktop && predictionTools}
 
-                  <div className="demo__section">
-                    <h3 className="demo__heading">Commentary fixture</h3>
+                  <details className="demo__section">
+                    <summary className="demo__heading">Commentary fixture</summary>
                     <p className="demo__note">
                       Toggle simulated AI unavailability to verify that pre-generated
                       fallback commentary remains intact without a broken or pending
@@ -909,10 +936,10 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                           : 'Simulate AI unavailable'}
                       </button>
                     </div>
-                  </div>
+                  </details>
 
-                  <div className="demo__registry">
-                    <h3 className="demo__heading">Registry notes</h3>
+                  <details className="demo__registry demo__section">
+                    <summary className="demo__heading">Registry notes</summary>
                     <ul>
                       <li>
                         P03 · Opening-over prediction windows are pending. This timeline uses local fixtures.
@@ -926,7 +953,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                         policies are open.
                       </li>
                     </ul>
-                  </div>
+                  </details>
                 </div>
               </details>
             ) : null}
@@ -938,8 +965,8 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                   {activeTab === 'predictions' ? predictionTools : null}
                   {activeTab === 'leaderboard' ? leaderboardTools : null}
                   {activeTab === 'chat' ? (
-                    <div className="demo__section">
-                      <h3 className="demo__heading">Chat fixture controls</h3>
+                    <details className="demo__section">
+                      <summary className="demo__heading">Chat fixture controls</summary>
                       <div className="demo__group" role="group" aria-label="Chat feed preview">
                         <span className="demo__label">Chat feed preview</span>
                         <div className="demo__actions demo__actions--columns">
@@ -972,11 +999,11 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                           ))}
                         </div>
                       </div>
-                    </div>
+                    </details>
                   ) : null}
                   {activeTab === 'ask' ? (
-                    <div className="demo__section">
-                      <h3 className="demo__heading">Ask fixture controls</h3>
+                    <details className="demo__section">
+                      <summary className="demo__heading">Ask fixture controls</summary>
                       <div className="demo__group" role="group" aria-label="Ask preview state">
                         <span className="demo__label">Ask preview state</span>
                         <div className="demo__actions demo__actions--columns">
@@ -993,7 +1020,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
                           ))}
                         </div>
                       </div>
-                    </div>
+                    </details>
                   ) : null}
                   {timelineControlsNode}
                 </div>

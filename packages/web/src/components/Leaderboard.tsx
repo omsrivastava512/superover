@@ -13,9 +13,49 @@ interface LeaderboardProps {
   readonly view?: LeaderboardView | undefined;
   readonly rankings?: readonly DemoRank[] | undefined;
   readonly pointsGains?: ReadonlyMap<string, number> | undefined;
+  readonly previewRank?: number | null | undefined;
 }
 
-export function Leaderboard({ isSignedIn, fanName, view = 'populated', rankings, pointsGains }: LeaderboardProps) {
+function withPreviewRank(
+  rows: readonly (DemoRank | import('../fan/predictionsFixtures').LeaderboardEntry)[],
+  targetRank: number,
+  fanName: string | undefined,
+): readonly DemoRank[] {
+  const others: DemoRank[] = rows
+    .filter((row) => row.isCurrentFan !== true)
+    .map((row, index) => ({
+      fanId: 'fanId' in row ? String(row.fanId) : `fixture-${index}-${row.fanName}`,
+      fanName: row.fanName,
+      points: row.points,
+      rank: index + 1,
+      isCurrentFan: false,
+    }));
+  const clamped = Math.max(1, Math.min(targetRank, others.length + 1));
+  const before = others[clamped - 2];
+  const after = others[clamped - 1];
+  const upper = before ? before.points : (after ? after.points + 10 : 10);
+  const lower = after ? after.points : 0;
+  let points = Math.floor((upper + lower) / 2);
+  if (before && points === upper) points = Math.max(0, upper - 1);
+  const me: DemoRank = {
+    fanId: 'preview-current-fan',
+    fanName: fanName ?? 'You',
+    points,
+    rank: clamped,
+    isCurrentFan: true,
+  };
+  others.splice(clamped - 1, 0, me);
+  return others.map((row, index) => ({ ...row, rank: index + 1 }));
+}
+
+export function Leaderboard({
+  isSignedIn,
+  fanName,
+  view = 'populated',
+  rankings,
+  pointsGains,
+  previewRank = null,
+}: LeaderboardProps) {
   const leaderboardRef = useRef<HTMLDivElement>(null);
   const rowNodes = useRef(new Map<string, HTMLTableRowElement>());
   const previousRows = useRef(new Map<string, { top: number; rank: string | undefined }>());
@@ -55,12 +95,16 @@ export function Leaderboard({ isSignedIn, fanName, view = 'populated', rankings,
     return () => animations.forEach((animation) => animation.cancel());
   }, [rankings, view]);
 
-  const leaderboardRows = view === 'populated'
+  const baseRows = view === 'populated'
     ? (rankings ?? LEADERBOARD_FIXTURE_POPULATED)
     : LEADERBOARD_FIXTURE_EMPTY;
-  const pinnedFan = rankings === undefined
+  const leaderboardRows = previewRank !== null && baseRows.length > 0
+    ? withPreviewRank(baseRows, previewRank, fanName)
+    : baseRows;
+  const effectiveIsSignedIn = isSignedIn || previewRank !== null;
+  const pinnedFan = rankings === undefined && previewRank === null
     ? undefined
-    : rankings.find((row) => row.isCurrentFan && row.rank > 5);
+    : leaderboardRows.find((row) => row.isCurrentFan && row.rank > 5);
   const displayedRows = pinnedFan === undefined
     ? leaderboardRows
     : [...leaderboardRows.filter((row) => row !== pinnedFan), pinnedFan];
@@ -101,7 +145,7 @@ export function Leaderboard({ isSignedIn, fanName, view = 'populated', rankings,
             </thead>
             <tbody>
               {displayedRows.map((entry) => {
-                const isYou = isSignedIn && entry.isCurrentFan === true;
+                const isYou = effectiveIsSignedIn && entry.isCurrentFan === true;
                 const displayName = isYou && fanName ? fanName : entry.fanName;
                 const fanId = 'fanId' in entry ? String(entry.fanId) : undefined;
                 const gain = fanId === undefined ? undefined : pointsGains?.get(fanId);
@@ -128,7 +172,7 @@ export function Leaderboard({ isSignedIn, fanName, view = 'populated', rankings,
                     <td className="leaderboard-table__fan">
                       {rankings !== undefined && (
                         <span className="leaderboard-initials" aria-hidden="true">
-                          {displayName.trim().split(/s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}
+                          {displayName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}
                         </span>
                       )}
                       <span className="leaderboard-fan-name">{displayName}</span>

@@ -61,11 +61,16 @@ export function rankDemoFans(
   seeded: boolean,
 ): readonly DemoRank[] {
   const totals = new Map<string, { fanName: string; points: number; reachedAt: number }>(seeded ? [
-    ['fixture-aarav', { fanName: 'Aarav', points: 23, reachedAt: -5 }],
-    ['fixture-meera', { fanName: 'Meera', points: 20, reachedAt: -4 }],
-    ['fixture-rohan', { fanName: 'Rohan', points: 13, reachedAt: -3 }],
-    ['fixture-kavya', { fanName: 'Kavya', points: 10, reachedAt: -2 }],
-    ['fixture-vikram', { fanName: 'Vikram', points: 6, reachedAt: -1 }],
+    ['fixture-aarav', { fanName: 'Aarav', points: 23, reachedAt: -10 }],
+    ['fixture-meera', { fanName: 'Meera', points: 20, reachedAt: -9 }],
+    ['fixture-rohan', { fanName: 'Rohan', points: 13, reachedAt: -8 }],
+    ['fixture-kavya', { fanName: 'Kavya', points: 10, reachedAt: -7 }],
+    ['fixture-vikram', { fanName: 'Vikram', points: 6, reachedAt: -6 }],
+    ['fixture-priya', { fanName: 'Priya', points: 5, reachedAt: -5 }],
+    ['fixture-arjun', { fanName: 'Arjun', points: 4, reachedAt: -4 }],
+    ['fixture-neha', { fanName: 'Neha', points: 3, reachedAt: -3 }],
+    ['fixture-kabir', { fanName: 'Kabir', points: 2, reachedAt: -2 }],
+    ['fixture-diya', { fanName: 'Diya', points: 1, reachedAt: -1 }],
   ] : []);
   for (const pick of picks) {
     if (!totals.has(pick.fanId)) {

@@ -460,10 +460,10 @@ describe('Redline demo across predictions, standings and chat', () => {
   }, 15_000);
 
   it.each([
-    { steps: 8, text: /Over 3 result.*6 runs.*\+3 points/, pinned: true },
-    { steps: 0, text: /Over 3 result.*Match ended.*No result.*Over did not complete/, pinned: true },
-    { steps: 6, text: /Over 3 result.*1 run.*\+0 points/, pinned: true },
-  ])('shows the correct early-ending result after $steps further deliveries', async ({ steps, text, pinned }) => {
+    { steps: 8, text: /Over 3 result.*6 runs.*\+3 points/, pinned: true, rank: '9' },
+    { steps: 0, text: /Over 3 result.*Match ended.*No result.*Over did not complete/, pinned: true, rank: '11' },
+    { steps: 6, text: /Over 3 result.*1 run.*\+0 points/, pinned: true, rank: '11' },
+  ])('shows the correct early-ending result after $steps further deliveries', async ({ steps, text, pinned, rank }) => {
     await signInAndOpenPrediction();
     confirmPick('11+ runs');
     await screen.findByTestId('prediction-submitted');
@@ -474,7 +474,7 @@ describe('Redline demo across predictions, standings and chat', () => {
     const personal = within(screen.getByTestId('leaderboard-table')).queryByText('Ananya Rao')?.closest('tr');
     if (pinned) {
       expect(personal).toHaveClass('leaderboard-table__row--pinned');
-      expect(personal).toHaveAttribute('data-rank', '6');
+      expect(personal).toHaveAttribute('data-rank', rank);
     } else {
       expect(personal).toBeUndefined();
     }
