@@ -1,6 +1,6 @@
 # SuperOver architecture
 
-This describes the WP4 cricket domain and the SuperOver web app. The cricket domain and web app are separate packages. A backend will connect the domain to durable storage and the web transport.
+The Node backend connects the cricket domain to durable storage and the SuperOver web app.
 
 ## Data flow
 
@@ -14,6 +14,15 @@ flowchart LR
     Scorer --> Facts["Canonical credit, next state, and closure facts"]
     Facts --> Replay["Replay credits and compare state"]
     Config --> Replay
+  end
+
+  subgraph Backend["Live backend"]
+    Timer["Simulator · 2.7 s target"] --> Generator
+    Facts --> Store["Store · one transaction per ball"]
+    Store --> DB["Supabase Postgres"]
+    DB --> Feed["HTTP history and WebSocket replay"]
+    Store -->|After commit| Feed
+    Feed --> Live
   end
 
   subgraph Web["Web match centre"]
@@ -46,13 +55,14 @@ Live scoring requires a compatible backend. The live route suppresses scripted c
 | `MatchSnapshot`, `BallFrame` | Web transport | Client-facing totals, delivery rows and sequence numbers. These are separate wire shapes from domain credits. |
 | `ScoreboardState` | Web reducer | Display totals, connection status, last applied cursor, recent rows, and frames waiting for missing sequences. |
 
-The package types are defined in [domain types](packages/cricket-domain/src/types.ts) and [web types](packages/web/src/types.ts). There is no database schema or durable write path in this revision.
+The [Postgres Store](packages/backend/src/postgresStore.ts) updates `seq_counters` first, checks the simulator lease, then records the delivery, cycle, score snapshot and any over closure in one transaction. The delivery key is `(match_id, seq)`. A new cycle starts with the next global sequence. On restart the simulator verifies the latest cycle against its saved credits before resuming. The client keeps the last applied sequence and receives the missing suffix before queued live frames.
 
 ## Trade-offs and integration boundaries
 
-- **Pure scoring and replay.** Keeping RNG, clocks, storage, and delivery scheduling outside the scorer makes scoring deterministic and testable. A backend still has to allocate durable sequence numbers and persist each credit consistently with its state.
+- **Pure scoring and replay.** Keeping RNG, clocks, storage, and delivery scheduling outside the scorer makes scoring deterministic and testable. The database path caches the active cycle and reads older history in bounded batches. Local development can use the JSON store.
+- **Hosting.** A single Render Free process can sleep after 15 minutes without incoming traffic. An external health check is needed during quiet periods. Restarts interrupt delivery, and retained history consumes database capacity. The simulator resumes from the committed score without inventing missed balls.
 - **Two sequence contracts.** Domain replay accepts strictly increasing sequences with gaps when sequences are present. The web reducer expects contiguous stream frames between applied cursors. The backend adapter must supply a client-facing stream consistent with that expectation.
-- **Configuration supplied by the caller.** The generator validates a flat weighted outcome table and can be tested with a seeded RNG. The repository's calibration data is separate from runtime wiring. The experiment in the verification report uses a fixed test table.
+- **Configuration supplied by the caller.** The generator validates the calibrated table in root `data/` and can be tested with a seeded RNG. The experiment in the verification report uses a fixed test table.
 - **Fixture and live-client reuse.** Both browser modes exercise the same reducer and connection interface. This supports offline work and deterministic tests while leaving real-server behavior to integration verification. The browser currently formats run rate independently and still rounds and pads it. The domain formatter truncates and removes padding.
 
 See the [domain contract](packages/cricket-domain/CONTRACT.md) for supported outcomes and terminal rules, and the [verification report](packages/cricket-domain/VERIFICATION_REPORT.md) for executable evidence and limitations.

@@ -63,6 +63,7 @@ export class MatchSimulator {
   private running = false;
   private haltedReason: string | null = null;
   private lastProgressAtMs = 0;
+  private inFlight: Promise<PersistedBall> | null = null;
 
   constructor(options: MatchSimulatorOptions) {
     this.store = options.store;
@@ -132,20 +133,19 @@ export class MatchSimulator {
     if (!this.running || this.haltedReason !== null) {
       return;
     }
+    const elapsed = this.clock.now() - this.lastProgressAtMs;
     this.timerHandle = this.clock.setTimeout(() => {
       this.timerHandle = null;
       if (!this.running || this.haltedReason !== null) {
         return;
       }
-      try {
-        this.step();
-      } catch (err) {
+      void this.step().then(() => {
+        this.scheduleNextTick();
+      }).catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
         this.halt(`Simulator step error: ${message}`);
-        return;
-      }
-      this.scheduleNextTick();
-    }, this.tickIntervalMs);
+      });
+    }, Math.max(0, this.tickIntervalMs - elapsed));
   }
 
   /**
@@ -153,7 +153,17 @@ export class MatchSimulator {
    * Immediately transitions past a completed innings or match without pausing
    * delivery cadence (S07). Seq is strictly monotonic across loops (D05).
    */
-  step(): PersistedBall {
+  async step(): Promise<PersistedBall> {
+    if (this.inFlight !== null) throw new Error('A delivery is already in progress');
+    this.inFlight = this.commitNextBall();
+    try {
+      return await this.inFlight;
+    } finally {
+      this.inFlight = null;
+    }
+  }
+
+  private async commitNextBall(): Promise<PersistedBall> {
     if (this.haltedReason !== null) {
       throw new Error(`Simulator halted: ${this.haltedReason}`);
     }
@@ -170,8 +180,6 @@ export class MatchSimulator {
         state: createMatchState(config),
         completed: false,
       };
-      this.store.saveCycle(cycle);
-      this.activeCycle = cycle;
     }
 
     // Immediate match rollover when previous match finished (S07/D05).
@@ -183,8 +191,6 @@ export class MatchSimulator {
         state: createMatchState(nextCycleConfig),
         completed: false,
       };
-      this.store.saveCycle(cycle);
-      this.activeCycle = cycle;
     }
 
     // Immediate innings rollover after innings 1 finishes (S07/S13).
@@ -202,8 +208,6 @@ export class MatchSimulator {
         ...cycle,
         state: adv.state,
       };
-      this.store.saveCycle(cycle);
-      this.activeCycle = cycle;
     }
 
     const prevState = cycle.state;
@@ -242,7 +246,7 @@ export class MatchSimulator {
       completed: transition.facts.match !== null,
     };
 
-    this.store.commitBall(entry, nextCycle);
+    await this.store.commitBall(entry, nextCycle, transition.facts);
     this.activeCycle = nextCycle;
     this.lastProgressAtMs = entry.committedAtMs;
 
@@ -262,8 +266,13 @@ export class MatchSimulator {
       }
     }
 
-    this.onBallCommitted?.(entry);
-    return entry;
+    const committed = { ...entry, committedAtMs: this.clock.now() };
+    this.onBallCommitted?.(committed);
+    return committed;
+  }
+
+  async drain(): Promise<void> {
+    await this.inFlight;
   }
 
   getActiveCycle(): MatchCycleRecord | null {

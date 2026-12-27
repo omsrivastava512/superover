@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { once } from 'node:events';
+import { readHistory } from './store.js';
 import type { HealthStatus, Store } from './types.js';
 
 export interface HttpHandlerOptions {
@@ -53,7 +55,7 @@ export function createHttpHandler(options: HttpHandlerOptions) {
   const matchesBody = JSON.stringify({ matches: matchesList });
   const ballsRouteRe = /^\/api\/matches\/([^/]+)\/balls$/;
 
-  return (req: IncomingMessage, res: ServerResponse): void => {
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     applyDevCors(req, res);
 
     if (req.method === 'OPTIONS') {
@@ -109,9 +111,23 @@ export function createHttpHandler(options: HttpHandlerOptions) {
       }
 
       try {
-        const balls = options.store.getBallsSince(matchId, since);
-        sendJson(res, 200, JSON.stringify({ balls: balls.map((b) => b.frame) }));
+        if (!options.store.isAvailable()) throw new Error('Store unavailable');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        let prefix = '{"balls":[';
+        const abort = new AbortController();
+        res.once('close', () => abort.abort());
+        for await (const batch of readHistory(options.store, matchId, since)) {
+          if (res.destroyed) return;
+          const frames = batch.map((entry) => JSON.stringify(entry.frame)).join(',');
+          if (!res.write(prefix + frames)) await once(res, 'drain', { signal: abort.signal });
+          prefix = ',';
+        }
+        res.end(prefix === ',' ? ']}' : '{"balls":[]}');
       } catch {
+        if (res.headersSent || res.destroyed) {
+          res.destroy();
+          return;
+        }
         sendJson(res, 503, '{"error":"Store unavailable"}');
       }
       return;

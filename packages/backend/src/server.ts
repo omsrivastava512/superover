@@ -10,7 +10,8 @@ import {
   MatchSimulator,
 } from './simulator.js';
 import { JsonFileStore } from './store.js';
-import type { Clock } from './types.js';
+import { PostgresStore } from './postgresStore.js';
+import type { Clock, Store } from './types.js';
 import { WsHub } from './wsHub.js';
 
 export const DEFAULT_PORT = 5198;
@@ -26,6 +27,7 @@ export const systemClock: Clock = {
 
 export interface BackendServerOptions {
   readonly dataDir?: string | undefined;
+  readonly databaseUrl?: string | undefined;
   readonly port?: number | undefined;
   readonly host?: string | undefined;
   readonly matchId?: string | undefined;
@@ -37,9 +39,9 @@ export interface BackendServerOptions {
   readonly autoSchedule?: boolean | undefined;
 }
 
-export interface RunningBackendServer {
+export interface RunningBackendServer<T extends Store = JsonFileStore> {
   readonly server: Server;
-  readonly store: JsonFileStore;
+  readonly store: T;
   readonly simulator: MatchSimulator;
   readonly wsHub: WsHub;
   readonly port: number;
@@ -57,9 +59,12 @@ function defaultDataDir(): string {
   return resolve(THIS_DIR, '../data');
 }
 
+export function createBackendServer(options: BackendServerOptions & { databaseUrl: string }): Promise<RunningBackendServer<PostgresStore>>;
+export function createBackendServer(options?: BackendServerOptions & { databaseUrl?: undefined }): Promise<RunningBackendServer>;
+export function createBackendServer(options: BackendServerOptions): Promise<RunningBackendServer<Store>>;
 export async function createBackendServer(
   options: BackendServerOptions = {},
-): Promise<RunningBackendServer> {
+): Promise<RunningBackendServer<Store>> {
   const matchId = options.matchId ?? DEFAULT_MATCH_ID;
   const host = options.host ?? DEFAULT_HOST;
   const port = options.port ?? DEFAULT_PORT;
@@ -72,7 +77,9 @@ export async function createBackendServer(
   const autoSchedule = options.autoSchedule ?? true;
 
   const validMatchIds = new Set<string>([matchId]);
-  const store = new JsonFileStore(dataDir);
+  const store = options.databaseUrl === undefined
+    ? new JsonFileStore(dataDir)
+    : await PostgresStore.open(matchId, options.databaseUrl);
   const wsHub = new WsHub({ store, validMatchIds });
 
   const simulator = new MatchSimulator({
@@ -85,9 +92,12 @@ export async function createBackendServer(
     stallThresholdTicks,
     onBallCommitted: (entry) => {
       wsHub.broadcast(entry);
+      if (store instanceof PostgresStore) {
+        console.log(JSON.stringify({ seq: entry.seq, committedAtMs: entry.committedAtMs, cycle: entry.matchCycle, innings: entry.credit.inningsNumber }));
+      }
     },
     onIntegrityFailure: (discrepancy) => {
-      console.error(`[krikbuzz-backend] HALTED: ${discrepancy}`);
+      console.error(`[krikbuzz-backend] HALTED: ${store instanceof PostgresStore ? 'database or replay failure' : discrepancy}`);
     },
   });
 
@@ -102,15 +112,22 @@ export async function createBackendServer(
     wsHub.handleUpgrade(req, socket, head);
   });
 
-  await new Promise<void>((resolveListen, rejectListen) => {
-    server.once('error', rejectListen);
-    server.listen(port, host, () => {
-      server.removeListener('error', rejectListen);
-      resolveListen();
+  try {
+    simulator.start(autoSchedule);
+    if (simulator.getHaltedReason()) throw new Error('Startup replay verification failed');
+    await new Promise<void>((resolveListen, rejectListen) => {
+      server.once('error', rejectListen);
+      server.listen(port, host, () => {
+        server.removeListener('error', rejectListen);
+        resolveListen();
+      });
     });
-  });
-
-  simulator.start(autoSchedule);
+  } catch (error) {
+    simulator.stop();
+    await wsHub.close();
+    await store.close();
+    throw error;
+  }
 
   const address = server.address();
   const actualPort = typeof address === 'object' && address !== null ? address.port : port;
@@ -124,11 +141,12 @@ export async function createBackendServer(
     }
     closing = true;
     simulator.stop();
+    await simulator.drain().catch(() => undefined);
     await wsHub.close();
     await new Promise<void>((resolveClose) => {
       server.close(() => resolveClose());
     });
-    store.close();
+    await store.close();
   };
 
   return {
@@ -153,18 +171,27 @@ if (isDirectEntry) {
   const port = Number.parseInt(process.env.PORT ?? String(DEFAULT_PORT), 10);
   const host = process.env.HOST ?? DEFAULT_HOST;
   const dataDir = process.env.DATA_DIR;
+  const databaseUrl = process.env.DATABASE_URL;
+  if ((process.env.RENDER === 'true' || process.env.NODE_ENV === 'production') && !databaseUrl) {
+    throw new Error('DATABASE_URL is required in production');
+  }
 
   const running = await createBackendServer({
     port: Number.isFinite(port) ? port : DEFAULT_PORT,
     host,
     dataDir,
+    databaseUrl,
+  }).catch((error: unknown) => {
+    if (!databaseUrl) throw error;
+    const code = error instanceof Error && 'code' in error ? error.code : 'startup';
+    throw new Error(`PostgreSQL startup failed (${code})`);
   });
   console.log(
     `[krikbuzz-backend] Listening on ${running.baseUrl} (WS ${running.wsUrl}, tick ${DEFAULT_TICK_INTERVAL_MS}ms)`,
   );
 
   const shutdown = async () => {
-    await running.close();
+    await running.close().catch(() => console.error('Shutdown could not release the database lease'));
     process.exit(0);
   };
   process.once('SIGINT', () => {

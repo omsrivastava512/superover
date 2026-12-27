@@ -149,7 +149,7 @@ export class JsonFileStore implements Store {
     return this.watermark;
   }
 
-  getBallsSince(matchId: string, sinceSeq: number): readonly PersistedBall[] {
+  getBallsSince(matchId: string, sinceSeq: number, limit = Infinity): readonly PersistedBall[] {
     if (sinceSeq >= this.watermark) {
       return [];
     }
@@ -159,7 +159,7 @@ export class JsonFileStore implements Store {
       windowBalls.length > 0 &&
       sinceSeq >= windowBalls[0]!.seq - 1
     ) {
-      return windowBalls.filter((b) => b.seq > sinceSeq);
+      return windowBalls.filter((b) => b.seq > sinceSeq).slice(0, limit);
     }
     const balls = this.allBalls.get(matchId);
     if (balls === undefined || balls.length === 0) {
@@ -176,7 +176,7 @@ export class JsonFileStore implements Store {
         hi = mid;
       }
     }
-    return balls.slice(lo);
+    return balls.slice(lo, lo + limit);
   }
 
   getAllBalls(matchId: string): readonly PersistedBall[] {
@@ -285,4 +285,19 @@ export class JsonFileStore implements Store {
 
 export function ensureDataDir(dataDir: string): void {
   mkdirSync(dataDir, { recursive: true });
+}
+
+/** Pin the head once so a long replay can finish even while new balls arrive. */
+export async function* readHistory(store: Store, matchId: string, since: number) {
+  if (!store.isAvailable()) throw new Error('Store unavailable');
+  const head = store.getWatermark();
+  while (since < head) {
+    const batch = await store.getBallsSince(matchId, since, Math.min(512, head - since));
+    if (batch.length === 0) throw new Error('Missing committed deliveries');
+    for (const entry of batch) {
+      if (entry.seq !== since + 1) throw new Error('Delivery sequence gap');
+      since = entry.seq;
+    }
+    yield batch;
+  }
 }
