@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, useId, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import {
   authenticateFixture,
   DEMO_MIN_PASSWORD_LENGTH,
@@ -6,6 +6,7 @@ import {
   type AuthMode,
   type AuthOutcome,
   type FanSession,
+  type FanUser,
   GUEST_SESSION,
   SYNTHETIC_ACCOUNTS,
 } from '../fan/authFixtures';
@@ -13,16 +14,25 @@ import '../styles/auth.css';
 
 export interface AuthViewProps {
   readonly session: FanSession;
+  readonly apiBaseUrl?: string | undefined;
   readonly onSessionChange: (session: FanSession) => void;
   readonly onContinueAsGuest: () => void;
   readonly onClose?: (() => void) | undefined;
   readonly initialMode?: AuthMode | undefined;
-  /** Test seam for submitting/error UI. Production UI always uses success. */
+  /** Demo fixture outcome for exercising submitting and error states. */
   readonly scriptedOutcome?: AuthOutcome | undefined;
   readonly showDemoTools?: boolean | undefined;
 }
 
 const AUTH_MODES: readonly AuthMode[] = ['signin', 'signup'];
+const AUTH_ERRORS: Readonly<Partial<Record<number, string>>> = {
+  400: 'Check the account details and try again.',
+  401: 'Invalid email or passphrase.',
+  409: 'An account already exists for this email.',
+  413: 'The account details are too long.',
+  429: 'Too many attempts. Try again later.',
+};
+const AUTH_UNAVAILABLE = 'Authentication is unavailable. Try again later.';
 const DEMO_OUTCOMES = [
   { value: 'success', label: 'Success' },
   { value: 'submitting', label: 'Submitting' },
@@ -31,6 +41,7 @@ const DEMO_OUTCOMES = [
 
 export function AuthView({
   session,
+  apiBaseUrl,
   onSessionChange,
   onContinueAsGuest,
   onClose,
@@ -60,6 +71,9 @@ export function AuthView({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const pendingRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => pendingRequest.current?.abort(), []);
 
   const resetFeedback = () => {
     setFieldErrors({});
@@ -69,7 +83,7 @@ export function AuthView({
   };
 
   const handleModeChange = (nextMode: AuthMode) => {
-    if (nextMode === mode) {
+    if (nextMode === mode || pendingRequest.current !== null) {
       return;
     }
     setMode(nextMode);
@@ -101,8 +115,52 @@ export function AuthView({
     document.getElementById(nextTabId)?.focus();
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (apiBaseUrl !== undefined) {
+      if (pendingRequest.current !== null) return;
+      const request = new AbortController();
+      pendingRequest.current = request;
+      setFieldErrors({});
+      setIsSubmitting(true);
+      setErrorMessage(null);
+      setStatusMessage(null);
+      try {
+        const signup = mode === 'signup';
+        const response = await fetch(`${apiBaseUrl}/api/auth/${signup ? 'signup' : 'login'}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(signup ? { name, email, password } : { email, password }),
+          signal: request.signal,
+        });
+        if (request.signal.aborted) return;
+        if (!response.ok) {
+          setErrorMessage(AUTH_ERRORS[response.status] ?? AUTH_UNAVAILABLE);
+          return;
+        }
+        const result = (await response.json()) as { token?: string; user?: FanUser } | null;
+        if (request.signal.aborted) return;
+        const user = result?.user;
+        if (typeof result?.token !== 'string' || !result.token.trim() ||
+          typeof user?.id !== 'string' || !user.id ||
+          typeof user.name !== 'string' || !user.name ||
+          typeof user.email !== 'string' || !user.email ||
+          (user.role !== 'fan' && user.role !== 'admin')) {
+          setErrorMessage(AUTH_UNAVAILABLE);
+          return;
+        }
+        setPassword('');
+        setStatusMessage(`Signed in as ${user.name}.`);
+        onSessionChange({ status: 'signed-in', token: result.token, user });
+      } catch {
+        if (!request.signal.aborted) setErrorMessage(AUTH_UNAVAILABLE);
+      } finally {
+        pendingRequest.current = null;
+        if (!request.signal.aborted) setIsSubmitting(false);
+      }
+      return;
+    }
 
     const result = authenticateFixture(
       mode,
@@ -146,10 +204,10 @@ export function AuthView({
     onSessionChange(GUEST_SESSION);
   };
 
-  const passwordDescribedBy =
-    fieldErrors.password !== undefined
-      ? `${passwordHintId} ${passwordErrorId}`
-      : passwordHintId;
+  const showPasswordHint = apiBaseUrl === undefined || mode === 'signup';
+  const passwordDescribedBy = fieldErrors.password !== undefined
+    ? `${passwordHintId} ${passwordErrorId}`
+    : showPasswordHint ? passwordHintId : undefined;
 
   if (session.status === 'signed-in') {
     return (
@@ -159,7 +217,7 @@ export function AuthView({
             Signed in
           </h2>
           <span className="auth-badge auth-badge--fan" data-testid="auth-demo-badge">
-            Fan
+            {session.user.role === 'admin' ? 'Admin' : 'Fan'}
           </span>
         </div>
 
@@ -356,9 +414,11 @@ export function AuthView({
                 }
               }}
             />
-            <p id={passwordHintId} className="auth-field-hint">
-              Minimum {DEMO_MIN_PASSWORD_LENGTH} characters.
-            </p>
+            {showPasswordHint ? (
+              <p id={passwordHintId} className="auth-field-hint">
+                Minimum {DEMO_MIN_PASSWORD_LENGTH} characters.
+              </p>
+            ) : null}
             {fieldErrors.password !== undefined ? (
               <p
                 id={passwordErrorId}

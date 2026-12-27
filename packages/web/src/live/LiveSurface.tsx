@@ -355,6 +355,7 @@ export function LiveSurface() {
 
             <AuthView
               session={session}
+              apiBaseUrl={transportConfig.apiBaseUrl}
               onSessionChange={setSession}
               onContinueAsGuest={handleCloseAuth}
               onClose={handleCloseAuth}

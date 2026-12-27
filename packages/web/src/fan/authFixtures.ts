@@ -2,12 +2,12 @@ export type FanUser = {
   readonly id: string;
   readonly name: string;
   readonly email: string;
-  readonly role: 'fan';
+  readonly role: 'fan' | 'admin';
 };
 
 export type FanSession =
   | { readonly status: 'guest' }
-  | { readonly status: 'signed-in'; readonly user: FanUser };
+  | { readonly status: 'signed-in'; readonly user: FanUser; readonly token?: string };
 
 export type AuthMode = 'signin' | 'signup';
 
