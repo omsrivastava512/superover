@@ -613,10 +613,6 @@
   overflow: auto;
 }
 
-.leaderboard-table-wrap--pinned {
-  max-block-size: 267px;
-}
-
 .leaderboard-table-wrap--demo .leaderboard-table {
   border-collapse: separate;
   border-spacing: 0;
@@ -645,13 +641,6 @@
 
 .leaderboard-table-wrap--demo .leaderboard-table__points {
   inline-size: 79px;
-}
-
-.leaderboard-table__row--pinned td {
-  position: sticky;
-  inset-block-end: 0;
-  z-index: 1;
-  background: var(--surface-raised);
 }
 
 .leaderboard-table-wrap--demo:focus-visible {

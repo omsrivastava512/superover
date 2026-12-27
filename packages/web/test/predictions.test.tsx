@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 describe('PredictionsPanel — buckets and next-over context', () => {
-  it('moves a single personal leaderboard row between inline and pinned positions', () => {
+  it('moves a single personal leaderboard row after the top three without changing ranks', () => {
     const opponents = LEADERBOARD_FIXTURE_POPULATED.map((entry, index) => ({
       ...entry,
       fanId: `opponent-${index}`,
@@ -38,15 +38,19 @@ describe('PredictionsPanel — buckets and next-over context', () => {
     );
     const { rerender } = render(view(6));
     const personalRow = screen.getByText('Personal fan').closest('tr');
-    expect(personalRow).toHaveClass('leaderboard-table__row--pinned');
-    expect(personalRow).toHaveAttribute('data-rank', '6');
-    rerender(view(5));
+    const order = () => within(screen.getByTestId('leaderboard-table')).getAllByRole('row').slice(1).map((row) => Number(row.dataset.rank));
+    expect(order()).toEqual([1, 2, 3, 6, 4, 5, 7, 8, 9, 10, 11]);
+    expect(personalRow).toHaveClass('leaderboard-table__row--current');
+    rerender(view(2));
     expect(screen.getByText('Personal fan').closest('tr')).toBe(personalRow);
-    expect(personalRow).not.toHaveClass('leaderboard-table__row--pinned');
-    expect(personalRow).toHaveAttribute('data-rank', '5');
-    rerender(view(6));
+    expect(order()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    rerender(view(4));
+    expect(order()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    rerender(view(11));
+    expect(order()).toEqual([1, 2, 3, 11, 4, 5, 6, 7, 8, 9, 10]);
     expect(screen.getAllByText('Personal fan')).toHaveLength(1);
-    expect(personalRow).toHaveClass('leaderboard-table__row--pinned');
+    rerender(<Leaderboard isSignedIn={false} rankings={personalAt(11)} />);
+    expect(order()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   });
 
   it('renders next-over context and all 3 published buckets inside an accessible fieldset', () => {

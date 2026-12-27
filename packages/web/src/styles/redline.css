@@ -364,10 +364,6 @@
   max-block-size: 460px;
 }
 
-.redline-demo .leaderboard-table-wrap--pinned {
-  max-block-size: 540px;
-}
-
 .redline-demo .leaderboard-table,
 .redline-demo .leaderboard-table thead,
 .redline-demo .leaderboard-table tbody {
@@ -496,19 +492,6 @@
 .redline-demo .leaderboard-table__row--current td:is(.leaderboard-table__rank, .leaderboard-table__points),
 .redline-demo .leaderboard-gain {
   color: var(--redline-live);
-}
-
-.redline-demo .leaderboard-table tbody tr.leaderboard-table__row--pinned {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
-  margin: 8px 9px 9px;
-  border-top: 2px solid var(--redline-live);
-  box-shadow: 0 -8px 16px #101011aa;
-}
-
-.redline-demo .leaderboard-table__row--pinned td {
-  border-block-start: 0;
 }
 
 .redline-demo .leaderboard-controls {

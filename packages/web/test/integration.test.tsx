@@ -418,7 +418,7 @@ describe('Redline demo across predictions, standings and chat', () => {
     expect(screen.getByRole('radio', { name: '11+ runs' })).toBeDisabled();
     fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
     const pendingRow = screen.getByText('Ananya Rao', { selector: '.leaderboard-fan-name' }).closest('tr')!;
-    expect(pendingRow).toHaveClass('leaderboard-table__row--pinned');
+    expect(pendingRow.previousElementSibling).toHaveAttribute('data-rank', '3');
     expect(pendingRow.querySelector('.leaderboard-table__points')).toHaveTextContent(/^0$/);
     fireEvent.click(screen.getByRole('tab', { name: 'Predict' }));
     expect(screen.getByRole('radio', { name: '6–10 runs' })).toBeChecked();
@@ -437,6 +437,7 @@ describe('Redline demo across predictions, standings and chat', () => {
     expect(screen.getAllByText(/Ananya Rao/).filter((element) => element.closest('tr'))).toHaveLength(1);
     const row = within(screen.getByTestId('leaderboard-table')).getByText('Ananya Rao').closest('tr');
     expect(row).toHaveAttribute('data-rank', '5');
+    expect(row?.previousElementSibling).toHaveAttribute('data-rank', '3');
     expect(within(row!).getByLabelText('Gained 10 points')).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(5000));
     expect(within(row!).queryByLabelText('Gained 10 points')).not.toBeInTheDocument();
@@ -480,7 +481,7 @@ describe('Redline demo across predictions, standings and chat', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
     const personal = within(screen.getByTestId('leaderboard-table')).queryByText('Ananya Rao')?.closest('tr');
     if (pinned) {
-      expect(personal).toHaveClass('leaderboard-table__row--pinned');
+      expect(personal?.previousElementSibling).toHaveAttribute('data-rank', '3');
       expect(personal).toHaveAttribute('data-rank', rank);
     } else {
       expect(personal).toBeUndefined();

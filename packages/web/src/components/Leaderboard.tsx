@@ -93,7 +93,7 @@ export function Leaderboard({
     }
     previousRows.current = positions;
     return () => animations.forEach((animation) => animation.cancel());
-  }, [rankings, view]);
+  }, [rankings, view, previewRank, isSignedIn, fanName]);
 
   const baseRows = view === 'populated'
     ? (rankings ?? LEADERBOARD_FIXTURE_POPULATED)
@@ -102,12 +102,13 @@ export function Leaderboard({
     ? withPreviewRank(baseRows, previewRank, fanName)
     : baseRows;
   const effectiveIsSignedIn = isSignedIn || previewRank !== null;
-  const pinnedFan = effectiveIsSignedIn
-    ? leaderboardRows.find((row) => row.isCurrentFan && row.rank > 5)
+  const personalFan = effectiveIsSignedIn
+    ? leaderboardRows.find((row) => row.isCurrentFan && row.rank > 3)
     : undefined;
-  const displayedRows = pinnedFan === undefined
+  const displayedRows = personalFan === undefined
     ? leaderboardRows
-    : [...leaderboardRows.filter((row) => row !== pinnedFan), pinnedFan];
+    : [...leaderboardRows.filter((row) => row.rank <= 3), personalFan,
+      ...leaderboardRows.filter((row) => row.rank > 3 && row !== personalFan)];
   return (
     <section className="leaderboard" aria-label="Leaderboard">
       {view === 'empty' || leaderboardRows.length === 0 ? (
@@ -123,7 +124,7 @@ export function Leaderboard({
       ) : (
         <div
           ref={leaderboardRef}
-          className={`leaderboard-table-wrap leaderboard-table-wrap--demo${pinnedFan === undefined ? '' : ' leaderboard-table-wrap--pinned'}`}
+          className={`leaderboard-table-wrap leaderboard-table-wrap--demo`}
           tabIndex={0}
           role="region"
           aria-label="Match standings"
@@ -149,9 +150,8 @@ export function Leaderboard({
                 const displayName = isYou && fanName ? fanName : entry.fanName;
                 const fanId = 'fanId' in entry ? String(entry.fanId) : `fixture-${entry.fanName}`;
                 const gain = pointsGains?.get(fanId);
-                const pinned = entry === pinnedFan;
                 const rowClass = isYou
-                  ? `leaderboard-table__row--current${pinned ? ' leaderboard-table__row--pinned' : ''}`
+                  ? 'leaderboard-table__row--current'
                   : undefined;
                 return (
                   <tr

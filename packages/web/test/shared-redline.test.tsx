@@ -171,7 +171,7 @@ describe('Leaderboard — Appendix 09 geometry, 10-fan fixtures, initials, and p
     expect(seeded[9]?.fanName).toBe('Diya');
   });
 
-  it('omits heading and status banner, splits initials on whitespace, and handles previewRank pinning', () => {
+  it('omits heading and status banner, splits initials on whitespace, and handles previewRank placement', () => {
     const rankings = rankDemoFans([], [], undefined, true);
     const { container, rerender } = render(
       <Leaderboard isSignedIn fanName="Sumit Sharma" rankings={rankings} previewRank={3} />,
@@ -182,18 +182,18 @@ describe('Leaderboard — Appendix 09 geometry, 10-fan fixtures, initials, and p
 
     const rank3Row = within(screen.getByTestId('leaderboard-table')).getByText('Sumit Sharma').closest('tr');
     expect(rank3Row).toHaveAttribute('data-rank', '3');
-    expect(rank3Row).not.toHaveClass('leaderboard-table__row--pinned');
+    expect(rank3Row?.previousElementSibling).toHaveAttribute('data-rank', '2');
     expect(within(rank3Row!).getByText('SS', { selector: '.leaderboard-initials' })).toBeInTheDocument();
 
     rerender(<Leaderboard isSignedIn fanName="Sumit Sharma" rankings={rankings} previewRank={6} />);
     const rank6Row = within(screen.getByTestId('leaderboard-table')).getByText('Sumit Sharma').closest('tr');
     expect(rank6Row).toHaveAttribute('data-rank', '6');
-    expect(rank6Row).toHaveClass('leaderboard-table__row--pinned');
+    expect(rank6Row?.previousElementSibling).toHaveAttribute('data-rank', '3');
 
     rerender(<Leaderboard isSignedIn fanName="Sumit Sharma" rankings={rankings} previewRank={10} />);
     const rank10Row = within(screen.getByTestId('leaderboard-table')).getByText('Sumit Sharma').closest('tr');
     expect(rank10Row).toHaveAttribute('data-rank', '10');
-    expect(rank10Row).toHaveClass('leaderboard-table__row--pinned');
+    expect(rank10Row?.previousElementSibling).toHaveAttribute('data-rank', '3');
   });
 });
 
@@ -217,7 +217,7 @@ describe('DemoSurface — collapsed Demo tools sections and rank preview control
 
     const pinned = within(screen.getByTestId('leaderboard-table')).getByText('You').closest('tr');
     expect(pinned).toHaveAttribute('data-rank', '6');
-    expect(pinned).toHaveClass('leaderboard-table__row--pinned');
+    expect(pinned?.previousElementSibling).toHaveAttribute('data-rank', '3');
 
     fireEvent.click(within(group).getByRole('button', { name: 'Reset rank' }));
     expect(within(screen.getByTestId('leaderboard-table')).queryByText('You')).not.toBeInTheDocument();
