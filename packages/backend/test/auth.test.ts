@@ -255,7 +255,8 @@ it('uses Supabase password endpoints and ignores user metadata roles', async () 
 it('maps provider errors and rejects a signup without a session', async () => {
   const call = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ code: 'user_already_exists' }, { status: 422 }))
-    .mockResolvedValueOnce(Response.json({ error_code: 'invalid_credentials' }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json({ code: 400, error_code: 'invalid_credentials' }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json({ code: 400, error_code: 'email_address_invalid' }, { status: 400 }))
     .mockResolvedValueOnce(Response.json({ user: account }))
     .mockResolvedValueOnce(new Response(null, { status: 429 }))
     .mockResolvedValueOnce(new Response(null, { status: 500 }));
@@ -263,6 +264,7 @@ it('maps provider errors and rejects a signup without a session', async () => {
   const auth = supabaseAuth(origin, randomUUID());
   await expect(auth.exchange(email, password, name)).rejects.toMatchObject({ status: 409 });
   await expect(auth.exchange(email, password)).rejects.toMatchObject({ status: 401 });
+  await expect(auth.exchange(email, password, name)).rejects.toMatchObject({ status: 400 });
   await expect(auth.exchange(email, password, name)).rejects.toMatchObject({ status: 503 });
   await expect(auth.verify(token)).rejects.toMatchObject({ status: 429 });
   await expect(auth.verify(token)).rejects.toMatchObject({ status: 503 });

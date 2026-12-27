@@ -38,7 +38,7 @@ export function supabaseAuth(url: string, key: string): AuthProvider {
     if (response.status >= 500) throw new AuthError(503);
     if (token && [400, 401, 403, 404].includes(response.status)) throw new AuthError(401);
     const data = await response.json() as {
-      code?: string;
+      code?: string | number;
       error_code?: string;
       access_token?: unknown;
       id?: unknown;
@@ -47,7 +47,7 @@ export function supabaseAuth(url: string, key: string): AuthProvider {
       app_metadata?: { role?: unknown };
     };
     if (!response.ok) {
-      const code = data?.code ?? data?.error_code ?? '';
+      const code = data?.error_code ?? (typeof data?.code === 'string' ? data.code : '');
       if (path === 'signup') {
         if (code === 'user_already_exists' || code === 'email_exists') throw new AuthError(409);
         if (['weak_password', 'email_address_invalid', 'validation_failed'].includes(code)) {
