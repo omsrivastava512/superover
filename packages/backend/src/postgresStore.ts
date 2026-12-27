@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { Pool, type PoolClient } from 'pg';
+import { postgresProfiles } from './auth/profiles.js';
 import { replayCycle, verifyGlobalSeqMonotonic } from './domain.js';
 import type { CreditedDelivery, MatchConfig, MatchResult, TransitionFacts } from './domain.js';
 import { formatBallFrame } from './format.js';
@@ -110,6 +111,10 @@ export class PostgresStore implements Store {
       await Promise.all([writer.end(), readers.end()]);
       throw error;
     }
+  }
+
+  get profiles() {
+    return postgresProfiles(this.readers);
   }
 
   private async restore(): Promise<void> {

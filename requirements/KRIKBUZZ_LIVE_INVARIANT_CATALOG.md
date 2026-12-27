@@ -49,7 +49,7 @@ Each line is a proposed invariant, with stable ID, authority level, and principa
 
 - **IDEN-001** [`M-I01`; `property`] Roles fan/admin are checked on server on every protected mutation, not inferred from hidden UI.
 - **IDEN-002** [`A-I01`; `property`] Guests/admins/fans can read permitted public scoreboard, leaderboard and chat; read-only requests cannot change domain state.
-- **IDEN-003** [`A-I01`; `property`] Only authenticated fans submit predictions, chat posts and Ask questions.
+- **IDEN-003** [`A-I01`; `property`] Only authenticated fans and admins submit predictions, chat posts and Ask questions.
 - **IDEN-004** [`A-I03`; `property`] No account can self-select administrator via signup or profile edits.
 - **IDEN-005** [`M-I05`; `property`] Invalid signatures, expired tokens, malformed tokens, deleted users and forged roles confer zero access.
 - **IDEN-006** [`M-I01`; `property`] A fan cannot invoke simulate even with altered JSON/query headers or reused token.
@@ -205,7 +205,7 @@ Each line is a proposed invariant, with stable ID, authority level, and principa
 ### Chat, rate limits and moderation
 
 - **CHAT-001** [`M-M5`; `property`] Per match, messages never leak into another match feed.
-- **CHAT-002** [`A-I01`; `contract`] Only authenticated fans post chat; guests/admins retain approved read access.
+- **CHAT-002** [`A-I01`; `contract`] Only authenticated fans and admins post chat; guests/admins retain approved read access.
 - **CHAT-003** [`M-M5`; `integration`] Accepted chat messages are persisted and visible consistently to subscribed clients.
 - **CHAT-004** [`M-M5`; `race`] No single fan can post more than five admitted messages in any applicable rolling ten-second window.
 - **CHAT-005** [`M-M5`; `race`] Rate limit spans tabs, devices and concurrent requests for same identity.
@@ -325,7 +325,7 @@ For P0 choose **at least one explicit example, one generated property and one ad
 - **U-C02/U-C05:** rate-limit/moderation precedence and retry/idempotency scheme.
 - **C-D04/C-D05/C-T06:** precise internal cadence target, persistent seq across looping games, scheduling algorithm and transaction boundaries should be checked against current PR, not inferred from archival unresolved entries.
 - **C-A06/C-A09:** precise commentary eventual guarantee, fallback scheme and snapshot policy for Ask require implementation choice.
-- **A-I01 vs admin privileges:** latest Batch 6 says only fans post predictions/chat/Ask; admins may view. Do not imply admin automatically inherits fan permissions.
+- **A-I01 vs admin privileges:** resolved 27 Dec 2026 IST. Admins have all fan capabilities (I01); simulation stays admin-only. This replaces the Batch 6 fan-only rule.
 - **Live tests:** no guarantee of compliance until live deployment is actually exercised with real 50-client receipts; tests here are specifications only.
 
 ## References and provenance

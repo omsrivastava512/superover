@@ -1,6 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import type { AuthOptions } from './auth/index.js';
+import { supabaseAuth, type AuthProvider } from './auth/provider.js';
 import { freshRng, loadCalibratedWeights, type OutcomeWeights, type RngSource } from './domain.js';
 import { createHttpHandler } from './httpApp.js';
 import {
@@ -26,6 +28,10 @@ export const systemClock: Clock = {
 };
 
 export interface BackendServerOptions {
+  readonly auth?: AuthOptions | undefined;
+  readonly authProvider?: AuthProvider | undefined;
+  readonly frontendOrigin?: string | undefined;
+  readonly render?: boolean | undefined;
   readonly dataDir?: string | undefined;
   readonly databaseUrl?: string | undefined;
   readonly databaseCa?: string | undefined;
@@ -103,6 +109,10 @@ export async function createBackendServer(
   });
 
   const httpHandler = createHttpHandler({
+    auth: options.auth ?? (options.authProvider && store instanceof PostgresStore
+      ? { provider: options.authProvider, profiles: store.profiles, render: options.render === true }
+      : undefined),
+    frontendOrigin: options.frontendOrigin,
     store,
     validMatchIds,
     getHealth: () => simulator.getHealthStatus(),
@@ -177,7 +187,13 @@ if (isDirectEntry) {
     throw new Error('DATABASE_URL is required in production');
   }
 
+  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, FRONTEND_ORIGIN } = process.env;
   const running = await createBackendServer({
+    authProvider: SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY
+      ? supabaseAuth(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
+      : undefined,
+    frontendOrigin: FRONTEND_ORIGIN,
+    render: process.env.RENDER === 'true',
     port: Number.isFinite(port) ? port : DEFAULT_PORT,
     host,
     dataDir,

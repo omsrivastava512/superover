@@ -30,6 +30,16 @@ flowchart LR
     Hub --> Live
   end
 
+  subgraph Auth["Backend auth"]
+    Routes["index.ts · createAuthHandler"] --> Provider["provider.ts"]
+    Provider -->|"/auth/v1/signup, /token, /user"| SupaAuth["Supabase Auth"]
+    Routes --> Profiles["profiles.ts"]
+    Profiles -->|"auth.sessions, auth.users"| DB
+    Profiles -->|"public.users"| DB
+    Guards["requireAuth / requireAdmin"] --> Provider
+    Guards --> Profiles
+  end
+
   subgraph Web["Web match centre"]
     Fixtures["/demo · Deterministic fixtures"] --> Transport["MatchTransport"]
     Live["/ · HTTP and WebSocket client"] --> Transport
@@ -60,6 +70,18 @@ BallFeed shows three decorative skeleton rows and a short loading message during
 The live route suppresses scripted commentary. Fan interactions and Ask the Match use local UI or fixtures. Ball frames carry the innings number but lack a chase target. Web tests exercise fixtures and mocked transport.
 
 The HTTP snapshot starts at the latest opening marker (`0.1` for a legal delivery or `0.0` for a wide or no-ball). The live reducer resets totals when the innings number changes. Its marker check misses both labels when consecutive cycles share innings number 1. In a synthetic check, a new match opening with four runs after three runs in the previous cycle showed seven live and four after a fresh snapshot.
+
+### Authentication boundary
+
+The backend handles signup and login itself and delegates account storage and token issuance to Supabase Auth. `createAuthHandler` in [auth/index.ts](packages/backend/src/auth/index.ts) runs before the public feed routes and owns `POST /api/auth/signup` and `POST /api/auth/login`. [auth/input.ts](packages/backend/src/auth/input.ts) reads the JSON body, enforces the 16 KiB limit, validates fields and applies per-process 15-minute rate limits. [auth/provider.ts](packages/backend/src/auth/provider.ts) calls Supabase `/auth/v1/signup`, `/auth/v1/token?grant_type=password` and `/auth/v1/user` with a five-second timeout and maps provider errors to backend statuses. [auth/profiles.ts](packages/backend/src/auth/profiles.ts) reads and writes `auth.sessions`, `auth.users` and `public.users` through the Postgres store's separate reader pool. Auth is wired only when `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set and the Postgres store is active; otherwise auth routes return 503 and public reads continue.
+
+`createBackendServer` passes the provider and profile adapter to `createHttpHandler`, which also adds `FRONTEND_ORIGIN` to the allowed CORS origins and permits the `Authorization` header. Signup and login return only `{ token, user }` with `id`, `email`, `name` and `role`, and set `Cache-Control: no-store`. No refresh token is returned. A missing profile is inserted from verified account data with `ON CONFLICT (id) DO NOTHING`; a failed write returns 503 without a token, and login can repair it later.
+
+**Request checks.** `requireAuth` and `requireAdmin` are exported from the same module for protected routes and are not yet called by any route. For a bearer token, `requireAuth` first checks the JWT shape and the payload `session_id` UUID and `exp` locally. It then verifies the token with `/auth/v1/user` and requires an active matching session: `auth.sessions.id` equals the token session ID, the session belongs to the verified user, and `not_after` is null or in the future. A missing or expired session returns 401. The resolved user is `{ userId, email, name, role }`.
+
+**Roles.** A user is admin only when both the provider response `app_metadata.role` and current `auth.users.raw_app_meta_data.role` are exactly `admin`. The role mirror in `public.users.role` is profile data and never grants authorization. Signup returns a token only for a fan account. `requireAdmin` calls `requireAuth` and returns 403 for a non-admin. The M1 implementation applies the owner's I01 override: admins inherit fan capabilities, while simulation stays admin-only. Failures return `{ error }` with 400, 401, 403, 409, 413, 429 or 503, and the guards send the response themselves so callers stop on a null result.
+
+The browser fixtures do not call these routes yet, and `requireAuth` / `requireAdmin` are not yet wired to any protected route. See [the M1 authentication note](packages/backend/AUTH.md) for the schema findings, rate limits and downstream guard usage.
 
 ## Data model
 
@@ -95,6 +117,7 @@ The [Postgres store](packages/backend/src/postgresStore.ts) uses five tables for
 - **History growth.** Postgres caches the active cycle and reads older deliveries in batches. A cold browser visit still downloads the full history. Long-running matches increase storage, transfer and initial parsing costs even though the feed displays only 20 rows.
 - **Fan-out.** One process sends each serialized frame to every matching socket. Work grows with the number of connections. Large reconnect bursts add history reads and per-socket queues. The lease coordinates writers. The hub has no shared pub/sub or explicit slow-reader eviction policy.
 - **Hosting.** Render Free can sleep during idle periods. A simulator timer alone cannot guarantee continuous delivery. The deployment still needs a viewer-free cadence check and a public 50-client test.
+- **Authentication.** Access tokens are short-lived Supabase sessions with no refresh token issued by the backend, so clients log in again after expiry. Rate limits live in process memory and reset on restart. Every guarded request calls Supabase and the session table, which trades latency for immediate role changes and revocation. The live signup, role-change and revocation paths still need a live check against a synthetic account.
 - **Configuration supplied by the caller.** The generator validates the calibrated table in root `data/` and can be tested with a seeded RNG. The experiment in the verification report uses a fixed test table.
 - **Fixture and live-client reuse.** Both browser modes exercise the same reducer and connection interface. This supports offline work and deterministic tests while leaving real-server behavior to integration verification. The browser currently formats run rate independently and still rounds and pads it. The domain formatter truncates and removes padding.
 
