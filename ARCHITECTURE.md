@@ -69,7 +69,7 @@ BallFeed shows three decorative skeleton rows and a short loading message during
 
 The live route suppresses scripted commentary. Fan interactions and Ask the Match use local UI or fixtures. Ball frames carry the innings number but lack a chase target. Web tests exercise fixtures and mocked transport.
 
-The HTTP snapshot starts at the latest opening marker (`0.1` for a legal delivery or `0.0` for a wide or no-ball). The live reducer resets totals when the innings number changes. Its marker check misses both labels when consecutive cycles share innings number 1. In a synthetic check, a new match opening with four runs after three runs in the previous cycle showed seven live and four after a fresh snapshot.
+The HTTP snapshot starts at the latest opening marker (`0.1` for a legal delivery or `0.0` for a wide or no-ball). The live reducer resets innings totals when the innings number changes or an opening marker arrives, including when consecutive cycles share innings number 1. The global delivery cursor continues across the reset.
 
 ### Authentication boundary
 

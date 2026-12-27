@@ -335,7 +335,7 @@ export function scoreboardReducer(
       let current: BallFrame | undefined = frame;
       while (current !== undefined) {
         const startsInnings = current.inningsNumber !== undefined &&
-          (current.inningsNumber !== innings || /^0\\./.test(current.overLabel ?? ''));
+          (current.inningsNumber !== innings || current.overLabel === '0.1' || current.overLabel === '0.0');
         if ((startsInnings ? 0 : wickets) + current.wicketDelta > 10) {
           if (cursor === state.lastAppliedCursor) return state;
           break;
