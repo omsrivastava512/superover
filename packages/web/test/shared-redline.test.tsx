@@ -115,6 +115,13 @@ describe('LiveSurface shared Redline shell, ImpactDelivery, and Leaderboard', ()
     expect(container.querySelector('.match-centre-sidebar')).toBeNull();
     expect(container.querySelector('.redline-demo__columns')).toBeNull();
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Predict' }));
+    const predictions = screen.getByTestId('predictions-panel');
+    expect(predictions).toHaveTextContent('Predictions unavailable');
+    expect(within(predictions).getByTestId('prediction-status-badge')).toHaveTextContent('Offline');
+    expect(predictions).not.toHaveTextContent(/Innings|Target: Over/);
+    expect(within(predictions).queryByRole('radio')).not.toBeInTheDocument();
+    expect(within(predictions).queryByRole('button')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
     expect(screen.getByTestId('leaderboard-empty')).toHaveTextContent('No rankings yet');
     expect(screen.queryByTestId('leaderboard-table')).not.toBeInTheDocument();
@@ -123,8 +130,17 @@ describe('LiveSurface shared Redline shell, ImpactDelivery, and Leaderboard', ()
   });
 });
 
-describe('PredictionsPanel — unified single-pane & two-click confirmation on live', () => {
-  it('requires two clicks on live, disarms on bucket change, omits duplicate lock-rule and inline leaderboard', () => {
+describe('PredictionsPanel — unavailable live state and fixture confirmation', () => {
+  it.each([false, true])('keeps unavailable predictions offline with a match snapshot (signed in: %s)', (isSignedIn) => {
+    render(<PredictionsPanel unavailable isSignedIn={isSignedIn} onRequestAuth={vi.fn()} matchId="live-1" legalBalls={8} />);
+    const panel = screen.getByTestId('predictions-panel');
+    expect(panel).toHaveTextContent('Predictions unavailable');
+    expect(within(panel).getByTestId('prediction-status-badge')).toHaveTextContent('Offline');
+    expect(within(panel).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('radio')).not.toBeInTheDocument();
+    expect(panel).not.toHaveTextContent(/Innings|Target: Over/);
+  });
+  it('requires two clicks in the fixture, disarms on bucket change, omits duplicate lock-rule and inline leaderboard', () => {
     const { container } = render(
       <PredictionsPanel isSignedIn fanName="Ananya" onRequestAuth={vi.fn()} matchId="live-1" legalBalls={8} />,
     );

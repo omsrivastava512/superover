@@ -17,6 +17,8 @@ import '../styles/predictions.css';
 
 export interface PredictionsPanelProps {
   readonly isSignedIn: boolean;
+  /** Live prediction service is not available; do not render fixture controls. */
+  readonly unavailable?: boolean | undefined;
   readonly fanName?: string | undefined;
   readonly onRequestAuth: () => void;
   /**
@@ -92,6 +94,19 @@ function deriveTargetOverFromCurrentOver(currentOver: number): number | null {
 }
 
 export function PredictionsPanel(props: PredictionsPanelProps) {
+  if (props.unavailable) {
+    return (
+      <div className="predict-view" data-testid="predictions-panel">
+        <section className="pick" aria-label="Next-over prediction">
+          <div className="pick__head">
+            <h3 className="pick__title">Predictions unavailable</h3>
+            <span className="prediction-status prediction-status--locked" data-testid="prediction-status-badge">Offline</span>
+          </div>
+          <p className="pick__context">Predictions are currently offline.</p>
+        </section>
+      </div>
+    );
+  }
   const { currentOver, legalBalls, wickets, matchId, demo } = props;
   const isAllOut =
     wickets !== undefined &&

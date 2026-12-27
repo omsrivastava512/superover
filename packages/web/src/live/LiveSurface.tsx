@@ -142,17 +142,7 @@ export function LiveSurface() {
       isSignedIn={isSignedIn}
       fanName={fanName}
       onRequestAuth={handleOpenAuth}
-      legalBalls={
-        liveState.hasSnapshot
-          ? liveState.legalBalls
-          : undefined
-      }
-      wickets={
-        liveState.hasSnapshot
-          ? liveState.wickets
-          : undefined
-      }
-      matchId={liveState.matchId ?? undefined}
+      unavailable={true}
     />
   );
 
