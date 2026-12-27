@@ -66,6 +66,25 @@ describe('pure scoring derivations', () => {
 });
 
 describe('scoreboardReducer', () => {
+  it('resets innings totals across buffered transitions and match rollover', () => {
+    let state = scoreboardReducer(initialScoreboardState(), {
+      type: 'SNAPSHOT_LOADED',
+      snapshot: { ...SNAPSHOT_EMPTY, runs: 50, wickets: 10, legalBalls: 30, lastSeq: 30 },
+    });
+    state = scoreboardReducer(state, { type: 'BALL_RECEIVED', frame: {
+      ...makeLegalFrame(32, 4), inningsNumber: 2,
+    } });
+    state = scoreboardReducer(state, { type: 'BALL_RECEIVED', frame: {
+      ...makeLegalFrame(31, 0), inningsNumber: 2, overLabel: '0.1', wicketDelta: 1,
+    } });
+    expect(state).toMatchObject({ innings: 2, runs: 4, wickets: 1, legalBalls: 2, lastAppliedCursor: 32 });
+    state = scoreboardReducer(state, { type: 'BALL_RECEIVED', frame: {
+      ...makeLegalFrame(33, 1), inningsNumber: 1, overLabel: '0.0', deliveryType: 'wide',
+    } });
+    expect(state).toMatchObject({ innings: 1, runs: 1, wickets: 0, legalBalls: 0, lastAppliedCursor: 33 });
+    expect(state.balls.map(ball => ball.seq)).toEqual([33]);
+  });
+
   it('loads SNAPSHOT_EMPTY (lastSeq: 0) with 0/0, 0.0 overs, Unavailable RR, and empty feed', () => {
     const start = deepFreeze(initialScoreboardState());
     const next = scoreboardReducer(start, {

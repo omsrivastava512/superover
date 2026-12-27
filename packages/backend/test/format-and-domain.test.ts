@@ -234,6 +234,7 @@ describe('Domain adapter & calibrated weights (Q2, D05, T15)', () => {
     expect(firstBall.frame.overLabel).toMatch(/^0\.[01]$/);
     const seenOvers = new Set<string>();
     for (const entry of allEntries) {
+      expect(entry.frame.inningsNumber).toBe(entry.credit.inningsNumber);
       const overKey = `${entry.matchCycle}:${entry.credit.inningsNumber}:${entry.credit.overIndex}`;
       const isFirst = !seenOvers.has(overKey);
       seenOvers.add(overKey);

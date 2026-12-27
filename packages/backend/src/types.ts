@@ -14,6 +14,7 @@ export type WireDeliveryType = 'legal' | 'wide' | 'no-ball';
  */
 export interface BallFrame {
   readonly type: 'ball';
+  readonly inningsNumber?: number;
   readonly seq: number;
   readonly deliveryType: WireDeliveryType;
   readonly runsDelta: number;

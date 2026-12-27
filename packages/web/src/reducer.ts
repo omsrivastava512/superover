@@ -74,6 +74,9 @@ function isValidBallFrame(frame: unknown): frame is BallFrame {
     return false;
   }
   const candidate = frame as Partial<BallFrame>;
+  if (candidate.inningsNumber !== undefined && candidate.inningsNumber !== 1 && candidate.inningsNumber !== 2) {
+    return false;
+  }
   if (candidate.type !== 'ball') {
     return false;
   }
@@ -106,25 +109,7 @@ function isValidBallFrame(frame: unknown): frame is BallFrame {
 }
 
 function cloneBallFrame(frame: BallFrame): BallFrame {
-  if (frame.overLabel !== undefined) {
-    return {
-      type: 'ball',
-      seq: frame.seq,
-      deliveryType: frame.deliveryType,
-      runsDelta: frame.runsDelta,
-      wicketDelta: frame.wicketDelta,
-      label: frame.label,
-      overLabel: frame.overLabel,
-    };
-  }
-  return {
-    type: 'ball',
-    seq: frame.seq,
-    deliveryType: frame.deliveryType,
-    runsDelta: frame.runsDelta,
-    wicketDelta: frame.wicketDelta,
-    label: frame.label,
-  };
+  return { ...frame };
 }
 
 function frameToBallRow(frame: BallFrame): BallRow {
@@ -323,7 +308,7 @@ export function scoreboardReducer(
       if (!isValidBallFrame(frame)) {
         return state;
       }
-      if (state.wickets + frame.wicketDelta > 10) {
+      if (frame.inningsNumber === undefined && state.wickets + frame.wicketDelta > 10) {
         return state;
       }
       if (frame.seq <= state.lastAppliedCursor) {
@@ -343,39 +328,44 @@ export function scoreboardReducer(
         };
       }
 
-      // Contiguous frame: frame.seq === state.lastAppliedCursor + 1
-      let runs = state.runs + frame.runsDelta;
-      let wickets = state.wickets + frame.wicketDelta;
-      let legalBalls = state.legalBalls + (frame.deliveryType === 'legal' ? 1 : 0);
-      let cursor = frame.seq;
-      const appliedRows: BallRow[] = [frameToBallRow(frame)];
+      // Apply only contiguous frames; an authoritative innings transition resets totals.
+      let { runs, wickets, legalBalls, innings } = state;
+      let cursor = state.lastAppliedCursor;
+      let rows = [...state.balls];
       const nextPending: Record<number, BallFrame> = { ...state.pendingFrames };
-
-      while (true) {
-        const nextSeq = cursor + 1;
-        const buffered = nextPending[nextSeq];
-        if (buffered === undefined) {
+      let current: BallFrame | undefined = frame;
+      while (current !== undefined) {
+        const startsInnings = current.inningsNumber !== undefined &&
+          (current.inningsNumber !== innings || /^0\\./.test(current.overLabel ?? ''));
+        if ((startsInnings ? 0 : wickets) + current.wicketDelta > 10) {
+          if (cursor === state.lastAppliedCursor) return state;
           break;
         }
-        delete nextPending[nextSeq];
-        if (wickets + buffered.wicketDelta > 10) {
-          break;
+        if (startsInnings) {
+          runs = 0;
+          wickets = 0;
+          legalBalls = 0;
+          rows = [];
         }
-        runs += buffered.runsDelta;
-        wickets += buffered.wicketDelta;
-        legalBalls += buffered.deliveryType === 'legal' ? 1 : 0;
-        cursor = buffered.seq;
-        appliedRows.push(frameToBallRow(buffered));
+        innings = current.inningsNumber ?? innings;
+        runs += current.runsDelta;
+        wickets += current.wicketDelta;
+        legalBalls += current.deliveryType === 'legal' ? 1 : 0;
+        cursor = current.seq;
+        rows.push(frameToBallRow(current));
+        delete nextPending[cursor];
+        current = nextPending[cursor + 1];
       }
 
       return {
         ...state,
+        innings,
         runs,
         wickets,
         legalBalls,
         lastAppliedCursor: cursor,
         pendingFrames: nextPending,
-        balls: [...state.balls, ...appliedRows].slice(-MAX_BALL_ROWS),
+        balls: rows.slice(-MAX_BALL_ROWS),
       };
     }
 

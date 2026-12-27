@@ -44,7 +44,7 @@ The demo surface owns the fixture controls and passes only the selected previews
 
 BallFeed shows three decorative skeleton rows and a short loading message during the first snapshot request. Empty and retryable error states have their own presentations, and reconnect keeps the last confirmed feed visible.
 
-Live scoring requires a compatible backend. The live route suppresses scripted commentary. Fan interactions and Ask the Match still use local UI or fixtures. The ball response lacks innings and chase metadata, so the client defaults to innings 1 and leaves chase figures unavailable. Web tests exercise fixtures and mocked transport.
+The live route suppresses scripted commentary. Fan interactions and Ask the Match still use local UI or fixtures. Ball frames carry the innings number and the client leaves chase figures unavailable. Web tests exercise fixtures and mocked transport.
 
 ## Data model
 
