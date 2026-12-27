@@ -204,9 +204,8 @@ describe('live-transport helpers', () => {
   });
 });
 
-describe('App ?transport=live commentary & cue gating', () => {
-  it('hides scripted fixture commentary and hard-coded next-over cue in live transport mode', async () => {
-    window.history.replaceState({}, '', '/?transport=live&api=http://127.0.0.1:5198');
+describe('Production live commentary and cue gating', () => {
+  it('hides scripted fixture commentary and hard-coded next-over cue on /', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -219,7 +218,7 @@ describe('App ?transport=live commentary & cue gating', () => {
     );
     vi.stubGlobal('WebSocket', FakeWebSocket);
 
-    render(<App />);
+    render(<App route={{ route: 'production', isDemo: false }} />);
 
     expect(await screen.findByTestId('score-value')).toHaveTextContent('4/0');
     expect(screen.queryByTestId('latest-commentary')).toBeNull();

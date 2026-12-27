@@ -1,6 +1,6 @@
 # SuperOver architecture
 
-This describes the code merged through WP4. The cricket domain and web app are separate packages. A backend will connect the domain to durable storage and the web transport.
+This describes the WP4 cricket domain and the SuperOver web app. The cricket domain and web app are separate packages. A backend will connect the domain to durable storage and the web transport.
 
 ## Data flow
 
@@ -17,8 +17,8 @@ flowchart LR
   end
 
   subgraph Web["Web match centre"]
-    Fixtures["Deterministic demo fixtures"] --> Transport["MatchTransport"]
-    Live["Opt-in HTTP and WebSocket client"] --> Transport
+    Fixtures["/demo · Deterministic fixtures"] --> Transport["MatchTransport"]
+    Live["/ · HTTP and WebSocket client"] --> Transport
     Transport --> Connection["Connection controller"]
     Connection --> Reducer["Scoreboard reducer and applied cursor"]
     Reducer --> View["Scorecard and delivery feed"]
@@ -27,7 +27,15 @@ flowchart LR
 
 The scorer validates a proposal against the current match. Accepted deliveries return a canonical credit, immutable next state, and any over, innings, or match closure facts. A credit keeps the original striker and bowler attribution even when the active participants change. Replay starts from the original match configuration and applies canonical credits, so a change in weights or randomness cannot rewrite history.
 
-The browser defaults to fixtures. For integration, `?transport=live` opts into the `demo` match client and `api` can override its API base URL. It fetches `GET /api/matches/:id/balls?since=0` to derive a snapshot, then subscribes to `/ws?matchId=...&since=...` with the last applied cursor. The reducer ignores stale or duplicate frames and buffers gaps before advancing the cursor. Reconnect keeps the last confirmed score. Fan interactions and AI surfaces remain scripted on this revision.
+The live route at `/` fetches `GET /api/matches/:id/balls?since=0` to derive a snapshot, then subscribes to `/ws?matchId=...&since=...` with the last applied cursor. It defaults to match `demo` at `http://localhost:5198`. The reducer ignores stale or duplicate frames and buffers gaps before advancing the cursor. Reconnect keeps the last confirmed score.
+
+The lazy-loaded `/demo` route runs on deterministic fixtures. Both routes share the match-centre layout. At 900 px and above, predictions appear in a sticky sidebar. At smaller widths, they appear in a tab. Redline tokens support dark and light themes.
+
+The demo surface owns the fixture controls and passes only the selected previews and scripted outcomes to the shared panels. Demo predictions arm a target on the first click and submit the selected bucket on confirmation. The fixture response either displays the recorded bucket or locks the window with an over-started alert. The flow has no live prediction endpoint or countdown.
+
+BallFeed shows three decorative skeleton rows and a short loading message during the first snapshot request. Empty and retryable error states have their own presentations, and reconnect keeps the last confirmed feed visible.
+
+Live scoring requires a compatible backend. The live route suppresses scripted commentary. Fan interactions and Ask the Match still use local UI or fixtures. The ball response lacks innings and chase metadata, so the client defaults to innings 1 and leaves chase figures unavailable. Web tests exercise fixtures and mocked transport.
 
 ## Data model
 
@@ -38,7 +46,7 @@ The browser defaults to fixtures. For integration, `?transport=live` opts into t
 | `MatchSnapshot`, `BallFrame` | Web transport | Client-facing totals, delivery rows and sequence numbers. These are separate wire shapes from domain credits. |
 | `ScoreboardState` | Web reducer | Display totals, connection status, last applied cursor, recent rows, and frames waiting for missing sequences. |
 
-The package types are defined in [domain types](packages/cricket-domain/src/types.ts) and [web types](packages/web/src/types.ts). There is no database schema or durable write path in this merged revision.
+The package types are defined in [domain types](packages/cricket-domain/src/types.ts) and [web types](packages/web/src/types.ts). There is no database schema or durable write path in this revision.
 
 ## Trade-offs and integration boundaries
 

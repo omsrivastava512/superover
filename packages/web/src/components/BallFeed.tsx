@@ -1,10 +1,19 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import {
-  fixtureCommentaryProvider,
-  type CommentaryStreamProvider,
-} from '../fan/aiFixtures';
+import type { CommentaryStreamProvider } from '../fan/aiFixtures';
 import type { BallRow, Clock, ScoreboardState } from '../types';
 import { InlineCommentaryNote, useCommentaryStreams } from './CommentaryPanel';
+
+const inactiveCommentaryProvider: CommentaryStreamProvider = {
+  qualifiesForAi() {
+    return false;
+  },
+  getFallbackCommentary() {
+    return '';
+  },
+  streamAiCommentary() {
+    return () => {};
+  },
+};
 
 const AUTO_FOLLOW_THRESHOLD_PX = 24;
 
@@ -168,10 +177,16 @@ export function BallFeed({
   delayedCommentary = false,
   disableCommentary = false,
   onRetry,
-  commentaryProvider = fixtureCommentaryProvider,
+  commentaryProvider,
   clock,
 }: BallFeedProps) {
   const { loadStatus, hasSnapshot, balls, errorMessage } = state;
+  const commentaryEnabled =
+    disableCommentary !== true && commentaryProvider !== undefined;
+  const activeCommentaryProvider =
+    commentaryEnabled && commentaryProvider !== undefined
+      ? commentaryProvider
+      : inactiveCommentaryProvider;
 
   const resolvedCurrentOver = useMemo(() => {
     const resolved = resolveBallsWithOverInfo(balls);
@@ -200,15 +215,15 @@ export function BallFeed({
 
   const emptyBalls = useMemo<readonly BallRow[]>(() => [], []);
   const streamStates = useCommentaryStreams(
-    disableCommentary ? emptyBalls : currentOverBalls,
-    commentaryProvider,
+    commentaryEnabled ? currentOverBalls : emptyBalls,
+    activeCommentaryProvider,
     clock,
     delayedCommentary ? 'unavailable' : 'success',
   );
 
   const latestFallback =
-    !disableCommentary && latestBall !== undefined
-      ? commentaryProvider.getFallbackCommentary(latestBall)
+    commentaryEnabled && latestBall !== undefined
+      ? activeCommentaryProvider.getFallbackCommentary(latestBall)
       : undefined;
   const latestStream =
     latestBall !== undefined ? streamStates[latestBall.seq] : undefined;
@@ -267,17 +282,18 @@ export function BallFeed({
         <section className="ledger" aria-label="Delivery history">
           <div className="ledger__head">
             <h3 className="ledger__title">Ball by ball</h3>
-            <span className="ledger__meta">Waiting</span>
           </div>
           <div
             className="state-block"
             data-testid="feed-loading"
             aria-busy="true"
           >
-            <h4 className="state-block__title">Waiting for ball-by-ball timeline…</h4>
-            <p className="state-block__text">
-              Deliveries appear here after the snapshot loads.
-            </p>
+            <p className="state-block__title">Loading deliveries…</p>
+            <div aria-hidden="true" style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+              <div className="skeleton skeleton--row" />
+              <div className="skeleton skeleton--row" />
+              <div className="skeleton skeleton--row" />
+            </div>
           </div>
         </section>
       ) : null}
@@ -371,7 +387,7 @@ export function BallFeed({
                   : 'Ball by ball'}
               </h3>
               <span className="ledger__meta">
-                {disableCommentary ? 'First to latest' : 'First to latest · commentary inline'}
+                {commentaryEnabled ? 'First to latest · commentary inline' : 'First to latest'}
               </span>
             </div>
             <ol
@@ -386,9 +402,9 @@ export function BallFeed({
                 const { ball, displayOverLabel } = entry;
                 const token = getEventToken(ball);
                 const isLast = index === resolvedCurrentOver.length - 1;
-                const fallbackText = disableCommentary
-                  ? undefined
-                  : commentaryProvider.getFallbackCommentary(ball);
+                const fallbackText = commentaryEnabled
+                  ? activeCommentaryProvider.getFallbackCommentary(ball)
+                  : undefined;
                 const streamState = streamStates[ball.seq];
 
                 return (

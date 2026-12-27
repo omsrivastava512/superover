@@ -1,6 +1,10 @@
 import { formatOvers, formatRunRate } from '../reducer';
 import type { ScoreboardState } from '../types';
 import { ConnectionBadge } from './ConnectionBadge';
+import {
+  computeBallsRemaining,
+  computeProjectedTotal,
+} from '../scoreboard-metrics';
 
 export interface ScoreboardProps {
   readonly state: ScoreboardState;
@@ -20,9 +24,10 @@ export function Scoreboard({ state, onRetry }: ScoreboardProps) {
     connectionStatus,
   } = state;
 
-  const matchTitle =
-    matchId !== null ? (matchId === 'demo' ? 'Demo Match' : matchId) : 'Demo Match';
+  const matchTitle = matchId !== null && matchId !== 'demo' ? matchId : 'Match';
   const inningsNumber = innings ?? 1;
+  const ballsRemaining = computeBallsRemaining(state);
+  const isInningsTwo = inningsNumber === 2;
 
   return (
     <section className="scoreboard" aria-label="Scoreboard">
@@ -103,10 +108,53 @@ export function Scoreboard({ state, onRetry }: ScoreboardProps) {
                   {formatOvers(legalBalls)}
                 </dd>
               </div>
+              {isInningsTwo ? (
+                <>
+                  <div className="metric">
+                    <dt className="metric__label">Target</dt>
+                    <dd className="metric__value tabular-nums" data-testid="target-value">
+                      Unavailable
+                    </dd>
+                  </div>
+                  <div className="metric">
+                    <dt className="metric__label">Required RR</dt>
+                    <dd className="metric__value tabular-nums" data-testid="required-rr-value">
+                      Unavailable
+                    </dd>
+                  </div>
+                  <div className="metric">
+                    <dt className="metric__label">Run rate</dt>
+                    <dd className="metric__value tabular-nums" data-testid="run-rate-value">
+                      {formatRunRate(runs, legalBalls)}
+                    </dd>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="metric">
+                    <dt className="metric__label">Run rate</dt>
+                    <dd className="metric__value tabular-nums" data-testid="run-rate-value">
+                      {formatRunRate(runs, legalBalls)}
+                    </dd>
+                  </div>
+                  <div className="metric">
+                    <dt className="metric__label">Projected total</dt>
+                    <dd className="metric__value tabular-nums" data-testid="projected-total-value">
+                      {(() => {
+                        const projected = computeProjectedTotal(state);
+                        if (projected === null) {
+                          return 'Unavailable';
+                        }
+                        return String(projected);
+                      })()}
+                    </dd>
+                  </div>
+                </>
+              )}
               <div className="metric">
-                <dt className="metric__label">Run rate</dt>
-                <dd className="metric__value tabular-nums" data-testid="run-rate-value">
-                  {formatRunRate(runs, legalBalls)}
+                <dt className="metric__label">Balls left</dt>
+                <dd className="metric__value tabular-nums" data-testid="balls-remaining-value">
+                  {ballsRemaining}
                 </dd>
               </div>
             </dl>
