@@ -74,6 +74,7 @@ function isBallFrame(value: unknown): value is BallFrame {
   const candidate = value as Partial<BallFrame>;
   return (
     candidate.type === 'ball' &&
+    (candidate.inningsNumber === undefined || candidate.inningsNumber === 1 || candidate.inningsNumber === 2) &&
     typeof candidate.seq === 'number' &&
     Number.isInteger(candidate.seq) &&
     candidate.seq >= 1 &&
@@ -149,7 +150,8 @@ export function deriveSnapshotFromBalls(
 
   return {
     matchId,
-    innings: 1,
+    innings: ordered[ordered.length - 1]!.inningsNumber ??
+      (Math.max(0, ordered.filter((ball) => /^0\./.test(ball.overLabel ?? '')).length - 1) % 2) + 1,
     runs,
     wickets: Math.min(10, wickets),
     legalBalls,

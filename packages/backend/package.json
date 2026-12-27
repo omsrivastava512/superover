@@ -1,0 +1,24 @@
+{
+  "name": "@krikbuzz/backend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Krikbuzz Live core backend slice: health, matches, persisted ball history, ordered WebSocket replay, and deterministic demo simulator.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/backend/src/server.js",
+    "dev": "tsc -p tsconfig.build.json && node dist/backend/src/server.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.18.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}
