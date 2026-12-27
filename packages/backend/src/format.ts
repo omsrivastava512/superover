@@ -58,6 +58,7 @@ export function formatBallFrame(
   const base: BallFrame = {
     type: 'ball',
     seq,
+    inningsNumber: credit.inningsNumber,
     deliveryType: mapDeliveryType(credit),
     runsDelta: credit.teamDelta,
     wicketDelta,
