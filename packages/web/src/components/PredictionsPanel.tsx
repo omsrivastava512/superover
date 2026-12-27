@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { DemoResult } from '../demo/predictionTimeline';
 import { Leaderboard } from './Leaderboard';
 import {
@@ -92,25 +92,8 @@ function deriveTargetOverFromCurrentOver(currentOver: number): number | null {
   return nextOver > TOTAL_OVERS ? null : nextOver;
 }
 
-export function PredictionsPanel({
-  isSignedIn,
-  fanName,
-  onRequestAuth,
-  currentOver,
-  legalBalls,
-  wickets,
-  matchId,
-  demo,
-  submitDemoPrediction,
-  previewState,
-  readOnlyPreview = false,
-  previewBucket,
-  previewLeaderboardView,
-}: PredictionsPanelProps) {
-  const [internalPredictionState, setPredictionState] = useState<PredictionState>('open');
-  const [internalSelectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
-  const [armedTargetOver, setArmedTargetOver] = useState<number | null>(null);
-  const [selectedTargetOver, setSelectedTargetOver] = useState<number | null>(null);
+export function PredictionsPanel(props: PredictionsPanelProps) {
+  const { currentOver, legalBalls, wickets, matchId, demo } = props;
   const isAllOut =
     wickets !== undefined &&
     Number.isFinite(wickets) &&
@@ -140,281 +123,22 @@ export function PredictionsPanel({
           : NEXT_OVER_CONTEXT.targetOver;
 
   const targetOver = demo === undefined ? computedTargetOver : demo.targetOver;
-  const selectionApplies = demo === undefined || selectedTargetOver === targetOver;
-  const predictionState = previewState ?? demo?.submission?.state ??
-    (selectionApplies ? internalPredictionState : 'open');
-  const selectedBucket = previewBucket ?? demo?.submission?.bucket ??
-    (previewState !== undefined && previewState !== 'open'
-      ? (internalSelectedBucket ?? '6-10')
-      : selectionApplies ? internalSelectedBucket : null);
-  const predictionsClosed = targetOver === null;
-  const isArmed = armedTargetOver !== null && armedTargetOver === targetOver;
-  const noUpcomingOver =
-    predictionsClosed &&
-    (demo === undefined || (legalBalls ?? 0) > 0) &&
-    !inningsComplete &&
-    !isInvalidLegalBalls &&
-    !isInvalidWickets &&
-    !isInvalidCurrentOver;
-  const closedTitle = demo?.matchEnded
-    ? 'Match ended'
-    : inningsComplete
-      ? 'Innings complete'
-      : noUpcomingOver
-        ? 'Final over in progress'
-        : 'Prediction unavailable';
-  const closedMessage = demo?.matchEnded
-    ? 'This demo match has ended.'
-    : isAllOut && !isBallsComplete
-      ? 'All out. No more predictions this innings.'
-      : isBallsComplete
-        ? 'All overs are complete. No more predictions this innings.'
-        : noUpcomingOver
-          ? 'No more upcoming overs to predict this innings.'
-          : 'Target over is unavailable.';
-  const statusMeta = getStatusMeta(predictionState);
-  const inputsDisabled =
-    predictionsClosed ||
-    readOnlyPreview ||
-    demo?.submitting === true ||
-    predictionState === 'submitting' ||
-    predictionState === 'submitted' ||
-    predictionState === 'locked';
-
-  const canSubmit =
-    !inputsDisabled &&
-    isSignedIn &&
-    (submitDemoPrediction === undefined || matchId !== undefined) &&
-    predictionState === 'selected' &&
-    selectedBucket !== null;
-
-  // The demo owns the pending request and keeps the same button focused.
-  const demoOutcomeLocked = !readOnlyPreview && demo !== undefined &&
-    (demo.submission !== undefined || demo.submitting === true);
-
-  const handleBucketChange = (bucket: PredictionBucket) => {
-    if (inputsDisabled) {
-      return;
-    }
-    setSelectedBucket(bucket);
-    setSelectedTargetOver(targetOver);
-    setArmedTargetOver(null);
-    setPredictionState('selected');
-  };
-
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!canSubmit || targetOver === null || selectedBucket === null) {
-      return;
-    }
-    if (submitDemoPrediction === undefined) {
-      setPredictionState('submitted');
-      return;
-    }
-    if (!isArmed) {
-      setArmedTargetOver(targetOver);
-      return;
-    }
-
-    if (demo !== undefined) {
-      setArmedTargetOver(null);
-      await submitDemoPrediction(targetOver, selectedBucket);
-      return;
-    }
-    setPredictionState('submitting');
-    const outcome = await submitDemoPrediction(targetOver, selectedBucket);
-    setArmedTargetOver(null);
-    setPredictionState(outcome === 'accepted' ? 'submitted' : 'locked');
-  };
 
   return (
     <div className="predict-view" data-testid="predictions-panel">
-      <div className={demo === undefined ? "predict-grid" : "predict-grid predict-grid--single"}>
+      <div className={demo === undefined ? 'predict-grid' : 'predict-grid predict-grid--single'}>
         <section className="pick" aria-label="Next-over prediction">
-          <div className="pick__head">
-            <h3 className="pick__title">
-              {targetOver === null ? closedTitle : `Runs in Over ${targetOver}`}
-            </h3>
-            {targetOver !== null ? (
-              <span
-                className={`prediction-status ${statusMeta.modifier}`}
-                data-testid="prediction-status-badge"
-              >
-                <span>{statusMeta.label}</span>
-              </span>
-            ) : null}
-          </div>
-          {targetOver !== null ? (
-            <p className="pick__context tabular-nums">
-              Innings {demo?.innings ?? NEXT_OVER_CONTEXT.innings} · Target: Over {targetOver}
-              {matchId ? ` · Match ${matchId}` : ''}
-            </p>
-          ) : null}
-
-          {demo?.countdown !== undefined && demo.countdown > 0 && targetOver !== null && (
-            <div className="prediction-countdown">
-              <span>Countdown preview</span>
-              <b
-                key={demo.countdown}
-                data-urgent={demo.countdown <= 5}
-                aria-label={demo.countdown + ' seconds'}
-              >
-                {String(demo.countdown).padStart(2, '0')}
-              </b>
-            </div>
-          )}
-          <form className="pick__form" onSubmit={handleSubmit} noValidate>
-            {targetOver === null ? (
-              <p className="pick-feedback">{closedMessage}</p>
-            ) : (
-              <fieldset className="pred-buckets" disabled={inputsDisabled}>
-                <legend className="sr-only">Predict runs in Over {targetOver}</legend>
-                <div className="bucket-grid">
-                  {PREDICTION_BUCKETS.map((bucket) => {
-                    const isChecked = selectedBucket === bucket.value;
-                    const stateModifier =
-                      isChecked && predictionState === 'submitted'
-                        ? ' bucket--accepted'
-                        : isChecked && predictionState === 'submitting'
-                          ? ' bucket--submitting'
-                          : '';
-                    return (
-                      <label
-                        key={bucket.value}
-                        className={`bucket${isChecked ? ' bucket--selected' : ''}${inputsDisabled ? ' bucket--disabled' : ''}${stateModifier}`}
-                      >
-                        <input
-                          type="radio"
-                          name="prediction-bucket"
-                          value={bucket.value}
-                          checked={isChecked}
-                          onChange={() => handleBucketChange(bucket.value)}
-                          className="bucket__input"
-                        />
-                        <span className="bucket__text tabular-nums">
-                          <b>{bucket.shortLabel}</b>{' '}
-                          <small>runs</small>
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </fieldset>
-            )}
-
-            {targetOver !== null && predictionState === 'open' ? (
-              <p className="pick-feedback">
-                {isSignedIn
-                  ? 'Choose a range to prepare your prediction.'
-                  : 'Choose a range. Sign in to submit your pick.'}
-              </p>
-            ) : null}
-
-            {targetOver !== null && predictionState === 'selected' ? (
-              <p className="pick-feedback pick-feedback--selected">
-                Selected: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
-                {isSignedIn
-                  ? isArmed
-                    ? 'Confirm to submit your pick.'
-                    : submitDemoPrediction === undefined
-                      ? 'Submit to lock in your pick.'
-                      : 'Review your pick before confirming.'
-                  : 'Sign in to submit your pick.'}
-              </p>
-            ) : null}
-
-            {predictionState === 'submitting' ? (
-              <p
-                className="pick-feedback pick-feedback--submitting"
-                data-testid="prediction-submitting"
-              >
-                Submitting prediction…
-              </p>
-            ) : null}
-
-            {predictionState === 'submitted' ? (
-              <div
-                className="pick-feedback pick-feedback--submitted"
-                data-testid="prediction-submitted"
-              >
-                {submitDemoPrediction === undefined ? (
-                  <>
-                    Accepted pick: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
-                    {targetOver !== null
-                      ? `Your pick for Over ${targetOver} is final.`
-                      : 'Your pick is final.'}
-                  </>
-                ) : (
-                  <>
-                    <div role="status" className="prediction-logged">
-                      <strong>Prediction logged</strong>
-                      <span>{getBucketLabel(selectedBucket)}</span>
-                    </div>
-                  </>
-                )}
-              </div>
-            ) : null}
-
-            {predictionState === 'locked' && submitDemoPrediction !== undefined && previewState === undefined ? (
-              <p className="pick-feedback pick-feedback--rejected" role={demo === undefined ? 'alert' : undefined}>
-                Over already started.
-              </p>
-            ) : predictionState === 'locked' ? (
-              <div
-                className="pick-feedback pick-feedback--locked"
-                data-testid="prediction-locked"
-              >
-                {targetOver !== null
-                  ? `Over ${targetOver} has started. Picks lock on the first delivery, including a wide or no-ball.`
-                  : 'Picks are closed for this innings.'}
-              </div>
-            ) : null}
-
-            {predictionState === 'rejected' ? (
-              <div
-                className="pick-feedback pick-feedback--rejected"
-                role="alert"
-                data-testid="prediction-rejected"
-              >
-                Prediction rejected: conflict or duplicate pick already recorded. No
-                pick was changed.
-              </div>
-            ) : null}
-
-            {targetOver !== null ? (
-              <div className="pick-actions">
-                {!isSignedIn ? (
-                  <span className="pick-actions__guest" data-testid="guest-prompt">
-                    <button
-                      type="button"
-                      className="btn btn--action"
-                      onClick={onRequestAuth}
-                    >
-                      Sign in to submit prediction
-                    </button>
-                  </span>
-                ) : (
-                  <button
-                    type="submit"
-                    className="btn btn--action"
-                    disabled={!canSubmit && !demoOutcomeLocked}
-                    aria-disabled={demoOutcomeLocked || undefined}
-                  >
-                    {predictionState === 'submitting'
-                      ? 'Submitting prediction…'
-                      : predictionState === 'submitted'
-                        ? demo === undefined ? 'Prediction submitted' : 'Prediction logged'
-                        : predictionState === 'locked'
-                          ? 'Prediction closed'
-                          : isArmed
-                            ? 'Confirm prediction'
-                            : 'Submit prediction'}
-                  </button>
-                )}
-              </div>
-            ) : null}
-          </form>
-
+          <PredictionTarget
+            key={JSON.stringify([matchId, targetOver])}
+            {...props}
+            targetOver={targetOver}
+            isAllOut={isAllOut}
+            isBallsComplete={isBallsComplete}
+            isInvalidLegalBalls={isInvalidLegalBalls}
+            isInvalidWickets={isInvalidWickets}
+            isInvalidCurrentOver={isInvalidCurrentOver}
+            inningsComplete={inningsComplete}
+          />
           {targetOver !== null ? (
             <>
               <details className="rules">
@@ -459,11 +183,325 @@ export function PredictionsPanel({
             </div>
           )}
         </section>
-
         {demo === undefined && (
-          <Leaderboard isSignedIn={isSignedIn} fanName={fanName} view={previewLeaderboardView} />
+          <Leaderboard isSignedIn={props.isSignedIn} fanName={props.fanName} view={props.previewLeaderboardView} />
         )}
       </div>
     </div>
+  );
+}
+
+interface PredictionTargetProps extends PredictionsPanelProps {
+  readonly targetOver: number | null;
+  readonly isAllOut: boolean;
+  readonly isBallsComplete: boolean;
+  readonly isInvalidLegalBalls: boolean;
+  readonly isInvalidWickets: boolean;
+  readonly isInvalidCurrentOver: boolean;
+  readonly inningsComplete: boolean;
+}
+
+function PredictionTarget({
+  isSignedIn,
+  onRequestAuth,
+  matchId,
+  legalBalls,
+  demo,
+  submitDemoPrediction,
+  previewState,
+  readOnlyPreview = false,
+  previewBucket,
+  targetOver,
+  isAllOut,
+  isBallsComplete,
+  isInvalidLegalBalls,
+  isInvalidWickets,
+  isInvalidCurrentOver,
+  inningsComplete,
+}: PredictionTargetProps) {
+  const unavailableMessageId = useId();
+  const [internalPredictionState, setPredictionState] = useState<PredictionState>('open');
+  const [internalSelectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
+  const [armedTargetOver, setArmedTargetOver] = useState<number | null>(null);
+  const predictionState = previewState ?? demo?.submission?.state ?? internalPredictionState;
+  const selectedBucket =
+    previewBucket ?? demo?.submission?.bucket ??
+    (previewState !== undefined && previewState !== 'open'
+      ? (internalSelectedBucket ?? '6-10')
+      : internalSelectedBucket);
+
+  const predictionsClosed = targetOver === null;
+  const isArmed = armedTargetOver !== null && armedTargetOver === targetOver;
+  const noUpcomingOver =
+    predictionsClosed &&
+    (demo === undefined || (legalBalls ?? 0) > 0) &&
+    !inningsComplete &&
+    !isInvalidLegalBalls &&
+    !isInvalidWickets &&
+    !isInvalidCurrentOver;
+  const closedTitle = demo?.matchEnded
+    ? 'Match ended'
+    : inningsComplete
+      ? 'Innings complete'
+      : noUpcomingOver
+        ? 'Final over in progress'
+        : 'Prediction unavailable';
+  const closedMessage = demo?.matchEnded
+    ? 'This demo match has ended.'
+    : isAllOut && !isBallsComplete
+      ? 'All out. No more predictions this innings.'
+      : isBallsComplete
+        ? 'All overs are complete. No more predictions this innings.'
+        : noUpcomingOver
+          ? 'No more upcoming overs to predict this innings.'
+          : 'Target over is unavailable.';
+  const statusMeta = getStatusMeta(predictionState);
+  const inputsDisabled =
+    predictionsClosed ||
+    readOnlyPreview ||
+    demo?.submitting === true ||
+    predictionState === 'submitting' ||
+    predictionState === 'submitted' ||
+    predictionState === 'locked';
+
+  const isMatchUnavailable = submitDemoPrediction !== undefined && matchId === undefined;
+  const canSubmit =
+    !inputsDisabled &&
+    isSignedIn &&
+    !isMatchUnavailable &&
+    predictionState === 'selected' &&
+    selectedBucket !== null;
+
+  // The demo owns the pending request and keeps the same button focused.
+  const demoOutcomeLocked = !readOnlyPreview && demo !== undefined &&
+    (demo.submission !== undefined || demo.submitting === true);
+
+  const handleBucketChange = (bucket: PredictionBucket) => {
+    if (inputsDisabled) {
+      return;
+    }
+    setSelectedBucket(bucket);
+    setArmedTargetOver(null);
+    setPredictionState('selected');
+  };
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!canSubmit || targetOver === null || selectedBucket === null) {
+      return;
+    }
+    if (submitDemoPrediction === undefined) {
+      setPredictionState('submitted');
+      return;
+    }
+    if (!isArmed) {
+      setArmedTargetOver(targetOver);
+      return;
+    }
+
+    if (demo !== undefined) {
+      setArmedTargetOver(null);
+      await submitDemoPrediction(targetOver, selectedBucket);
+      return;
+    }
+    setPredictionState('submitting');
+    const outcome = await submitDemoPrediction(targetOver, selectedBucket);
+    setArmedTargetOver(null);
+    setPredictionState(outcome === 'accepted' ? 'submitted' : 'locked');
+  };
+
+  return (
+    <>
+      <div className="pick__head">
+        <h3 className="pick__title">
+          {targetOver === null ? closedTitle : `Runs in Over ${targetOver}`}
+        </h3>
+        {targetOver !== null ? (
+          <span
+            className={`prediction-status ${statusMeta.modifier}`}
+            data-testid="prediction-status-badge"
+          >
+            <span>{statusMeta.label}</span>
+          </span>
+        ) : null}
+      </div>
+      {targetOver !== null ? (
+        <p className="pick__context tabular-nums">
+          Innings {demo?.innings ?? NEXT_OVER_CONTEXT.innings} · Target: Over {targetOver}
+          {matchId ? ` · Match ${matchId}` : ''}
+        </p>
+      ) : null}
+
+      {demo?.countdown !== undefined && demo.countdown > 0 && targetOver !== null && (
+        <div className="prediction-countdown">
+          <span>Countdown preview</span>
+          <b
+            key={demo.countdown}
+            data-urgent={demo.countdown <= 5}
+            aria-label={demo.countdown + ' seconds'}
+          >
+            {String(demo.countdown).padStart(2, '0')}
+          </b>
+        </div>
+      )}
+      <form className="pick__form" onSubmit={handleSubmit} noValidate>
+        {targetOver === null ? (
+          <p className="pick-feedback">{closedMessage}</p>
+        ) : (
+          <fieldset className="pred-buckets" disabled={inputsDisabled}>
+            <legend className="sr-only">Predict runs in Over {targetOver}</legend>
+            <div className="bucket-grid">
+              {PREDICTION_BUCKETS.map((bucket) => {
+                const isChecked = selectedBucket === bucket.value;
+                const stateModifier =
+                  isChecked && predictionState === 'submitted'
+                    ? ' bucket--accepted'
+                    : isChecked && predictionState === 'submitting'
+                      ? ' bucket--submitting'
+                      : '';
+                return (
+                  <label
+                    key={bucket.value}
+                    className={`bucket${isChecked ? ' bucket--selected' : ''}${inputsDisabled ? ' bucket--disabled' : ''}${stateModifier}`}
+                  >
+                    <input
+                      type="radio"
+                      name="prediction-bucket"
+                      value={bucket.value}
+                      checked={isChecked}
+                      onChange={() => handleBucketChange(bucket.value)}
+                      className="bucket__input"
+                    />
+                    <span className="bucket__text tabular-nums">
+                      <b>{bucket.shortLabel}</b>{' '}
+                      <small>runs</small>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+
+        {targetOver !== null && isMatchUnavailable ? (
+          <p className="pick-feedback" id={unavailableMessageId}>
+            Predictions are unavailable until match data is loaded.
+          </p>
+        ) : null}
+
+        {targetOver !== null && !isMatchUnavailable && predictionState === 'open' ? (
+          <p className="pick-feedback">
+            {isSignedIn
+              ? 'Choose a range to prepare your prediction.'
+              : 'Choose a range. Sign in to submit your pick.'}
+          </p>
+        ) : null}
+
+        {targetOver !== null && !isMatchUnavailable && predictionState === 'selected' ? (
+          <p className="pick-feedback pick-feedback--selected">
+            Selected: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
+            {isSignedIn
+              ? isArmed
+                ? 'Confirm to submit your pick.'
+                : submitDemoPrediction === undefined
+                  ? 'Submit to lock in your pick.'
+                  : 'Review your pick before confirming.'
+              : 'Sign in to submit your pick.'}
+          </p>
+        ) : null}
+
+        {predictionState === 'submitting' ? (
+          <p
+            className="pick-feedback pick-feedback--submitting"
+            data-testid="prediction-submitting"
+          >
+            Submitting prediction…
+          </p>
+        ) : null}
+
+        {predictionState === 'submitted' ? (
+          <div
+            className="pick-feedback pick-feedback--submitted"
+            data-testid="prediction-submitted"
+          >
+            {submitDemoPrediction === undefined ? (
+              <>
+                Accepted pick: <strong>{getBucketLabel(selectedBucket)}</strong>.{' '}
+                {targetOver !== null
+                  ? `Your pick for Over ${targetOver} is final.`
+                  : 'Your pick is final.'}
+              </>
+            ) : (
+              <>
+                <div role="status" className="prediction-logged">
+                  <strong>Prediction logged</strong>
+                  <span>{getBucketLabel(selectedBucket)}</span>
+                </div>
+              </>
+            )}
+          </div>
+        ) : null}
+
+        {predictionState === 'locked' && submitDemoPrediction !== undefined && previewState === undefined ? (
+          <p className="pick-feedback pick-feedback--rejected" role={demo === undefined ? 'alert' : undefined}>
+            Over already started.
+          </p>
+        ) : predictionState === 'locked' ? (
+          <div
+            className="pick-feedback pick-feedback--locked"
+            data-testid="prediction-locked"
+          >
+            {targetOver !== null
+              ? `Over ${targetOver} has started. Picks lock on the first delivery, including a wide or no-ball.`
+              : 'Picks are closed for this innings.'}
+          </div>
+        ) : null}
+
+        {predictionState === 'rejected' ? (
+          <div
+            className="pick-feedback pick-feedback--rejected"
+            role="alert"
+            data-testid="prediction-rejected"
+          >
+            Prediction rejected: conflict or duplicate pick already recorded. No
+            pick was changed.
+          </div>
+        ) : null}
+
+        {targetOver !== null ? (
+          <div className="pick-actions">
+            {!isSignedIn ? (
+              <span className="pick-actions__guest" data-testid="guest-prompt">
+                <button
+                  type="button"
+                  className="btn btn--action"
+                  onClick={onRequestAuth}
+                >
+                  Sign in to submit prediction
+                </button>
+              </span>
+            ) : (
+              <button
+                type="submit"
+                className="btn btn--action"
+                disabled={!canSubmit && !demoOutcomeLocked}
+                aria-disabled={demoOutcomeLocked || undefined}
+                aria-describedby={isMatchUnavailable ? unavailableMessageId : undefined}
+              >
+                {predictionState === 'submitting'
+                  ? 'Submitting prediction…'
+                  : predictionState === 'submitted'
+                    ? demo === undefined ? 'Prediction submitted' : 'Prediction logged'
+                    : predictionState === 'locked'
+                      ? 'Prediction closed'
+                      : isArmed
+                        ? 'Confirm prediction'
+                        : 'Submit prediction'}
+              </button>
+            )}
+          </div>
+        ) : null}
+      </form>
+    </>
   );
 }

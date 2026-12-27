@@ -28,6 +28,7 @@ export interface ChatPanelProps {
   /** Test seam for scripted send outcomes and empty-feed preview. */
   readonly sendOutcome?: ChatSendOutcome | undefined;
   readonly previewFeedView?: ChatFeedView | undefined;
+  readonly onFeedViewChange?: ((view: ChatFeedView) => void) | undefined;
   readonly demoTimeline?: {
     readonly deliveries: readonly BallRow[];
     readonly connected?: boolean | undefined;
@@ -291,6 +292,7 @@ export function ChatPanel({
   now = defaultNow,
   sendOutcome,
   previewFeedView,
+  onFeedViewChange,
   demoTimeline,
 }: ChatPanelProps) {
   const [internalFeedView, setFeedView] = useState<ChatFeedView>('populated');
@@ -388,6 +390,7 @@ export function ChatPanel({
       setNextId((current) => current + 1);
     }
     setFeedView('populated');
+    onFeedViewChange?.('populated');
     return {
       allowed: true,
       retryAfterMs: 0,

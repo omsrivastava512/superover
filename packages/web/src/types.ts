@@ -29,6 +29,7 @@ export interface BallRow {
 
 export interface BallFrame {
   readonly type: 'ball';
+  readonly inningsNumber?: number;
   readonly seq: number;
   readonly deliveryType: DeliveryType;
   readonly runsDelta: number;

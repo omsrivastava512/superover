@@ -103,11 +103,22 @@ describe('live-transport helpers', () => {
     ];
 
     const snap = deriveSnapshotFromBalls('demo', balls);
+    expect(snap.innings).toBe(2);
     expect(snap.lastSeq).toBe(5);
     expect(snap.runs).toBe(9); // 1 + 6 + 2 (current innings only)
     expect(snap.wickets).toBe(0);
     expect(snap.legalBalls).toBe(1);
     expect(snap.balls.map((b) => b.seq)).toEqual([3, 4, 5]);
+
+    const rollover = deriveSnapshotFromBalls('demo', [
+      ...balls,
+      makeBall(6, { inningsNumber: 1, overLabel: '0.1' }),
+      makeBall(7, { inningsNumber: 1 }),
+    ]);
+    expect(rollover).toMatchObject({ innings: 1, runs: 2, legalBalls: 2, lastSeq: 7 });
+    expect(deriveSnapshotFromBalls('demo', [
+      makeBall(1, { inningsNumber: 2, overLabel: '0.1' }),
+    ]).innings).toBe(2);
 
     // Deduplicates duplicate seq entries instead of double-counting runs
     const dupSnap = deriveSnapshotFromBalls('demo', [

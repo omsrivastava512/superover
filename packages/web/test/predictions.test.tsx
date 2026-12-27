@@ -1,7 +1,8 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PredictionsPanel } from '../src/components/PredictionsPanel';
+import { ConnectionBadge } from '../src/components/ConnectionBadge';
 import { Leaderboard } from '../src/components/Leaderboard';
 import type { DemoRank } from '../src/demo/predictionTimeline';
 import {
@@ -498,5 +499,128 @@ describe('PredictionsPanel — target-over calculation and innings-complete guar
     );
     expect(screen.getByText('Final over in progress')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('Over 6');
+  });
+});
+
+describe('PredictionsPanel — target-scoped state', () => {
+  it('preserves selection within an over and resets submitted picks for the next target', () => {
+    const props = { isSignedIn: true, onRequestAuth: vi.fn(), matchId: 'demo' };
+    const { rerender } = render(<PredictionsPanel {...props} legalBalls={8} />);
+    fireEvent.click(screen.getByLabelText('11+ runs'));
+    rerender(<PredictionsPanel {...props} legalBalls={9} />);
+    expect(screen.getByLabelText('11+ runs')).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    expect(screen.getByTestId('prediction-submitted')).toBeInTheDocument();
+    rerender(<PredictionsPanel {...props} legalBalls={12} />);
+    expect(screen.getByText('Runs in Over 4')).toBeInTheDocument();
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+    expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent('Open');
+    expect(screen.getByLabelText('11+ runs')).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText('0–5 runs'));
+    expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeEnabled();
+  });
+
+  it('clears an armed selection when the target advances', () => {
+    const props = { isSignedIn: true, onRequestAuth: vi.fn(), matchId: 'demo', submitDemoPrediction: vi.fn().mockResolvedValue('accepted') };
+    const { rerender } = render(<PredictionsPanel {...props} legalBalls={8} />);
+    fireEvent.click(screen.getByLabelText('11+ runs'));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    expect(screen.getByRole('button', { name: 'Confirm prediction' })).toBeEnabled();
+    rerender(<PredictionsPanel {...props} legalBalls={12} />);
+    expect(screen.getByLabelText('11+ runs')).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeDisabled();
+    expect(props.submitDemoPrediction).not.toHaveBeenCalled();
+  });
+
+  it.each(['accepted', 'over-started'] as const)('ignores late %s results from a previous target', async (outcome) => {
+    let resolve!: (value: 'accepted' | 'over-started') => void;
+    const pending = new Promise<'accepted' | 'over-started'>((done) => { resolve = done; });
+    const props = { isSignedIn: true, onRequestAuth: vi.fn(), matchId: 'demo', submitDemoPrediction: vi.fn(() => pending) };
+    const { rerender } = render(<PredictionsPanel {...props} legalBalls={8} />);
+    fireEvent.click(screen.getByLabelText('11+ runs'));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm prediction' }));
+    expect(screen.getByTestId('prediction-submitting')).toBeInTheDocument();
+    rerender(<PredictionsPanel {...props} legalBalls={12} />);
+    fireEvent.click(screen.getByLabelText('0–5 runs'));
+    await act(async () => { resolve(outcome); await pending; });
+    expect(screen.getByLabelText('0–5 runs')).toBeChecked();
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeEnabled();
+  });
+});
+
+describe('PredictionsPanel — missing match data', () => {
+  it('explains disabled submission before and after selection until match data arrives', () => {
+    const props = { isSignedIn: true, onRequestAuth: vi.fn(), submitDemoPrediction: vi.fn().mockResolvedValue('accepted') };
+    const { rerender } = render(<PredictionsPanel {...props} />);
+    const button = screen.getByRole('button', { name: 'Submit prediction' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription('Predictions are unavailable until match data is loaded.');
+    fireEvent.click(screen.getByLabelText('11+ runs'));
+    expect(button).toBeDisabled();
+    expect(screen.queryByText(/Review your pick before confirming/)).not.toBeInTheDocument();
+    expect(props.submitDemoPrediction).not.toHaveBeenCalled();
+
+    rerender(<PredictionsPanel {...props} matchId="demo" legalBalls={8} />);
+    expect(screen.queryByText('Predictions are unavailable until match data is loaded.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('11+ runs'));
+    expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeEnabled();
+  });
+});
+
+describe('PredictionsPanel — match identity', () => {
+  it('resets a submitted pick when the match changes at the same target over', () => {
+    const props = { isSignedIn: true, onRequestAuth: vi.fn(), legalBalls: 8 };
+    const { rerender } = render(<PredictionsPanel {...props} matchId="first" />);
+    fireEvent.click(screen.getByLabelText('11+ runs'));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit prediction' }));
+    expect(screen.getByTestId('prediction-submitted')).toBeInTheDocument();
+    rerender(<PredictionsPanel {...props} matchId="second" />);
+    expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent('Open');
+    expect(screen.getByLabelText('11+ runs')).not.toBeChecked();
+    expect(screen.queryByTestId('prediction-submitted')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('0–5 runs'));
+    expect(screen.getByRole('button', { name: 'Submit prediction' })).toBeEnabled();
+  });
+});
+
+
+describe('PredictionsPanel — accessible status and stable disclosure', () => {
+  it('keeps the missing-data explanation descriptive without adding a second live status region', () => {
+    const { container } = render(
+      <>
+        <ConnectionBadge connectionStatus="connected" loadStatus="ready" />
+        <PredictionsPanel
+          isSignedIn
+          onRequestAuth={vi.fn()}
+          submitDemoPrediction={vi.fn().mockResolvedValue('accepted')}
+        />
+      </>,
+    );
+
+    expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(container.querySelector('[role="status"]')).toHaveClass('connection-badge');
+    expect(screen.getByRole('button', { name: 'Submit prediction' }))
+      .toHaveAccessibleDescription('Predictions are unavailable until match data is loaded.');
+    expect(screen.getByText('Predictions are unavailable until match data is loaded.'))
+      .not.toHaveAttribute('role', 'status');
+  });
+
+  it('preserves the open rules disclosure and keyboard focus when the target over changes', () => {
+    const props = { isSignedIn: true, onRequestAuth: vi.fn(), matchId: 'demo' };
+    const { rerender } = render(<PredictionsPanel {...props} legalBalls={8} />);
+    const summary = screen.getByText('Prediction rules').closest('summary')!;
+    summary.focus();
+    fireEvent.click(summary);
+    expect(summary).toHaveFocus();
+    expect(summary.closest('details')).toHaveAttribute('open');
+
+    rerender(<PredictionsPanel {...props} legalBalls={12} />);
+
+    expect(screen.getByText('Prediction rules').closest('summary')).toBe(summary);
+    expect(summary).toHaveFocus();
+    expect(summary.closest('details')).toHaveAttribute('open');
+    expect(screen.getByText('Runs in Over 4')).toBeInTheDocument();
   });
 });

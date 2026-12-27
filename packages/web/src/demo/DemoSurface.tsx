@@ -18,7 +18,7 @@ import {
   type PredictionState,
   type PredictionBucket,
 } from '../fan/predictionsFixtures';
-import { createDemoTransports, createScenarioState, DEMO_CHASE_TARGET, DEMO_INNINGS_END, getDemoDeliveries, type DemoTransports } from '../fixtures';
+import { createDemoTransports, createScenarioState, DEMO_CHASE_TARGET, DEMO_INNINGS_END, getDemoDeliveries, parseScenario, type DemoTransports } from '../fixtures';
 import { createMatchConnection, createSeededRng } from '../connection';
 import { GUEST_SESSION, type FanSession } from '../fan/authFixtures';
 import { formatOvers, formatRunRate } from '../reducer';
@@ -85,7 +85,7 @@ function resolveInitialTheme(): ThemeMode {
 }
 
 interface DemoSurfaceProps {
-  /** Pre-seeds a static fixture snapshot. URL `?scenario=` is not read. */
+  /** Overrides the initial fixture scenario selected by the URL. */
   readonly scenario?: ScenarioName | undefined;
 }
 
@@ -108,7 +108,7 @@ const browserOnlineEvents: OnlineEvents = {
 };
 
 export function DemoSurface({ scenario }: DemoSurfaceProps) {
-  const scenarioValue: ScenarioName = scenario ?? 'live';
+  const scenarioValue: ScenarioName = scenario ?? parseScenario(typeof window === 'undefined' ? '' : window.location.search);
 
   const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
   const [isAuthOpen, setIsAuthOpen] = useState(false);
@@ -613,15 +613,13 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           fanName={fanName}
           onRequestAuth={handleOpenAuth}
           previewFeedView={chatFeedView}
+          onFeedViewChange={setChatFeedView}
           sendOutcome={chatSendOutcome}
           demoTimeline={{
             deliveries,
             connected: displayedState.connectionStatus === 'connected',
             messages: chatMessages,
-            onAccept: (message) => {
-              setChatMessages((current) => [...current, message]);
-              setChatFeedView('populated');
-            },
+            onAccept: (message) => setChatMessages((current) => [...current, message]),
           }}
         />
       );

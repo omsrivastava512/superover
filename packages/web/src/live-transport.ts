@@ -74,6 +74,7 @@ function isBallFrame(value: unknown): value is BallFrame {
   const candidate = value as Partial<BallFrame>;
   return (
     candidate.type === 'ball' &&
+    (candidate.inningsNumber === undefined || candidate.inningsNumber === 1 || candidate.inningsNumber === 2) &&
     typeof candidate.seq === 'number' &&
     Number.isInteger(candidate.seq) &&
     candidate.seq >= 1 &&
@@ -149,12 +150,29 @@ export function deriveSnapshotFromBalls(
 
   return {
     matchId,
-    innings: 1,
+    innings: ordered[ordered.length - 1]!.inningsNumber ??
+      (Math.max(0, ordered.filter((ball) => /^0\./.test(ball.overLabel ?? '')).length - 1) % 2) + 1,
     runs,
     wickets: Math.min(10, wickets),
     legalBalls,
     lastSeq,
     balls: currentInningsBalls.slice(-MAX_SNAPSHOT_BALLS).map(toBallRow),
+  };
+}
+
+/** Resolve deployment configuration without using visitor-controlled URL parameters. */
+export function resolveLiveTransportOptions(config: {
+  readonly apiBaseUrl?: string | undefined;
+  readonly matchId?: string | undefined;
+  readonly development: boolean;
+  readonly origin: string;
+}): { readonly apiBaseUrl: string; readonly matchId: string } {
+  const configuredApi = config.apiBaseUrl?.trim();
+  return {
+    apiBaseUrl: normalizeApiBaseUrl(
+      configuredApi || (config.development ? DEFAULT_API_BASE_URL : config.origin),
+    ),
+    matchId: config.matchId?.trim() || DEFAULT_LIVE_MATCH_ID,
   };
 }
 
