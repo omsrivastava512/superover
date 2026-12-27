@@ -25,7 +25,7 @@ export async function readCredentials(req: IncomingMessage, signup: boolean) {
       typeof password !== 'string' || !password) {
     throw new AuthError(400);
   }
-  if (signup && (!name || name.includes('\0') || Array.from(password).length < 6)) {
+  if (signup && (!name || name.includes('\0') || Array.from(password).length < 6 || !password.trim())) {
     throw new AuthError(400);
   }
   return { email, password, name };

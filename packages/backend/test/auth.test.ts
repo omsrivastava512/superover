@@ -58,7 +58,8 @@ beforeEach(async () => {
   account = { id: randomUUID(), name, email, role: 'fan' };
   sessionId = randomUUID();
   password = ' ' + randomUUID() + ' ';
-  token = [randomUUID(), Buffer.from(JSON.stringify({ session_id: sessionId })).toString('base64url'), randomUUID()].join('.');
+  const futureExp = Math.floor(Date.now() / 1000) + 3600;
+  token = [randomUUID(), Buffer.from(JSON.stringify({ session_id: sessionId, exp: futureExp })).toString('base64url'), randomUUID()].join('.');
   const auth = { provider, profiles, render: true };
   dataDir = mkdtempSync(join(tmpdir(), 'krikbuzz-auth-'));
   store = new JsonFileStore(dataDir);
@@ -144,7 +145,7 @@ it('repairs the profile on login after a failed write', async () => {
 
 it('rejects bad input and oversized streams before contacting Auth', async () => {
   for (const data of ['{', null, { email, password, name: '  ' }, { email, name, password: 'short' },
-    { email: 'invalid', name, password }]) {
+    { email, name, password: '      ' }, { email: 'invalid', name, password }]) {
     expect((await post('signup', data)).status).toBe(400);
   }
   const stream = new ReadableStream({
@@ -199,7 +200,14 @@ it('fails closed on missing, malformed, invalid, expired and revoked credentials
   }
   provider.verify.mockRejectedValueOnce(new AuthError(401));
   expect((await gate('fan')).status).toBe(401);
-  const otherSession = Buffer.from(JSON.stringify({ session_id: randomUUID() })).toString('base64url');
+  const futureExp = Math.floor(Date.now() / 1000) + 3600;
+  const expiredPayload = Buffer.from(JSON.stringify({ session_id: sessionId, exp: Math.floor(Date.now() / 1000) - 10 })).toString('base64url');
+  const expiredToken = [randomUUID(), expiredPayload, randomUUID()].join('.');
+  expect((await gate('fan', 'Bearer ' + expiredToken)).status).toBe(401);
+  const missingExpPayload = Buffer.from(JSON.stringify({ session_id: sessionId })).toString('base64url');
+  const missingExpToken = [randomUUID(), missingExpPayload, randomUUID()].join('.');
+  expect((await gate('fan', 'Bearer ' + missingExpToken)).status).toBe(401);
+  const otherSession = Buffer.from(JSON.stringify({ session_id: randomUUID(), exp: futureExp })).toString('base64url');
   provider.verify.mockResolvedValueOnce(account);
   expect((await gate('fan', 'Bearer ' + randomUUID() + '.' + otherSession + '.' + randomUUID())).status).toBe(401);
   active = false;

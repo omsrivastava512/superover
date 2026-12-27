@@ -36,15 +36,22 @@ function reject(res: ServerResponse, error: unknown) {
 
 async function authenticate(auth: AuthOptions, token: string, exchange?: 'signup' | 'login') {
   if (!jwt.test(token)) throw new AuthError(401);
-  const account = await auth.provider.verify(token);
   const payload = token.split('.')[1]!;
   let sessionId: unknown;
+  let exp: unknown;
   try {
-    sessionId = JSON.parse(Buffer.from(payload, 'base64url').toString()).session_id;
+    ({ session_id: sessionId, exp } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as {
+      session_id?: unknown;
+      exp?: unknown;
+    });
   } catch {
     throw new AuthError(401);
   }
   if (typeof sessionId !== 'string' || !uuid.test(sessionId)) throw new AuthError(401);
+  if (typeof exp !== 'number' || !Number.isFinite(exp) || exp * 1000 <= Date.now()) {
+    throw new AuthError(401);
+  }
+  const account = await auth.provider.verify(token);
   if (!uuid.test(account.id)) throw new AuthError(503);
   const current = await auth.profiles.activeRole(account.id, sessionId);
   if (!current) throw new AuthError(401);
