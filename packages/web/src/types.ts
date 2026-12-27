@@ -21,6 +21,7 @@ export interface BallRow {
   readonly seq: number;
   readonly deliveryType: DeliveryType;
   readonly runsDelta: number;
+  readonly batRuns?: number;
   readonly wicketDelta: 0 | 1;
   readonly label: string;
   readonly overLabel?: string;

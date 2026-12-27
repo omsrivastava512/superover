@@ -3,6 +3,7 @@ import {
   type FormEvent,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -16,6 +17,7 @@ import {
   type ChatMessage,
   type ChatSendOutcome,
 } from '../fan/chatFixtures';
+import type { BallRow } from '../types';
 import '../styles/chat.css';
 
 export interface ChatPanelProps {
@@ -26,6 +28,31 @@ export interface ChatPanelProps {
   /** Test seam for scripted send outcomes and empty-feed preview. */
   readonly sendOutcome?: ChatSendOutcome | undefined;
   readonly previewFeedView?: ChatFeedView | undefined;
+  readonly demoTimeline?: {
+    readonly deliveries: readonly BallRow[];
+    readonly connected?: boolean | undefined;
+    readonly messages: readonly ChatMessage[];
+    readonly onAccept: (message: ChatMessage) => void;
+  } | undefined;
+}
+
+type DemoChatEntry =
+  | { readonly kind: 'delivery'; readonly seq: number; readonly ball: BallRow }
+  | { readonly kind: 'message'; readonly seq: number; readonly message: ChatMessage };
+
+function makeDemoChatEntries(deliveries: readonly BallRow[], messages: readonly ChatMessage[]): readonly DemoChatEntry[] {
+  const uniqueBalls = new Map(deliveries.map((ball) => [ball.seq, ball]));
+  const uniqueMessages = new Map(messages.map((message) => [message.id, message]));
+  const cursor = deliveries.at(-1)?.seq ?? 0;
+  const entries: DemoChatEntry[] = [
+    ...[...uniqueBalls.values()].map((ball) => ({ kind: 'delivery' as const, seq: ball.seq, ball })),
+    ...[...uniqueMessages.values()].flatMap((message) => {
+      const seq = message.deliverySeq ?? 0;
+      return seq <= cursor ? [{ kind: 'message' as const, seq, message }] : [];
+    }),
+  ];
+  // A message anchored to a delivery follows it. Keep arrival order within each anchor.
+  return entries.sort((a, b) => a.seq - b.seq);
 }
 
 type FeedbackState =
@@ -264,6 +291,7 @@ export function ChatPanel({
   now = defaultNow,
   sendOutcome,
   previewFeedView,
+  demoTimeline,
 }: ChatPanelProps) {
   const [internalFeedView, setFeedView] = useState<ChatFeedView>('populated');
   const feedView = previewFeedView ?? internalFeedView;
@@ -273,8 +301,53 @@ export function ChatPanel({
   const [nextId, setNextId] = useState(1);
   const sendTimestampsRef = useRef<readonly number[]>([]);
 
-  const visibleMessages = feedView === 'populated' ? messages : CHAT_EMPTY_FIXTURE;
-  const countLabel = `${visibleMessages.length} ${visibleMessages.length === 1 ? 'message' : 'messages'}`;
+  const visibleMessages = feedView === 'populated'
+    ? (demoTimeline?.messages ?? messages)
+    : CHAT_EMPTY_FIXTURE;
+  const entries = demoTimeline
+    ? makeDemoChatEntries(demoTimeline.deliveries, visibleMessages)
+    : visibleMessages.map((message): DemoChatEntry => ({ kind: 'message', seq: 0, message }));
+  const messageCount = entries.filter((entry) => entry.kind === 'message').length;
+  const countLabel = `${messageCount} ${messageCount === 1 ? 'message' : 'messages'}`;
+  const listRef = useRef<HTMLOListElement>(null);
+  const followsLatest = useRef(true);
+  const [newMessages, setNewMessages] = useState(0);
+  const [hasNewDelivery, setHasNewDelivery] = useState(false);
+  const latestDeliverySeq = demoTimeline?.deliveries.at(-1)?.seq;
+  const lastVisible = useRef({ messageCount, latestDeliverySeq });
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (demoTimeline !== undefined && list) {
+      if (followsLatest.current) {
+        list.scrollTop = list.scrollHeight;
+      } else {
+        const gained = messageCount - lastVisible.current.messageCount;
+        if (gained > 0) setNewMessages((count) => count + gained);
+        if (latestDeliverySeq !== lastVisible.current.latestDeliverySeq) setHasNewDelivery(true);
+      }
+    }
+    lastVisible.current = { messageCount, latestDeliverySeq };
+  }, [demoTimeline, latestDeliverySeq, messageCount]);
+
+  const returnToLive = () => {
+    followsLatest.current = true;
+    setNewMessages(0);
+    setHasNewDelivery(false);
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  };
+
+  const trackScroll = () => {
+    const list = listRef.current;
+    if (list) {
+      followsLatest.current = list.scrollHeight - list.clientHeight - list.scrollTop <= 24;
+      if (followsLatest.current) {
+        setNewMessages(0);
+        setHasNewDelivery(false);
+      }
+    }
+  };
 
   useEffect(() => {
     if (!isSignedIn && feedback?.kind === 'sending') {
@@ -299,15 +372,21 @@ export function ChatPanel({
       };
     }
 
+    const lastDelivery = demoTimeline?.deliveries.at(-1);
     const newMessage: ChatMessage = {
-      id: `demo-msg-${nextId}`,
+      id: `demo-msg-${demoTimeline === undefined ? nextId : demoTimeline.messages.length + 1}`,
       author,
       text,
-      overLabel: DEMO_SEND_OVER_LABEL,
+      overLabel: demoTimeline === undefined ? DEMO_SEND_OVER_LABEL : (lastDelivery?.overLabel ?? ''),
+      deliverySeq: lastDelivery?.seq,
       isCurrentFan: true,
     };
-    setMessages((current) => [...current, newMessage]);
-    setNextId((current) => current + 1);
+    if (demoTimeline !== undefined) {
+      demoTimeline.onAccept(newMessage);
+    } else {
+      setMessages((current) => [...current, newMessage]);
+      setNextId((current) => current + 1);
+    }
     setFeedView('populated');
     return {
       allowed: true,
@@ -322,14 +401,14 @@ export function ChatPanel({
         <section className="ledger chat-ledger" aria-label="Chat messages">
           <div className="ledger__head">
             <div className="chat-ledger__head-left">
-              <h3 className="ledger__title">Messages</h3>
+              <h3 className="ledger__title">{demoTimeline === undefined ? 'Messages' : 'The Stands.'}</h3>
             </div>
             <span className="ledger__meta tabular-nums" data-testid="chat-count">
-              {countLabel}
+              {demoTimeline === undefined ? countLabel : demoTimeline.connected ? '● Live' : 'Reconnecting'}
             </span>
           </div>
 
-          {visibleMessages.length === 0 ? (
+          {entries.length === 0 ? (
             <div className="chat-empty" data-testid="chat-empty">
               <p className="chat-empty__title">No chat messages yet</p>
               <p className="chat-empty__text">
@@ -337,32 +416,58 @@ export function ChatPanel({
               </p>
             </div>
           ) : (
-            <ol className="chat-list" aria-label="Chat messages" data-testid="chat-list">
-              {visibleMessages.map((message) => {
+            <ol
+              ref={listRef}
+              className={`chat-list${demoTimeline === undefined ? '' : ' chat-list--timeline'}`}
+              aria-label={demoTimeline === undefined ? 'Chat messages' : 'Chat and deliveries'}
+              tabIndex={demoTimeline === undefined ? undefined : 0}
+              data-testid="chat-list"
+              onScroll={demoTimeline === undefined ? undefined : trackScroll}
+            >
+              {entries.map((entry) => {
+                if (entry.kind === 'delivery') {
+                  return (
+                    <li key={`ball-${entry.seq}`} className="chat-delivery" data-delivery-seq={entry.seq}>
+                      <span className="sr-only">Delivery: </span>
+                      <span className="chat-delivery__over tabular-nums">{entry.ball.overLabel}</span>
+                      <strong data-major={entry.ball.wicketDelta === 1 || (entry.ball.deliveryType === 'legal' && (entry.ball.runsDelta === 4 || entry.ball.runsDelta === 6))}>{entry.ball.label}</strong>
+                    </li>
+                  );
+                }
+                const message = entry.message;
                 const isSelf = isSignedIn && message.isCurrentFan === true;
                 return (
                   <li
                     key={message.id}
-                    className={`chat-message${isSelf ? ' chat-message--self' : ''}`}
+                    className={`chat-message${isSelf ? ' chat-message--self' : ''}${demoTimeline === undefined ? '' : ' chat-message--timeline'}`}
                     data-message-id={message.id}
                   >
-                    <span className="chat-message__avatar" aria-hidden="true">
-                      {getInitials(message.author)}
-                    </span>
+                    {demoTimeline === undefined && (
+                      <span className="chat-message__avatar" aria-hidden="true">
+                        {getInitials(message.author)}
+                      </span>
+                    )}
                     <div className="chat-message__author-group">
                       <span className="chat-message__author">{message.author}</span>
                       {isSelf ? (
                         <span className="chat-message__self-marker"> (You)</span>
                       ) : null}
                     </div>
-                    <span className="chat-message__over tabular-nums">
-                      O.B {message.overLabel}
-                    </span>
+                    {message.overLabel && (
+                      <span className="chat-message__over tabular-nums">
+                        {demoTimeline === undefined && 'O.B '}{message.overLabel}
+                      </span>
+                    )}
                     <p className="chat-message__text">{message.text}</p>
                   </li>
                 );
               })}
             </ol>
+          )}
+          {demoTimeline !== undefined && (newMessages > 0 || hasNewDelivery) && (
+            <button type="button" className="btn btn--secondary chat-back-to-live" onClick={returnToLive}>
+              {newMessages > 0 ? '↓ ' + newMessages + (newMessages === 1 ? ' new message' : ' new messages') : 'Back to live'}
+            </button>
           )}
         </section>
 

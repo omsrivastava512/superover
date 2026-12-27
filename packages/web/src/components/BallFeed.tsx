@@ -21,6 +21,7 @@ export interface BallFeedProps {
   readonly state: ScoreboardState;
   readonly delayedCommentary?: boolean | undefined;
   readonly disableCommentary?: boolean | undefined;
+  readonly showLatest?: boolean | undefined;
   readonly onOpenPredict?: (() => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
   readonly commentaryProvider?: CommentaryStreamProvider | undefined;
@@ -176,6 +177,7 @@ export function BallFeed({
   state,
   delayedCommentary = false,
   disableCommentary = false,
+  showLatest = true,
   onRetry,
   commentaryProvider,
   clock,
@@ -342,7 +344,7 @@ export function BallFeed({
       latestBall !== undefined &&
       latestToken !== undefined ? (
         <>
-          <section className="latest" aria-label="Latest delivery">
+          {showLatest && <section className="latest" aria-label="Latest delivery">
             <div className="latest__top">
               <h3 className="latest__title">Latest delivery</h3>
               <span className="latest__over tabular-nums">
@@ -377,7 +379,7 @@ export function BallFeed({
                 ) : null}
               </div>
             </div>
-          </section>
+          </section>}
 
           <section className="ledger" aria-label="Delivery history">
             <div className="ledger__head">

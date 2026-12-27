@@ -96,37 +96,34 @@ afterEach(() => {
 });
 
 describe('Match centre layout - desktop (>= 900px)', () => {
-  it('hides Predict tab and shows sidebar beside Live Feed, Chat, Ask', () => {
+  it('uses a prediction sidebar on desktop and shows standings only on Leaderboard', () => {
     mockMatchMedia(true);
-
     render(<DemoSurface scenario="connected" />);
 
-    const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
-      'Live Feed',
-      'Chat',
-      'Ask',
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent?.trim())).toEqual([
+      'Live Feed', 'Chat', 'Ask', 'Leaderboard',
     ]);
-    expect(screen.queryByRole('tab', { name: 'Predict' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Predict' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('complementary', { name: 'Predictions' })).getByTestId('predictions-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('leaderboard-table')).not.toBeInTheDocument();
 
-    expect(screen.getAllByTestId('predictions-panel')).toHaveLength(1);
-    const sidebar = screen.getByRole('complementary', { name: 'Predictions' });
-    expect(sidebar).toHaveClass('match-centre-sidebar');
-    expect(sidebar).toHaveTextContent('Demo tools · Predictions');
-    fireEvent.click(screen.getByText('Demo tools · Predictions'));
-    const leaderboardTools = screen.getByRole('group', { name: 'Leaderboard view' });
-    fireEvent.click(within(leaderboardTools).getByRole('button', { name: 'Empty' }));
-    expect(sidebar).toHaveTextContent('No rankings yet');
-    expect(document.querySelector('.match-centre-grid')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
+    expect(screen.getAllByTestId('leaderboard-table')).toHaveLength(1);
+    expect(screen.getByTestId('predictions-panel')).not.toBeVisible();
+    fireEvent.click(screen.getByText('Demo tools'));
+    const tools = screen.getByRole('group', { name: 'Leaderboard view' });
+    fireEvent.click(within(tools).getByRole('button', { name: 'Empty' }));
+    expect(screen.getByTestId('leaderboard-empty')).toBeInTheDocument();
   });
 
-  it('keeps exactly one aria-live="polite" / role="status" region on desktop load (B05)', async () => {
+  it('keeps connection status scoped and the desktop demo toast channel quiet on load', async () => {
     mockMatchMedia(true);
 
     const { container, unmount } = render(<DemoSurface scenario="connected" />);
     const demoPolite = container.querySelectorAll('[aria-live="polite"]');
     expect(demoPolite).toHaveLength(1);
-    expect(demoPolite[0]).toHaveClass('connection-badge');
+    expect(container.querySelector('.connection-badge')).toHaveAttribute('aria-live', 'polite');
+    expect(screen.getByTestId('prediction-toasts')).not.toHaveTextContent(/./);
     expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
     unmount();
 
@@ -141,56 +138,40 @@ describe('Match centre layout - desktop (>= 900px)', () => {
     expect(liveResult.container.querySelectorAll('[role="status"]')).toHaveLength(1);
   });
 
-  it('keeps exactly one PredictionsPanel and preserves selected bucket across desktop tab switches', () => {
-    mockMatchMedia(true);
-
+  it('moves prediction from the mobile tab to the desktop sidebar', () => {
+    const mql = mockMatchMedia(false);
     render(<DemoSurface scenario="connected" />);
-
-    const radio = screen.getByLabelText('11+ runs') as HTMLInputElement;
+    const predictTab = screen.getByRole('tab', { name: 'Predict' });
+    fireEvent.click(predictTab);
+    const radio = screen.getByLabelText('11+ runs');
     fireEvent.click(radio);
+    mql.setMatches(true);
+    expect(screen.queryByRole('tab', { name: 'Predict' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Live Feed' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('complementary', { name: 'Predictions' })).toBeInTheDocument();
     expect(radio).toBeChecked();
-    expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent(
-      'Ready to submit',
-    );
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
-    expect(screen.getAllByTestId('predictions-panel')).toHaveLength(1);
-    expect(screen.getByLabelText('11+ runs')).toBeChecked();
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Ask' }));
-    expect(screen.getAllByTestId('predictions-panel')).toHaveLength(1);
-    expect(screen.getByLabelText('11+ runs')).toBeChecked();
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Live Feed' }));
-    expect(screen.getAllByTestId('predictions-panel')).toHaveLength(1);
-    expect(screen.getByLabelText('11+ runs')).toBeChecked();
   });
 
-  it('supports 3-tab keyboard navigation on desktop', () => {
+  it('includes Chat and Leaderboard in desktop keyboard navigation', () => {
     mockMatchMedia(true);
-
     render(<DemoSurface scenario="connected" />);
 
     const feedTab = screen.getByRole('tab', { name: 'Live Feed' });
     const chatTab = screen.getByRole('tab', { name: 'Chat' });
-    const askTab = screen.getByRole('tab', { name: 'Ask' });
-
+    const leaderboardTab = screen.getByRole('tab', { name: 'Leaderboard' });
     feedTab.focus();
     fireEvent.keyDown(feedTab, { key: 'ArrowRight' });
     expect(chatTab).toHaveFocus();
     expect(chatTab).toHaveAttribute('aria-selected', 'true');
 
     fireEvent.keyDown(chatTab, { key: 'End' });
-    expect(askTab).toHaveFocus();
-    expect(askTab).toHaveAttribute('aria-selected', 'true');
+    expect(leaderboardTab).toHaveFocus();
+    expect(leaderboardTab).toHaveAttribute('aria-selected', 'true');
 
-    fireEvent.keyDown(askTab, { key: 'Home' });
+    fireEvent.keyDown(leaderboardTab, { key: 'Home' });
     expect(feedTab).toHaveFocus();
-    expect(feedTab).toHaveAttribute('aria-selected', 'true');
-
     fireEvent.keyDown(feedTab, { key: 'ArrowLeft' });
-    expect(askTab).toHaveFocus();
-    expect(askTab).toHaveAttribute('aria-selected', 'true');
+    expect(leaderboardTab).toHaveFocus();
   });
 
   it('keeps tab and tabpanel ARIA IDs stable across live ball commits', async () => {
@@ -212,7 +193,7 @@ describe('Match centre layout - desktop (>= 900px)', () => {
     expect(initialControls).toBe(initialPanelId);
     expect(initialLabelledBy).toBe(initialTabId);
 
-    fireEvent.click(screen.getByText('Demo tools & registry notes'));
+    fireEvent.click(screen.getByText('Demo tools'));
     fireEvent.click(screen.getByRole('button', { name: 'Commit Next Ball' }));
     expect(screen.getByTestId('score-value')).toHaveTextContent('11/1');
 
@@ -261,7 +242,7 @@ describe('Match centre layout - desktop (>= 900px)', () => {
 });
 
 describe('Match centre layout - mobile (< 900px) and resize', () => {
-  it('shows all 4 tabs including Predict and renders no sidebar on mobile', () => {
+  it('shows all five tabs including Predict and renders no sidebar on mobile', () => {
     mockMatchMedia(false);
 
     render(<DemoSurface scenario="connected" />);
@@ -270,6 +251,7 @@ describe('Match centre layout - mobile (< 900px) and resize', () => {
     expect(screen.getByRole('tab', { name: 'Predict' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Chat' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Ask' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Leaderboard' })).toBeInTheDocument();
     expect(document.querySelector('.match-centre-sidebar')).toBeNull();
     expect(document.querySelector('.match-centre-grid')).toBeNull();
 

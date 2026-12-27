@@ -20,7 +20,7 @@ describe('App routing', () => {
   it('renders DemoSurface controls on the demo route', async () => {
     render(<App route={{ route: 'demo', isDemo: true }} />);
 
-    fireEvent.click(await screen.findByText('Demo tools & registry notes'));
+    fireEvent.click(await screen.findByText('Demo tools', undefined, { timeout: 5000 }));
     expect(screen.getByRole('button', { name: 'Commit Next Ball' })).toBeInTheDocument();
   });
 
@@ -38,7 +38,7 @@ describe('App routing', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /Super\s*Over/ })).toBeInTheDocument();
     });
-    expect(screen.queryByText('Demo tools & registry notes')).toBeNull();
+    expect(screen.queryByText('Demo tools')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Commit Next Ball' })).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
-export type MatchCentreTab = 'feed' | 'predictions' | 'chat' | 'ask';
+export type MatchCentreTab = 'feed' | 'predictions' | 'chat' | 'ask' | 'leaderboard';
 
 const DESKTOP_BREAKPOINT = 900;
 
@@ -11,7 +11,10 @@ const MOBILE_TABS: readonly MatchCentreTab[] = [
   'ask',
 ];
 
+const DEMO_TABS: readonly MatchCentreTab[] = [...MOBILE_TABS, 'leaderboard'];
+
 const DESKTOP_TABS: readonly MatchCentreTab[] = ['feed', 'chat', 'ask'];
+const DEMO_DESKTOP_TABS: readonly MatchCentreTab[] = [...DESKTOP_TABS, 'leaderboard'];
 
 function getInitialDesktop(): boolean {
   if (
@@ -43,6 +46,7 @@ export interface UseMatchCentreLayoutResult {
 
 export function useMatchCentreLayout(
   initialTab: MatchCentreTab = 'feed',
+  includeLeaderboard = false,
 ): UseMatchCentreLayoutResult {
   const navBaseId = useId();
   const [isDesktop, setIsDesktop] = useState<boolean>(getInitialDesktop);
@@ -95,7 +99,9 @@ export function useMatchCentreLayout(
   const effectiveActiveTab =
     isDesktop && activeTab === 'predictions' ? 'feed' : activeTab;
 
-  const visibleTabs = isDesktop ? DESKTOP_TABS : MOBILE_TABS;
+  const visibleTabs = isDesktop
+    ? (includeLeaderboard ? DEMO_DESKTOP_TABS : DESKTOP_TABS)
+    : (includeLeaderboard ? DEMO_TABS : MOBILE_TABS);
 
   const tabPanelId = `${navBaseId}-panel`;
   const activeTabButtonId = `${navBaseId}-tab-${effectiveActiveTab}`;

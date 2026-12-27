@@ -388,3 +388,38 @@
     font-size: 13px;
   }
 }
+
+.chat-list--timeline {
+  max-block-size: 28rem;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.chat-list--timeline:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.chat-message.chat-message--timeline {
+  grid-template-columns: minmax(0, 1fr) max-content;
+  padding-block: 8px;
+}
+
+.chat-message--timeline .chat-message__text {
+  grid-column: 1 / -1;
+}
+
+.chat-delivery {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 17px;
+  border-bottom: 1px solid var(--line);
+  background: var(--wash);
+  color: var(--soft);
+  font-size: 13px;
+}
+
+.chat-delivery__over {
+  min-inline-size: 62px;
+}

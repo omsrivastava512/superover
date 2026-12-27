@@ -2,6 +2,8 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PredictionsPanel } from '../src/components/PredictionsPanel';
+import { Leaderboard } from '../src/components/Leaderboard';
+import type { DemoRank } from '../src/demo/predictionTimeline';
 import {
   LEADERBOARD_FIXTURE_EMPTY,
   LEADERBOARD_FIXTURE_POPULATED,
@@ -13,6 +15,39 @@ afterEach(() => {
 });
 
 describe('PredictionsPanel — buckets and next-over context', () => {
+  it('moves a single personal leaderboard row between inline and pinned positions', () => {
+    const opponents = LEADERBOARD_FIXTURE_POPULATED.map((entry, index) => ({
+      ...entry,
+      fanId: `opponent-${index}`,
+      isCurrentFan: false,
+    }));
+    const personalAt = (rank: number): readonly DemoRank[] => {
+      const rows = [...opponents];
+      rows.splice(rank - 1, 0, {
+        fanId: 'current-fan',
+        fanName: 'Personal fan',
+        rank,
+        points: rank === 5 ? 11 : 0,
+        isCurrentFan: true,
+      });
+      return rows.map((row, index) => ({ ...row, rank: index + 1 }));
+    };
+    const view = (rank: number) => (
+      <Leaderboard isSignedIn rankings={personalAt(rank)} />
+    );
+    const { rerender } = render(view(6));
+    const personalRow = screen.getByText('Personal fan').closest('tr');
+    expect(personalRow).toHaveClass('leaderboard-table__row--pinned');
+    expect(personalRow).toHaveAttribute('data-rank', '6');
+    rerender(view(5));
+    expect(screen.getByText('Personal fan').closest('tr')).toBe(personalRow);
+    expect(personalRow).not.toHaveClass('leaderboard-table__row--pinned');
+    expect(personalRow).toHaveAttribute('data-rank', '5');
+    rerender(view(6));
+    expect(screen.getAllByText('Personal fan')).toHaveLength(1);
+    expect(personalRow).toHaveClass('leaderboard-table__row--pinned');
+  });
+
   it('renders next-over context and all 3 published buckets inside an accessible fieldset', () => {
     render(
       <PredictionsPanel
@@ -25,7 +60,7 @@ describe('PredictionsPanel — buckets and next-over context', () => {
     );
 
     expect(screen.getByText(/Innings 1 · Target: Over 3 · Match m-demo-1/)).toBeInTheDocument();
-    expect(screen.queryByText('Demo tools & registry notes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Demo tools')).not.toBeInTheDocument();
     expect(screen.queryByText(/D08/)).not.toBeInTheDocument();
 
     const fieldset = screen.getByRole('group', { name: 'Predict runs in Over 3' });

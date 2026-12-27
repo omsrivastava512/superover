@@ -1,7 +1,7 @@
 import { useState } from 'react';
+import type { DemoResult } from '../demo/predictionTimeline';
+import { Leaderboard } from './Leaderboard';
 import {
-  LEADERBOARD_FIXTURE_EMPTY,
-  LEADERBOARD_FIXTURE_POPULATED,
   NEXT_OVER_CONTEXT,
   PREDICTION_BUCKETS,
   type LeaderboardView,
@@ -30,6 +30,18 @@ export interface PredictionsPanelProps {
   /** Current wickets fallen; when 10 or more, the innings is complete (all out). */
   readonly wickets?: number | undefined;
   readonly matchId?: string | undefined;
+  readonly demo?: {
+    readonly targetOver: number | null;
+    readonly matchEnded: boolean;
+    readonly innings?: number | undefined;
+    readonly countdown?: number | undefined;
+    readonly submitting?: boolean | undefined;
+    readonly submission?: {
+      readonly state: 'submitting' | 'submitted' | 'locked';
+      readonly bucket: PredictionBucket;
+    } | undefined;
+    readonly result?: DemoResult | undefined;
+  } | undefined;
   readonly submitDemoPrediction?: (
     targetOver: number,
     bucket: PredictionBucket,
@@ -88,6 +100,7 @@ export function PredictionsPanel({
   legalBalls,
   wickets,
   matchId,
+  demo,
   submitDemoPrediction,
   previewState,
   readOnlyPreview = false,
@@ -97,14 +110,7 @@ export function PredictionsPanel({
   const [internalPredictionState, setPredictionState] = useState<PredictionState>('open');
   const [internalSelectedBucket, setSelectedBucket] = useState<PredictionBucket | null>(null);
   const [armedTargetOver, setArmedTargetOver] = useState<number | null>(null);
-  const predictionState = previewState ?? internalPredictionState;
-  const selectedBucket =
-    previewBucket ??
-    (previewState !== undefined && previewState !== 'open'
-      ? (internalSelectedBucket ?? '6-10')
-      : internalSelectedBucket);
-  const leaderboardView = previewLeaderboardView ?? 'populated';
-
+  const [selectedTargetOver, setSelectedTargetOver] = useState<number | null>(null);
   const isAllOut =
     wickets !== undefined &&
     Number.isFinite(wickets) &&
@@ -123,7 +129,7 @@ export function PredictionsPanel({
     (!Number.isFinite(currentOver) || currentOver < 1);
   const inningsComplete = isAllOut || isBallsComplete;
 
-  const targetOver = inningsComplete
+  const computedTargetOver = inningsComplete
     ? null
     : legalBalls !== undefined
       ? getNextTargetOver(legalBalls, wickets)
@@ -133,30 +139,44 @@ export function PredictionsPanel({
           ? deriveTargetOverFromCurrentOver(currentOver)
           : NEXT_OVER_CONTEXT.targetOver;
 
+  const targetOver = demo === undefined ? computedTargetOver : demo.targetOver;
+  const selectionApplies = demo === undefined || selectedTargetOver === targetOver;
+  const predictionState = previewState ?? demo?.submission?.state ??
+    (selectionApplies ? internalPredictionState : 'open');
+  const selectedBucket = previewBucket ?? demo?.submission?.bucket ??
+    (previewState !== undefined && previewState !== 'open'
+      ? (internalSelectedBucket ?? '6-10')
+      : selectionApplies ? internalSelectedBucket : null);
   const predictionsClosed = targetOver === null;
   const isArmed = armedTargetOver !== null && armedTargetOver === targetOver;
   const noUpcomingOver =
     predictionsClosed &&
+    (demo === undefined || (legalBalls ?? 0) > 0) &&
     !inningsComplete &&
     !isInvalidLegalBalls &&
     !isInvalidWickets &&
     !isInvalidCurrentOver;
-  const closedTitle = inningsComplete
-    ? 'Innings complete'
-    : noUpcomingOver
-      ? 'Final over in progress'
-      : 'Prediction unavailable';
-  const closedMessage = isAllOut && !isBallsComplete
-    ? 'All out. No more predictions this innings.'
-    : isBallsComplete
-      ? 'All overs are complete. No more predictions this innings.'
+  const closedTitle = demo?.matchEnded
+    ? 'Match ended'
+    : inningsComplete
+      ? 'Innings complete'
       : noUpcomingOver
-        ? 'No more upcoming overs to predict this innings.'
-        : 'Target over is unavailable.';
+        ? 'Final over in progress'
+        : 'Prediction unavailable';
+  const closedMessage = demo?.matchEnded
+    ? 'This demo match has ended.'
+    : isAllOut && !isBallsComplete
+      ? 'All out. No more predictions this innings.'
+      : isBallsComplete
+        ? 'All overs are complete. No more predictions this innings.'
+        : noUpcomingOver
+          ? 'No more upcoming overs to predict this innings.'
+          : 'Target over is unavailable.';
   const statusMeta = getStatusMeta(predictionState);
   const inputsDisabled =
     predictionsClosed ||
     readOnlyPreview ||
+    demo?.submitting === true ||
     predictionState === 'submitting' ||
     predictionState === 'submitted' ||
     predictionState === 'locked';
@@ -168,16 +188,16 @@ export function PredictionsPanel({
     predictionState === 'selected' &&
     selectedBucket !== null;
 
-  const leaderboardRows =
-    leaderboardView === 'populated'
-      ? LEADERBOARD_FIXTURE_POPULATED
-      : LEADERBOARD_FIXTURE_EMPTY;
+  // The demo owns the pending request and keeps the same button focused.
+  const demoOutcomeLocked = !readOnlyPreview && demo !== undefined &&
+    (demo.submission !== undefined || demo.submitting === true);
 
   const handleBucketChange = (bucket: PredictionBucket) => {
     if (inputsDisabled) {
       return;
     }
     setSelectedBucket(bucket);
+    setSelectedTargetOver(targetOver);
     setArmedTargetOver(null);
     setPredictionState('selected');
   };
@@ -196,6 +216,11 @@ export function PredictionsPanel({
       return;
     }
 
+    if (demo !== undefined) {
+      setArmedTargetOver(null);
+      await submitDemoPrediction(targetOver, selectedBucket);
+      return;
+    }
     setPredictionState('submitting');
     const outcome = await submitDemoPrediction(targetOver, selectedBucket);
     setArmedTargetOver(null);
@@ -204,7 +229,7 @@ export function PredictionsPanel({
 
   return (
     <div className="predict-view" data-testid="predictions-panel">
-      <div className="predict-grid">
+      <div className={demo === undefined ? "predict-grid" : "predict-grid predict-grid--single"}>
         <section className="pick" aria-label="Next-over prediction">
           <div className="pick__head">
             <h3 className="pick__title">
@@ -221,11 +246,23 @@ export function PredictionsPanel({
           </div>
           {targetOver !== null ? (
             <p className="pick__context tabular-nums">
-              Innings {NEXT_OVER_CONTEXT.innings} · Target: Over {targetOver}
+              Innings {demo?.innings ?? NEXT_OVER_CONTEXT.innings} · Target: Over {targetOver}
               {matchId ? ` · Match ${matchId}` : ''}
             </p>
           ) : null}
 
+          {demo?.countdown !== undefined && demo.countdown > 0 && targetOver !== null && (
+            <div className="prediction-countdown">
+              <span>Countdown preview</span>
+              <b
+                key={demo.countdown}
+                data-urgent={demo.countdown <= 5}
+                aria-label={demo.countdown + ' seconds'}
+              >
+                {String(demo.countdown).padStart(2, '0')}
+              </b>
+            </div>
+          )}
           <form className="pick__form" onSubmit={handleSubmit} noValidate>
             {targetOver === null ? (
               <p className="pick-feedback">{closedMessage}</p>
@@ -309,16 +346,17 @@ export function PredictionsPanel({
                   </>
                 ) : (
                   <>
-                    <strong>Prediction logged</strong>
-                    <br />
-                    {getBucketLabel(selectedBucket)}
+                    <div role="status" className="prediction-logged">
+                      <strong>Prediction logged</strong>
+                      <span>{getBucketLabel(selectedBucket)}</span>
+                    </div>
                   </>
                 )}
               </div>
             ) : null}
 
             {predictionState === 'locked' && submitDemoPrediction !== undefined && previewState === undefined ? (
-              <p className="pick-feedback pick-feedback--rejected" role="alert">
+              <p className="pick-feedback pick-feedback--rejected" role={demo === undefined ? 'alert' : undefined}>
                 Over already started.
               </p>
             ) : predictionState === 'locked' ? (
@@ -359,12 +397,13 @@ export function PredictionsPanel({
                   <button
                     type="submit"
                     className="btn btn--action"
-                    disabled={!canSubmit}
+                    disabled={!canSubmit && !demoOutcomeLocked}
+                    aria-disabled={demoOutcomeLocked || undefined}
                   >
                     {predictionState === 'submitting'
                       ? 'Submitting prediction…'
                       : predictionState === 'submitted'
-                        ? 'Prediction submitted'
+                        ? demo === undefined ? 'Prediction submitted' : 'Prediction logged'
                         : predictionState === 'locked'
                           ? 'Prediction closed'
                           : isArmed
@@ -388,7 +427,7 @@ export function PredictionsPanel({
                     no-ball.
                   </li>
                   <li>One pick per fan per over. Once accepted, your pick is final.</li>
-                  <li>10 points for the exact range.</li>
+                  <li>{demo === undefined ? '10 points for the exact range.' : '10 points for an exact pick, 3 for an adjacent range.'}</li>
                 </ul>
               </details>
               <p className="lock-rule">
@@ -397,73 +436,33 @@ export function PredictionsPanel({
               </p>
             </>
           ) : null}
-        </section>
-
-        <section className="leaderboard" aria-label="Leaderboard">
-          <div className="leaderboard__head">
-            <h3 className="leaderboard__title">Leaderboard</h3>
-            <p className="leaderboard__sub">Match standings</p>
-          </div>
-
-          {leaderboardView === 'empty' || leaderboardRows.length === 0 ? (
-            <div
-              className="standings-empty"
-              data-testid="leaderboard-empty"
-            >
-              <strong>No rankings yet</strong>
-              <p>
-                Standings will appear once predictions for a completed over are
-                settled.
-              </p>
-            </div>
-          ) : (
-            <div className="leaderboard-table-wrap">
-              <table className="leaderboard-table" data-testid="leaderboard-table">
-                <caption className="sr-only">Match leaderboard</caption>
-                <thead>
-                  <tr>
-                    <th scope="col" className="leaderboard-table__rank">
-                      Rank
-                    </th>
-                    <th scope="col" className="leaderboard-table__fan">
-                      Fan
-                    </th>
-                    <th scope="col" className="leaderboard-table__points">
-                      Points
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {leaderboardRows.map((entry) => {
-                    const isYou = isSignedIn && entry.isCurrentFan === true;
-                    const displayName = isYou && fanName ? fanName : entry.fanName;
-                    return (
-                      <tr
-                        key={`${entry.rank}-${entry.fanName}`}
-                        className={
-                          isYou ? 'leaderboard-table__row--current' : undefined
-                        }
-                      >
-                        <td className="leaderboard-table__rank tabular-nums">
-                          {entry.rank}
-                        </td>
-                        <td className="leaderboard-table__fan">
-                          <span className="leaderboard-fan-name">{displayName}</span>
-                          {isYou ? (
-                            <span className="leaderboard-you-marker"> (You)</span>
-                          ) : null}
-                        </td>
-                        <td className="leaderboard-table__points tabular-nums">
-                          {entry.points}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+          {demo?.result && (
+            <div className="prediction-result" data-testid="prediction-result" role="status" data-result={demo.result.kind}>
+              <h4 className="prediction-result__label">Over {demo.result.over} result</h4>
+              {demo.result.kind === 'settled' ? (
+                <>
+                  <strong className="prediction-result__outcome tabular-nums">
+                    {demo.result.runs} {demo.result.runs === 1 ? 'run' : 'runs'}
+                  </strong>
+                  <p>Your pick: {getBucketLabel(demo.result.bucket)}</p>
+                  <p className="prediction-result__points tabular-nums">
+                    +{demo.result.points} {demo.result.points === 1 ? 'point' : 'points'}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="prediction-result__reason">{demo.matchEnded ? 'Match ended' : 'Innings ended'}</p>
+                  <strong className="prediction-result__outcome">No result</strong>
+                  <p>Over did not complete</p>
+                </>
+              )}
             </div>
           )}
         </section>
+
+        {demo === undefined && (
+          <Leaderboard isSignedIn={isSignedIn} fanName={fanName} view={previewLeaderboardView} />
+        )}
       </div>
     </div>
   );

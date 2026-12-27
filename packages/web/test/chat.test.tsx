@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatPanel } from '../src/components/ChatPanel';
+import { getDemoDeliveries } from '../src/fixtures';
 import {
   CHAT_MESSAGES_FIXTURE,
   CHAT_SCRIPTED_RESPONSES,
@@ -13,6 +14,39 @@ afterEach(() => {
 });
 
 describe('ChatPanel feed and guest access', () => {
+  it('orders messages with the delivery timeline and only follows while at the end', () => {
+    const options = {
+      isSignedIn: false,
+      onRequestAuth: vi.fn(),
+    };
+    const deliveries = getDemoDeliveries(12);
+    const messages = [...CHAT_MESSAGES_FIXTURE, CHAT_MESSAGES_FIXTURE[0]!];
+    const onAccept = vi.fn();
+    const { rerender } = render(<ChatPanel {...options} demoTimeline={{ deliveries, messages, onAccept }} />);
+    const list = screen.getByTestId('chat-list');
+    const sample = list.querySelector('[data-message-id="fixture-msg-1"]');
+    expect(sample?.previousElementSibling).toHaveAttribute('data-delivery-seq', '2');
+    expect(list.querySelectorAll('[data-message-id="fixture-msg-1"]')).toHaveLength(1);
+    expect(list.querySelector('[data-message-id="fixture-msg-6"]')).toBeNull();
+
+    Object.defineProperties(list, {
+      clientHeight: { value: 100, configurable: true },
+      scrollHeight: { value: 400, configurable: true },
+    });
+    list.scrollTop = 60;
+    fireEvent.scroll(list);
+    rerender(<ChatPanel {...options} demoTimeline={{ deliveries: getDemoDeliveries(13), messages, onAccept }} />);
+    expect(list.scrollTop).toBe(60);
+    expect(list.querySelector('[data-delivery-seq="13"]')).toHaveTextContent('Wide');
+
+    list.scrollTop = 300;
+    fireEvent.scroll(list);
+    Object.defineProperty(list, 'scrollHeight', { value: 480, configurable: true });
+    rerender(<ChatPanel {...options} demoTimeline={{ deliveries: getDemoDeliveries(15), messages, onAccept }} />);
+    expect(list.scrollTop).toBe(480);
+    expect(list.querySelector('[data-message-id="fixture-msg-6"]')?.previousElementSibling).toHaveAttribute('data-delivery-seq', '15');
+  });
+
   it('renders populated synthetic messages in an ordered list without a demo badge', () => {
     render(<ChatPanel isSignedIn={true} fanName="Ananya" onRequestAuth={vi.fn()} />);
 
