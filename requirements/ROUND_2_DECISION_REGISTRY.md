@@ -429,6 +429,14 @@ Brief M2 · AC07–AC14 · Research S1–S3. See D01–D05.
 
 **Trade-off and boundary** — Early-over-only is closer in length but not necessarily representative of a five-over innings' endgame; whole-innings-only captures more phases but includes strategic conditions absent in the short format. The blend improves plausibility with no runtime model complexity. Final numerical configuration, chosen ratio, exact data processing evidence and acceptance remain separate from this methodology approval; no dataset import, dependency, paid services or implementation authorization is inferred. S06 production randomness/restart and deterministic test/replay policy remain unchanged.
 
+**G01 Sign-off (entrant approved, 23 Dec 2026 IST; v1.1.0)** — All 6 calibration confirmation items in `data/krikbuzz-5over-calibration-report.md` (Section 9) are approved, and `data/krikbuzz_5over_probabilities_final.json` (`schema_version` `1.1.0`, `50/50` empirical IPL blend; effective disjoint weights `63.01%` overs 1–5 / `36.99%` overs 6–20) is flipped from `provisional_pending_decision_registry_signoff` to `approved`:
+1. Map Cricsheet `non_boundary=true` legal 4s/6s (`legal_four__non_boundary`, `legal_six__non_boundary`) to simulator physical running runs.
+2. Supported no-ball batting-run set is `{0, 1, 2, 3, 4, 6}`.
+3. Exclude non-boundary no-ball 4s/6s (`0` occurrences in 2022–2026).
+4. Group `caught and bowled` (`112` overall) into `caught` per Law 33.
+5. `atomic_joint_probabilities` (18 states) is the sole authoritative runtime sampling table; `derived_informational_views` are informational only.
+6. Retain strictly positive 6-decimal floors for rare supported outcomes (`0.000006` for `noball__3`, `0.000012` for `legal_six__non_boundary`).
+
 ## Predictions and ranking
 
 Brief M4 · AC23–AC31 · Research P1–P3. See D06–D10.

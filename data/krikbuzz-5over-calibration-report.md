@@ -9,7 +9,7 @@ This consolidated supporting report closes findings **G01–G12** from the indep
 
 | ID | Severity | Finding | Closure Status | Resolution Summary |
 | :--- | :--- | :--- | :--- | :--- |
-| **G01** | P0 | Decision registry was not inspected | **Provisional (Registry Sign-Off Required)** | Decision registry was not attached in chat/workspace. All 6 scope items are itemized in Section 9 for explicit registry confirmation; JSON marked `provisional_pending_decision_registry_signoff`. |
+| **G01** | P0 | Decision registry was not inspected | **Resolved (Approved 23 Dec 2026 IST)** | Entrant approved all 6 scope items in Section 9 against `S14`; JSON `registry_alignment_status` updated to `approved`. |
 | **G02** | P0 | Unsupported outcome validation incomplete | **Resolved** | `classify_delivery()` hardened with strict integer/nonnegative checks, `total == batter + extras`, `sum(extras) == runs.extras`, striker-dismissal check (`player_out == batter`), countable-delivery identity checks, no silent zero-defaulting, and 35 passing unit tests. Zero malformed records found across 87,676 IPL deliveries. |
 | **G03** | P1 | Full execution report missing | **Resolved (Consolidated)** | All diagnostic tables from `calibration_report.json` (SHA-256 `74181ebd...4b945`) are consolidated into this single report per your no-fragmented-reports directive; `--output-report` remains available to regenerate the full machine-readable JSON on demand. |
 | **G04** | P1 | Terminal chase analysis overstates conclusions | **Resolved** | Broadened heuristic across all 188 successful chases (including winning wides, no-balls with/without batting runs, non-boundary 4/6s, and innings `penalty_runs` check). Corrected framing: 33 eligible deliveries match the observable truncation heuristic, while counterfactual unplayed runs remain unobservable. |
@@ -258,7 +258,7 @@ Six-decimal representation preserves rare empirical outcomes computationally (`>
 
 > **Decision: Krikbuzz Live 5-Over Delivery Probability Calibration (50/50 Empirical IPL Blend, v1.1.0)**
 >
-> * **Status:** Provisional — Ready for Registry Sign-Off (see 6 confirmation items below)
+> * **Status:** Approved (entrant sign-off, 23 Dec 2026 IST; G01 / all 6 confirmation items approved in Section 9 and recorded under `S14`)
 > * **Authoritative Representation:** `atomic_joint_probabilities` (18 mutually exclusive states summing to `1.000000`; `primary_probabilities` and `conditional_probabilities` are non-authoritative derived views with max rounding drift `6.62e-08`).
 > * **Data Provenance:** Cricsheet IPL JSON v1.3.0 (`ipl_json.zip`, SHA-256 `46ff2f5e...495`), 5 verified completed seasons (2022–2026; 367 matches, 730 regulation innings; 4 Super Overs / 14 deliveries excluded). Licensed under ODC-By 1.0 (attribution required).
 > * **Sample Sizes:** Overs 1–5: `22,305` eligible / `528` excluded (`2.31%`). Overall: `85,747` eligible / `1,929` excluded (`2.20%`). Malformed records: `0`.
@@ -268,7 +268,7 @@ Six-decimal representation preserves rare empirical outcomes computationally (`>
 
 ## 9. G01 Registry Confirmation Checklist (6 Scope Items)
 
-Because the project decision registry was not attached, confirm these 6 items against your approved registry before flipping `registry_alignment_status` to `approved`:
+Because the project decision registry was not attached during the calibration run, these 6 items were presented for explicit confirmation and **approved by the entrant on 23 Dec 2026 IST** (`registry_alignment_status` updated to `approved` and recorded under `S14`):
 
 1. **Non-boundary 4s & 6s (`legal_four__non_boundary`, `legal_six__non_boundary`):** Confirm mapping Cricsheet `non_boundary=true` credits to simulator physical running runs (or confirm whether they should instead be folded into boundary 4/6 or excluded).
 2. **Supported no-ball batting-run set:** Confirm `{0, 1, 2, 3, 4, 6}` is the approved no-ball batting-run taxonomy.
