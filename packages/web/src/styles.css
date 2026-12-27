@@ -694,7 +694,7 @@ input {
 }
 
 .scoreboard__retry:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid var(--scoreboard-retry-ink);
   outline-offset: 2px;
 }
 
