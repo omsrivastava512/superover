@@ -575,7 +575,7 @@ describe('PredictionsPanel — accessible status and stable disclosure', () => {
   it('preserves the open rules disclosure and keyboard focus when the target over changes', () => {
     const props = { isSignedIn: true, onRequestAuth: vi.fn(), matchId: 'demo' };
     const { rerender } = render(<PredictionsPanel {...props} legalBalls={8} />);
-    const summary = screen.getByText('Prediction rules');
+    const summary = screen.getByText('Prediction rules').closest('summary')!;
     summary.focus();
     fireEvent.click(summary);
     expect(summary).toHaveFocus();
@@ -583,7 +583,7 @@ describe('PredictionsPanel — accessible status and stable disclosure', () => {
 
     rerender(<PredictionsPanel {...props} legalBalls={12} />);
 
-    expect(screen.getByText('Prediction rules')).toBe(summary);
+    expect(screen.getByText('Prediction rules').closest('summary')).toBe(summary);
     expect(summary).toHaveFocus();
     expect(summary.closest('details')).toHaveAttribute('open');
     expect(screen.getByText('Runs in Over 4')).toBeInTheDocument();
