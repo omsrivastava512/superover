@@ -55,7 +55,7 @@ Live scoring requires a compatible backend. The live route suppresses scripted c
 | `MatchSnapshot`, `BallFrame` | Web transport | Client-facing totals, delivery rows and sequence numbers. These are separate wire shapes from domain credits. |
 | `ScoreboardState` | Web reducer | Display totals, connection status, last applied cursor, recent rows, and frames waiting for missing sequences. |
 
-The [Postgres Store](packages/backend/src/postgresStore.ts) updates `seq_counters` first, checks the simulator lease, then records the delivery, cycle, score snapshot and any over closure in one transaction. The delivery key is `(match_id, seq)`. A new cycle starts with the next global sequence. On restart the simulator verifies the latest cycle against its saved credits before resuming. The client keeps the last applied sequence and receives the missing suffix before queued live frames.
+The [Postgres Store](packages/backend/src/postgresStore.ts) updates `seq_counters` first, checks the simulator lease, then records the delivery, cycle and any over closure or match result in one transaction. The delivery key is `(match_id, seq)`. A new cycle starts with the next global sequence. The original match configuration and credited deliveries are the durable scoring state. The simulator holds the current score in memory and reconstructs it on restart after checking the sequence and result. The client keeps the last applied sequence and receives the missing suffix before queued live frames.
 
 ## Trade-offs and integration boundaries
 

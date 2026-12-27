@@ -27,7 +27,7 @@ npm --prefix packages/backend test
 npm --prefix packages/backend start
 ```
 
-The local server defaults to `127.0.0.1:5198` with a JSON store under `packages/backend/data`. For Postgres, set the server-only `DATABASE_URL` from [the environment example](packages/backend/.env.example) in the process environment. Use the Supabase session pooler on port 5432 with an encoded password and no query parameters. The backend verifies TLS. The existing schema needs the `demo` counter and lease seeds, match cycles, deliveries, snapshots and over summaries.
+The local server defaults to `127.0.0.1:5198` with a JSON store under `packages/backend/data`. For Postgres, set the server-only `DATABASE_URL` from [the environment example](packages/backend/.env.example) in the process environment. Use the Supabase session pooler on port 5432 with an encoded password and no query parameters. The backend verifies TLS. The V2 schema needs the `demo` counter and lease seeds, match cycles, deliveries and over summaries. The server rebuilds the score by replaying the active match on startup.
 
 Render runs the same build and start commands from the repository root using Node 24, `HOST=0.0.0.0`, its assigned `PORT`, and `/api/health`. Production requires Postgres. The public feed uses `GET /api/matches`, `GET /api/matches/demo/balls?since=0` and `/ws?matchId=demo&since=0`. Reconnect with the last applied sequence. The web client accepts the backend URL through its `api` query parameter.
 

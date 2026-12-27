@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { Pool, type PoolClient } from 'pg';
-import type { CreditedDelivery, MatchConfig, MatchState, TransitionFacts } from './domain.js';
+import { replayCycle, verifyGlobalSeqMonotonic } from './domain.js';
+import type { CreditedDelivery, MatchConfig, MatchResult, TransitionFacts } from './domain.js';
 import { formatBallFrame } from './format.js';
 import type { MatchCycleRecord, PersistedBall, Store } from './types.js';
 
@@ -64,9 +65,8 @@ interface HeadRow {
   cycle_id: string | null;
   cycle_num: number;
   config: MatchConfig;
-  state: Omit<MatchState, 'config'>;
-  snapshot_seq: string;
-  is_terminal: boolean;
+  result: MatchResult | null;
+  is_v2: boolean;
 }
 
 /** Only the current cycle is cached. Historical reads use the (match_id, seq) index. */
@@ -114,35 +114,51 @@ export class PostgresStore implements Store {
   private async restore(): Promise<void> {
     const { rows: [head] } = await this.writer.query<HeadRow>(`
       SELECT s.last_seq, (SELECT max(seq) FROM public.deliveries WHERE match_id = s.match_id) AS delivery_seq,
-             c.id AS cycle_id, c.cycle_num, c.config, m.state, m.seq AS snapshot_seq, m.is_terminal
+             c.id AS cycle_id, c.cycle_num, c.config, c.result,
+             to_regclass('public.match_state_snapshots') IS NULL AS is_v2
       FROM public.seq_counters s
       JOIN public.simulator_leases l ON l.match_id = s.match_id
       LEFT JOIN public.match_cycles c ON c.match_id = s.match_id AND c.ended_at IS NULL
-      LEFT JOIN public.match_state_snapshots m ON m.match_cycle_id = c.id
       WHERE s.match_id = $1`, [this.matchId]);
+    if (!head?.is_v2) throw new Error('The live feed requires the V2 database schema');
     if (!head || !Number.isSafeInteger(Number(head.last_seq)) ||
         Number(head.last_seq) !== Number(head.delivery_seq)) {
       throw new Error('Database counter and delivery history disagree');
     }
     this.watermark = Number(head.last_seq);
     if (this.watermark === 0 && head.cycle_id === null) return;
-    if (!head.cycle_id || head.snapshot_seq !== head.last_seq || !head.state ||
-        head.is_terminal !== (head.state.result !== undefined)) {
-      throw new Error('Database snapshot does not match the committed head');
-    }
+    if (!head.cycle_id || head.config.matchId !== this.matchId) throw new Error('Missing active match');
     this.cycleId = head.cycle_id;
-    this.cycle = {
-      matchCycle: head.cycle_num,
-      config: head.config,
-      state: { ...head.state, config: head.config },
-      completed: head.is_terminal,
-    };
     const { rows } = await this.writer.query<DeliveryRow>(
       `${deliveryQuery} AND d.match_cycle_id = $2 AND d.seq <= $3 ORDER BY d.seq`,
       [this.matchId, this.cycleId, this.watermark],
     );
     this.balls = rows.map(fromRow);
-    if (this.balls.at(-1)?.seq !== this.watermark) throw new Error('Missing active cycle deliveries');
+    const first = this.balls[0];
+    if (!first || this.balls.at(-1)?.seq !== this.watermark || !verifyGlobalSeqMonotonic(this.balls, first.seq).ok) {
+      throw new Error('Missing active cycle deliveries');
+    }
+    if (head.cycle_num === 1) {
+      if (first.seq !== 1) throw new Error('Missing initial delivery');
+    } else {
+      const { rows: [previous] } = await this.writer.query<{ cycle_num: number }>(
+        `${deliveryQuery} AND d.seq = $2 AND c.ended_at IS NOT NULL`, [this.matchId, first.seq - 1],
+      );
+      if (previous?.cycle_num !== head.cycle_num - 1) throw new Error('Missing previous match boundary');
+    }
+    const restored = replayCycle({ config: head.config }, this.balls);
+    if (!restored.ok || !isDeepStrictEqual(restored.state.result ?? null, head.result)) {
+      throw new Error('Committed history failed replay verification');
+    }
+    // Replay uses a per-cycle sequence. The live scorer keeps the last credit without it.
+    const state = restored.state;
+    if (state.lastDelivery) delete state.lastDelivery.seq;
+    this.cycle = {
+      matchCycle: head.cycle_num,
+      config: head.config,
+      state,
+      completed: state.result !== undefined,
+    };
   }
 
   getWatermark(): number {
@@ -196,8 +212,8 @@ export class PostgresStore implements Store {
         throw new Error('Invalid match rollover');
       }
       const closed = await client.query(`
-        UPDATE public.match_cycles SET ended_at = clock_timestamp(), result = $2
-        WHERE id = $1 AND ended_at IS NULL`, [this.cycleId, previous.state.result]);
+        UPDATE public.match_cycles SET ended_at = clock_timestamp()
+        WHERE id = $1 AND ended_at IS NULL AND result IS NOT NULL`, [this.cycleId]);
       if (closed.rowCount !== 1) throw new Error('Match rollover conflict');
     }
     const { rows } = await client.query<{ id: string }>(`
@@ -237,14 +253,12 @@ export class PostgresStore implements Store {
         facts.over.actualRuns, facts.over.legalBalls, wickets, extras,
       ]);
     }
-    const { config: _config, ...state } = cycle.state;
-    await client.query(`
-      INSERT INTO public.match_state_snapshots
-        (match_cycle_id, seq, state, is_terminal, terminal_innings_reason, updated_at)
-      VALUES ($1,$2,$3,$4,$5,clock_timestamp())
-      ON CONFLICT (match_cycle_id) DO UPDATE SET seq = EXCLUDED.seq, state = EXCLUDED.state,
-        is_terminal = EXCLUDED.is_terminal, terminal_innings_reason = EXCLUDED.terminal_innings_reason,
-        updated_at = EXCLUDED.updated_at`, [cycleId, entry.seq, state, cycle.completed, facts.innings?.reason ?? null]);
+    if (facts.match) {
+      const result = await client.query(`
+        UPDATE public.match_cycles SET result = $2
+        WHERE id = $1 AND ended_at IS NULL AND result IS NULL`, [cycleId, facts.match.result]);
+      if (result.rowCount !== 1) throw new Error('Match result conflict');
+    }
   }
 
   async commitBall(entry: PersistedBall, cycle: MatchCycleRecord, facts: TransitionFacts): Promise<void> {
