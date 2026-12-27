@@ -37,7 +37,6 @@ export function Scoreboard({ state, onRetry, balls, context }: ScoreboardProps) 
     runs,
     wickets,
     legalBalls,
-    errorMessage,
     connectionStatus,
   } = state;
 
@@ -114,9 +113,6 @@ export function Scoreboard({ state, onRetry, balls, context }: ScoreboardProps) 
                 </svg>
               </button>
             </div>
-            <p className="scoreboard__state-text">
-              {errorMessage ?? 'Unable to load match snapshot.'}
-            </p>
           </div>
         ) : null}
 

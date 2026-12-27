@@ -379,9 +379,13 @@ describe('BallFeed current-over filtering, scrolling, and error retry', () => {
     });
 
     const onRetry = vi.fn();
-    const errorState: ScoreboardState = createScenarioState('error');
+    const errorState: ScoreboardState = {
+      ...createScenarioState('error'),
+      errorMessage: 'Failed to fetch balls (404)',
+    };
     rerender(<BallFeed state={errorState} onRetry={onRetry} />);
     expect(screen.getByTestId('feed-error')).toHaveTextContent('Live feed unavailable');
+    expect(screen.getByTestId('feed-error')).not.toHaveTextContent('Failed to fetch balls (404)');
     expect(container.querySelector('.skeleton--row')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Retry feed' }));
     expect(onRetry).toHaveBeenCalledTimes(1);

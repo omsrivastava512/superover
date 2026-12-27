@@ -23,7 +23,7 @@ describe('Match centre integration', () => {
   it.each([
     ['loading', 'Loading deliveries…'],
     ['empty', 'No deliveries yet'],
-    ['error', 'Unable to load match snapshot.'],
+    ['error', 'Live feed unavailable'],
   ])('honors the demo URL scenario %s', async (scenario, expectedText) => {
     window.history.replaceState({}, '', '/demo?scenario=' + scenario);
     render(<App route={{ route: 'demo', isDemo: true }} />);

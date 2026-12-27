@@ -65,7 +65,8 @@ describe('Shared Redline Scoreboard hero', () => {
       <Scoreboard state={makeState({ hasSnapshot: false, loadStatus: 'error', errorMessage: 'Offline' })} onRetry={onRetry} />,
     );
     expect(container.querySelector('.scoreboard.redline-hero')).toBeInTheDocument();
-    expect(screen.getByTestId('scoreboard-error')).toHaveTextContent('Offline');
+    expect(screen.getByTestId('scoreboard-error')).toHaveTextContent('Unable to load match');
+    expect(screen.getByTestId('scoreboard-error')).not.toHaveTextContent('Offline');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
 

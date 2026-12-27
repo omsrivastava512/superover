@@ -182,7 +182,7 @@ export function BallFeed({
   commentaryProvider,
   clock,
 }: BallFeedProps) {
-  const { loadStatus, hasSnapshot, balls, errorMessage } = state;
+  const { loadStatus, hasSnapshot, balls } = state;
   const commentaryEnabled =
     disableCommentary !== true && commentaryProvider !== undefined;
   const activeCommentaryProvider =
@@ -308,9 +308,6 @@ export function BallFeed({
           </div>
           <div className="state-block state-block--error" data-testid="feed-error">
             <h4 className="state-block__title">Live feed unavailable</h4>
-            <p className="state-block__text">
-              {errorMessage ?? 'Unable to load match snapshot.'}
-            </p>
             {onRetry !== undefined ? (
               <button
                 type="button"
