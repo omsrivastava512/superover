@@ -137,6 +137,23 @@ export function deriveSnapshotFromBalls(
   }
 
   const currentInningsBalls = ordered.slice(inningsStartIndex);
+  const innings = ordered[ordered.length - 1]!.inningsNumber ??
+    (Math.max(0, ordered.filter((ball) => /^0\./.test(ball.overLabel ?? '')).length - 1) % 2) + 1;
+  let target: number | undefined;
+  if (innings === 2) {
+    let firstInningsRuns = 0;
+    let nextSeq = ordered[inningsStartIndex]!.seq;
+    for (let i = inningsStartIndex - 1; i >= 0; i--) {
+      const ball = ordered[i]!;
+      if (ball.inningsNumber !== 1 || ball.seq !== nextSeq - 1) break;
+      firstInningsRuns += ball.runsDelta;
+      if (ball.overLabel === '0.0' || ball.overLabel === '0.1') {
+        target = firstInningsRuns + 1;
+        break;
+      }
+      nextSeq = ball.seq;
+    }
+  }
   let runs = 0;
   let wickets = 0;
   let legalBalls = 0;
@@ -151,8 +168,8 @@ export function deriveSnapshotFromBalls(
   const chatBalls = currentInningsBalls.map(toBallRow);
   return {
     matchId,
-    innings: ordered[ordered.length - 1]!.inningsNumber ??
-      (Math.max(0, ordered.filter((ball) => /^0\./.test(ball.overLabel ?? '')).length - 1) % 2) + 1,
+    innings,
+    ...(target !== undefined ? { target } : {}),
     runs,
     wickets: Math.min(10, wickets),
     legalBalls,

@@ -41,6 +41,7 @@ export interface BallFrame {
 export interface MatchSnapshot {
   readonly matchId: string;
   readonly innings: number;
+  readonly target?: number | undefined;
   readonly runs: number;
   readonly wickets: number;
   readonly legalBalls: number;
@@ -55,6 +56,7 @@ export interface ScoreboardState {
   readonly hasSnapshot: boolean;
   readonly matchId: string | null;
   readonly innings: number | null;
+  readonly target?: number | undefined;
   readonly runs: number;
   readonly wickets: number;
   readonly legalBalls: number;
