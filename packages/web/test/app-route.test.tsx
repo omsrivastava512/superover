@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
 
@@ -64,7 +64,8 @@ describe('App routing', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } });
     fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: password } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    const workspace = within(screen.getByTestId('auth-workspace'));
+    fireEvent.click(workspace.getByRole('button', { name: 'Sign in' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or passphrase');
     expect(screen.queryByTestId('auth-signed-in')).not.toBeInTheDocument();
@@ -74,7 +75,7 @@ describe('App routing', () => {
     }));
 
     accepted = true;
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(workspace.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByTestId('auth-signed-in')).toHaveTextContent('Verified Admin');
     expect(screen.getByTestId('auth-role-badge')).toHaveTextContent('Role: admin');
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
