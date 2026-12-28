@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { navigateToRoute } from '../router';
 import { AskPanel } from '../components/AskPanel';
 import { AuthView } from '../components/AuthView';
@@ -169,7 +169,7 @@ export function LiveSurface() {
     readonly animate: boolean;
   } | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!liveState.hasSnapshot) {
       lastSeenSeqRef.current = null;
       setLiveBoundary(null);

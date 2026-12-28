@@ -295,17 +295,29 @@ function DotArt({ shot, progress }: { shot: DotShot; progress: number }) {
 
 function RunningArt({ runs, progress }: { runs: RunCount; progress: number }) {
   const distance = 104 * (runs % 2 ? progress : 1 - progress);
-  const opacity = .22 + .78 * clamp((progress - .72) / .28);
+  const numberProgress = clamp((progress - .72) / .28);
   return (
     <svg className="impact__art" viewBox="0 0 190 180" fill="none" aria-hidden="true">
-      <rect x="65" y="13" width="60" height="138" rx="2" fill="#ffffff08" stroke="#ffbdca" opacity=".65" />
-      <path d="M50 30H140M50 134H140" stroke="#ffbdca" strokeWidth="2" />
-      <path d="M83 134V30M108 30V134" stroke="white" strokeWidth="2" strokeDasharray="4 5" opacity=".8" />
-      <circle cx="83" cy={134 - distance} r="6.5" fill="white" />
-      <circle cx="108" cy={30 + distance} r="6.5" fill="#ffbdca" />
-      {Array.from({ length: runs }, (_, index) => (
-        <rect key={index} x={95 - (runs * 16 - 5) / 2 + index * 16} y="160" width="11" height="3" rx="1.5" fill="white" opacity={opacity} />
-      ))}
+      <text
+        x={100 + 10 * (1 - numberProgress)}
+        y="129"
+        textAnchor="middle"
+        fill="white"
+        fontFamily="Arial, sans-serif"
+        fontSize="116"
+        fontWeight="900"
+        opacity={numberProgress}
+      >
+        {runs}
+      </text>
+      <g transform="translate(-51 6)">
+        <rect x="65" y="13" width="60" height="138" rx="2" fill="#24191e" stroke="#ffbdca" strokeOpacity=".65" />
+        <rect x="65" y="13" width="60" height="138" rx="2" fill="#ffffff08" />
+        <path d="M50 30H140M50 134H140" stroke="#ffbdca" strokeWidth="2" />
+        <path d="M83 134V30M108 30V134" stroke="white" strokeWidth="2" strokeDasharray="4 5" opacity=".8" />
+        <circle cx="83" cy={134 - distance} r="6.5" fill="white" />
+        <circle cx="108" cy={30 + distance} r="6.5" fill="#ffbdca" />
+      </g>
     </svg>
   );
 }
@@ -503,38 +515,6 @@ function MotionArt({ variant, animate, boundary }: { variant: MotionVariant; ani
     : <RunningArt runs={variant.runs} progress={progress} />;
 }
 
-export function DeliveryArt({ ball }: { ball: BallRow }) {
-  return (
-    <svg className="impact__art impact__art--quiet" viewBox={ball.wicketDelta ? '3 2 144 100' : '0 0 160 105'} fill="none" aria-hidden="true">
-      {ball.wicketDelta ? (
-        <>
-          <path d="M26 96H142" stroke="#fff" opacity=".3" />
-          <path d="M75 91V30M94 91V30M113 91L122 34" stroke="#fff" strokeWidth="6" strokeLinecap="round" />
-          <path d="M66 15L84 8M110 9L129 19" stroke="#f05469" strokeWidth="4" strokeLinecap="round" />
-          <path d="M8 65L54 54" stroke="#f05469" strokeWidth="2.5" strokeDasharray="5 4" />
-          <circle cx="62" cy="52" r="9" fill="#c52d48" />
-        </>
-      ) : ball.deliveryType === 'legal' && ball.runsDelta > 0 ? (
-        <>
-          <rect x="50" y="15" width="60" height="76" stroke="#fff" opacity=".25" />
-          <path d="M42 25H118M42 81H118" stroke="#fff" opacity=".6" />
-          <g stroke="#f05469" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M68 74V32M60 40L68 32L76 40" />
-            <path d="M92 32V74M84 66L92 74L100 66" />
-          </g>
-        </>
-      ) : (
-        <>
-          <circle cx="80" cy="52" r="35" stroke="#fff" opacity=".25" />
-          <circle cx="80" cy="52" r="23" stroke="#f05469" strokeWidth="2" />
-          <circle cx="80" cy="52" r="10" fill="#f05469" />
-          <path d="M75 44Q85 52 75 60" stroke="#fff" />
-        </>
-      )}
-    </svg>
-  );
-}
-
 function DeliveryCaption({ options }: { options: readonly string[] }) {
   const [index] = useState(() => Math.floor(Math.random() * options.length));
   return <p className="impact__caption">{options[index % options.length]!.replace(/\.$/, '')}</p>;
@@ -593,7 +573,7 @@ export function ImpactDelivery({ ball, variant, animate, preview, playbackKey, w
         <BoundaryArt key={playbackKey} variant={variant} animate={animate} />
       ) : variant ? (
         <MotionArt key={playbackKey} variant={variant} animate={animate} boundary={noBallRuns} />
-      ) : ball && <DeliveryArt ball={ball} />}
+      ) : null}
     </section>
   );
 }
