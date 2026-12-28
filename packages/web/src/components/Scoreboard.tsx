@@ -169,12 +169,10 @@ export function Scoreboard({ state, onRetry, balls, context }: ScoreboardProps) 
                     <dt>Run rate</dt>
                     <dd data-testid="run-rate-value">{runRateText}</dd>
                   </div>
-                  {!isDemoContext && (
-                    <div>
-                      <dt>Balls left</dt>
-                      <dd data-testid="balls-remaining-value">{remaining}</dd>
-                    </div>
-                  )}
+                  <div>
+                    <dt>Balls left</dt>
+                    <dd data-testid="balls-remaining-value">{remaining}</dd>
+                  </div>
                 </>
               ) : (
                 <>
