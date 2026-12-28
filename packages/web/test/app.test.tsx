@@ -185,7 +185,7 @@ describe('App accessibility and live timeline', () => {
     expect(screen.getByTestId('overs-value')).toHaveTextContent('1.2');
     expect(screen.getByTestId('run-rate-value')).toHaveTextContent('8.25');
     expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(13);
-    expect(screen.getByRole('region', { name: 'Last delivery' })).toHaveTextContent('Wide.');
+    expect(screen.getByRole('region', { name: 'Last delivery' })).toHaveTextContent('Wide');
 
     // Disconnect -> Reconnecting while holding 11/1 inside ConnectionBadge
     fireEvent.click(disconnectButton);

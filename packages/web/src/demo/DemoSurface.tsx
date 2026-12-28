@@ -23,7 +23,7 @@ import { createDemoTransports, createScenarioState, DEMO_CHASE_TARGET, DEMO_INNI
 import { createMatchConnection, createSeededRng } from '../connection';
 import { GUEST_SESSION, type FanSession } from '../fan/authFixtures';
 import { formatOvers, formatRunRate } from '../reducer';
-import type { Clock, OnlineEvents, ScenarioName, ScoreboardState } from '../types';
+import type { BallRow, Clock, OnlineEvents, ScenarioName, ScoreboardState } from '../types';
 import { useMatchCentreLayout, type MatchCentreTab } from '../hooks/useMatchCentreLayout';
 
 import { demoTargetOver, rankDemoFans, settleDemoPicks, type DemoPick } from './predictionTimeline';
@@ -103,7 +103,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   const [matchCycle, setMatchCycle] = useState(1);
   const [chase, setChase] = useState(false);
   const [boundary, setBoundary] = useState<{ seq: number; variant: DeliveryVariant | undefined; animate: boolean }>();
-  const [preview, setPreview] = useState<{ variant: BoundaryVariant; replay: number }>();
+  const [preview, setPreview] = useState<{ variant: DeliveryVariant; replay: number; ball?: BallRow }>();
   const [countdown, setCountdown] = useState<number>();
   const [matchEnded, setMatchEnded] = useState(false);
   const [chatMessages, setChatMessages] = useState<readonly ChatMessage[]>(CHAT_MESSAGES_FIXTURE);
@@ -469,6 +469,22 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
               {variant.shot.label}
             </button>
           ))}
+          {([4, 6] as const).map((runs) => (
+            <button
+              key={runs}
+              type="button"
+              className="btn btn--secondary"
+              onClick={() => {
+                const ball: BallRow = {
+                  seq: 0, deliveryType: 'no-ball', runsDelta: runs + 1, wicketDelta: 0, label: 'No ball +' + runs,
+                };
+                const variant = chooseDeliveryVariant(ball);
+                if (variant) setPreview((current) => ({ ball, variant, replay: (current?.replay ?? 0) + 1 }));
+              }}
+            >
+              No-ball + {runs}
+            </button>
+          ))}
         </div>
       </details>
     ) : null;
@@ -732,7 +748,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
               onRetry={handleRetry}
             />
             <ImpactDelivery
-              ball={lastBall}
+              ball={preview?.ball ?? lastBall}
               wickets={displayedState.wickets}
               variant={preview?.variant ?? (boundary?.seq === lastBall?.seq ? boundary?.variant : snapshotVariant)}
               animate={preview !== undefined || boundary?.animate === true}

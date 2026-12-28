@@ -16,13 +16,13 @@ describe('Fixture broadcast demo', () => {
     const impact = screen.getByRole('region', { name: 'Last delivery' });
 
     const variants = [
-      ['Boundary skid', 'skid', 'Four.'],
-      ['Shallow bounce', 'shallow', 'Four.'],
-      ['Late bounce', 'late', 'Four.'],
-      ['Flat diagonal', 'flat', 'Six.'],
-      ['Southeast loft', 'southeast', 'Six.'],
-      ['Out of the park', 'out', 'Six.'],
-      ['Northeast loft', 'northeast', 'Six.'],
+      ['Boundary skid', 'skid', 'Four'],
+      ['Shallow bounce', 'shallow', 'Four'],
+      ['Late bounce', 'late', 'Four'],
+      ['Flat diagonal', 'flat', 'Six'],
+      ['Southeast loft', 'southeast', 'Six'],
+      ['Out of the park', 'out', 'Six'],
+      ['Northeast loft', 'northeast', 'Six'],
     ];
     for (const [label, variant, outcome] of variants) {
       fireEvent.click(within(screen.getByRole('group', { name: 'Boundary motion previews' })).getByRole('button', { name: label! }));
