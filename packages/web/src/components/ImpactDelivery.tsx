@@ -10,10 +10,10 @@ export const FOUR_VARIANTS = [
 ] as const;
 
 export const SIX_VARIANTS = [
-  { id: 'flat', label: 'Flat diagonal', path: 'M108 103 Q149 77 180 80', end: [180, 80], caption: 'Into the stands.' },
-  { id: 'southeast', label: 'Southeast loft', path: 'M108 103 Q154 91 160 140', end: [160, 140], caption: 'Into the stands.' },
-  { id: 'out', label: 'Out of the park', path: 'M108 103 L242 16', end: [242, 16], caption: 'Out of the park.' },
-  { id: 'northeast', label: 'Northeast loft', path: 'M108 103 Q132 36 192 47 L242 56', end: [242, 56], caption: 'Out of the park.' },
+  { id: 'flat', label: 'Flat diagonal', path: 'M108 103 Q149 77 190 80', end: [190, 80], caption: 'Into the stands.' },
+  { id: 'southeast', label: 'Southeast loft', path: 'M108 103 Q154 91 169 145', end: [169, 145], caption: 'Into the stands.' },
+  { id: 'out', label: 'Out of the park', path: 'M108 103 L193 48', end: [193, 48], caption: 'Out of the park.' },
+  { id: 'northeast', label: 'Northeast loft', path: 'M108 103 Q132 36 192 47', end: [192, 47], caption: 'Out of the park.' },
 ] as const;
 
 export type BoundaryVariant =
@@ -49,10 +49,24 @@ const NO_BALL_VARIANTS = [
   { id: 'crossed-ball', label: 'Crossed ball' },
 ] as const;
 
+const WIDE_VARIANTS = [
+  { id: 'wide-rev-04', path: 'M63 0 Q76 39 99 86 Q122 76 157 111', bounce: [99, 86] },
+  { id: 'early-deviation', path: 'M63 0 Q76 26 87 63 Q111 65 157 113', bounce: [87, 63] },
+] as const;
+
+const WICKET_VARIANTS = [
+  { id: 'clean-bowled' },
+  { id: 'off-stump-uprooted' },
+] as const;
+
+type WideShot = (typeof WIDE_VARIANTS)[number];
+type WicketShot = (typeof WICKET_VARIANTS)[number];
 type NoBallShot = (typeof NO_BALL_VARIANTS)[number];
 type DotShot = (typeof DOT_VARIANTS)[number];
 type RunCount = keyof typeof RUN_VARIANTS;
 type MotionVariant =
+  | { runs: 'wide'; shot: WideShot }
+  | { runs: 'wicket'; shot: WicketShot }
   | { runs: 'no-ball'; shot: NoBallShot }
   | { runs: 0; shot: DotShot }
   | { runs: RunCount; shot: (typeof RUN_VARIANTS)[RunCount] };
@@ -60,7 +74,12 @@ type MotionVariant =
 export type DeliveryVariant = BoundaryVariant | MotionVariant;
 
 export function chooseDeliveryVariant(ball: BallRow, random = Math.random): DeliveryVariant | undefined {
-  if (ball.wicketDelta) return undefined;
+  if (ball.wicketDelta) {
+    return { runs: 'wicket', shot: WICKET_VARIANTS[Math.floor(random() * WICKET_VARIANTS.length)]! };
+  }
+  if (ball.deliveryType === 'wide') {
+    return { runs: 'wide', shot: WIDE_VARIANTS[Math.floor(random() * WIDE_VARIANTS.length)]! };
+  }
   if (ball.deliveryType === 'no-ball') {
     return { runs: 'no-ball', shot: NO_BALL_VARIANTS[Math.floor(random() * NO_BALL_VARIANTS.length)]! };
   }
@@ -247,7 +266,7 @@ function DotArt({ shot, progress }: { shot: DotShot; progress: number }) {
   }
 
   return (
-    <svg className="impact__art" viewBox="0 0 190 155" fill="none" aria-hidden="true">
+    <svg className="impact__art" viewBox={shot.id === 'play-miss' ? '9 27 181 135' : '9 27 160 120'} fill="none" aria-hidden="true">
       <path d={route} stroke="white" strokeWidth="2" strokeDasharray="4 5" strokeLinecap="round" opacity=".8" />
       <g transform={`translate(${dx} ${dy}) rotate(${angle} 130 ${pivot})`}>
         <rect x="126" y="56" width="12" height="60" rx="3" fill="white" />
@@ -330,6 +349,101 @@ function NoBallArt({ shot, progress }: { shot: NoBallShot; progress: number }) {
   );
 }
 
+function WideArt({ shot, progress }: { shot: WideShot; progress: number }) {
+  const pathRef = useRef<SVGPathElement>(null);
+  const ballRef = useRef<SVGGElement>(null);
+  const trailRef = useRef<SVGPathElement>(null);
+  const [bounceX, bounceY] = shot.bounce;
+  const bounceProgress = useRef(1);
+
+  useLayoutEffect(() => {
+    const path = pathRef.current;
+    if (!path || typeof path.getTotalLength !== 'function') return;
+    const length = path.getTotalLength();
+    let nearest = Infinity;
+    for (let distance = 0; distance <= length; distance += .25) {
+      const point = path.getPointAtLength(distance);
+      const offset = Math.hypot(point.x - bounceX, point.y - bounceY);
+      if (offset < nearest) {
+        nearest = offset;
+        bounceProgress.current = distance / length;
+      }
+    }
+  }, [bounceX, bounceY, shot.path]);
+
+  useLayoutEffect(() => {
+    const path = pathRef.current;
+    if (!path || typeof path.getTotalLength !== 'function') return;
+    const distance = progress * path.getTotalLength();
+    const point = path.getPointAtLength(distance);
+    let trail = 'M63 0';
+    for (let step = 1.5; step < distance; step += 1.5) {
+      const sample = path.getPointAtLength(step);
+      trail += `L${sample.x} ${sample.y}`;
+    }
+    trailRef.current?.setAttribute('d', `${trail}L${point.x} ${point.y}`);
+    ballRef.current?.setAttribute('transform', `translate(${point.x} ${point.y}) rotate(${progress * 270})`);
+  }, [progress, shot.path]);
+
+  return (
+    <svg className="impact__art" viewBox="0 -10 190 166" fill="none" aria-hidden="true">
+      <path d="M43 30L83 22L148 132L72 147Z" fill="#ffffff0c" stroke="#ffbdca" strokeOpacity=".65" />
+      <path d="M44 46L94 36M57 132L151 113" stroke="white" strokeWidth="1.7" opacity=".8" />
+      <path d="M57 27V12M63 26V11M69 25V10M56 11L70 9" stroke="#ffbdca" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M99 142V113M110 139.5V110.5M121 137V108" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      <path d="M98 111L122 106" stroke="#ffbdca" strokeWidth="2.5" />
+      <path ref={pathRef} d={shot.path} />
+      <path ref={trailRef} d={shot.path} stroke="white" strokeWidth="2" strokeDasharray="4 5" strokeLinecap="round" />
+      <ellipse cx={bounceX} cy={bounceY + 7} rx="8" ry="2.5" fill="#ffbdca" opacity={progress >= bounceProgress.current ? .7 : 0} />
+      <g ref={ballRef} transform={`translate(157 ${shot.id === 'early-deviation' ? 113 : 111}) rotate(270)`}>
+        <circle r="7.5" fill="white" />
+        <path d="M-2 -5Q4 0 -2 5" stroke="#922039" strokeWidth="1.3" />
+      </g>
+    </svg>
+  );
+}
+
+function WicketArt({ shot, progress }: { shot: WicketShot; progress: number }) {
+  const uprooted = shot.id === 'off-stump-uprooted';
+  const contactX = uprooted ? 142 : 126;
+  const startY = uprooted ? 89 : 95;
+  const approach = clamp(progress / .53);
+  const release = clamp((progress - .53) / .47);
+  const swing = 1 - Math.pow(1 - release, 3);
+  const lift = Math.sin(Math.PI * release * .9);
+  const x = 16 + (contactX - 16) * approach + 40 * release;
+  const y = startY + 14 * release;
+  const trail = progress < .53 ? `M16 ${startY}H${x}` : `M16 ${startY}H${contactX}L${x} ${y}`;
+
+  return (
+    <svg className="impact__art" viewBox={uprooted ? '0 0 250 156' : '0 0 218 152'} fill="none" aria-hidden="true">
+      <path d="M90 139H173" stroke="#ffbdca" strokeWidth="1.5" opacity=".55" />
+      <path d={trail} stroke="white" strokeWidth="2" strokeDasharray="4 5" strokeLinecap="round" opacity=".8" />
+      <g fill="white">
+        <rect x="111.5" y="62" width="5" height="76" rx="1.5" />
+        <rect x="-2.5" y="-76" width="5" height="76" rx="1.5"
+          transform={uprooted ? 'translate(128 138)' : `translate(${128 + 12 * swing} ${138 - 5 * swing}) rotate(${78 * swing})`} />
+        <rect x="-2.5" y="-76" width="5" height="76" rx="1.5"
+          transform={uprooted ? `translate(${142 + 25 * swing} ${138 - 34 * lift}) rotate(${95 * swing})` : `translate(142 138) rotate(${8 * swing})`} />
+      </g>
+      <g fill="#ffbdca">
+        <rect x="-7" y="-1.7" width="14" height="3.4" rx="1.5"
+          transform={`translate(${121 - 27 * swing} ${59 - 37 * lift + 16 * release}) rotate(${-115 * swing})`} />
+        <rect x="-7" y="-1.7" width="14" height="3.4" rx="1.5"
+          transform={`translate(${135 + 31 * swing} ${59 - 45 * lift + 21 * release}) rotate(${140 * swing})`} />
+      </g>
+      <g transform={`translate(${x} ${y}) rotate(${progress * 280})`}>
+        <circle r="7.5" fill="white" />
+        <path d="M-2 -5Q4 0 -2 5" stroke="#922039" strokeWidth="1.3" />
+      </g>
+      {release > 0 && release < .25 && (
+        <path d="M-10 -12L-16 -19M-13 7L-21 10M8 -12L14 -19M12 8L20 13"
+          transform={`translate(${contactX} 95)`} stroke="#ffbdca" strokeWidth="2" opacity={1 - release * 4} />
+      )}
+    </svg>
+  );
+}
+
 function MotionArt({ variant, animate }: { variant: MotionVariant; animate: boolean }) {
   const [progress, setProgress] = useState(1);
   useLayoutEffect(() => {
@@ -351,6 +465,8 @@ function MotionArt({ variant, animate }: { variant: MotionVariant; animate: bool
     return () => cancelAnimationFrame(frame);
   }, [animate]);
 
+  if (variant.runs === 'wide') return <WideArt shot={variant.shot} progress={progress} />;
+  if (variant.runs === 'wicket') return <WicketArt shot={variant.shot} progress={progress} />;
   if (variant.runs === 'no-ball') return <NoBallArt shot={variant.shot} progress={progress} />;
   return variant.runs === 0
     ? <DotArt shot={variant.shot} progress={progress} />
@@ -359,7 +475,7 @@ function MotionArt({ variant, animate }: { variant: MotionVariant; animate: bool
 
 export function DeliveryArt({ ball }: { ball: BallRow }) {
   return (
-    <svg className="impact__art impact__art--quiet" viewBox="0 0 160 105" fill="none" aria-hidden="true">
+    <svg className="impact__art impact__art--quiet" viewBox={ball.wicketDelta ? '3 2 144 100' : '0 0 160 105'} fill="none" aria-hidden="true">
       {ball.wicketDelta ? (
         <>
           <path d="M26 96H142" stroke="#fff" opacity=".3" />
