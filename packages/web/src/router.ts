@@ -1,3 +1,5 @@
+import type { MouseEvent } from 'react';
+
 export type RouteName = 'production' | 'demo';
 
 export interface RouteMatch {
@@ -10,4 +12,18 @@ export function matchRoute(pathname: string): RouteMatch {
     return { route: 'demo', isDemo: true };
   }
   return { route: 'production', isDemo: false };
+}
+
+export function navigateToRoute(event: MouseEvent<HTMLAnchorElement>) {
+  if (
+    event.defaultPrevented || event.button !== 0 ||
+    event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+  ) {
+    return;
+  }
+
+  event.preventDefault();
+  window.history.pushState(null, '', event.currentTarget.href);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  window.scrollTo(0, 0);
 }

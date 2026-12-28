@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { navigateToRoute } from '../router';
 import { AskPanel } from '../components/AskPanel';
 import { AuthView } from '../components/AuthView';
 import { BallFeed } from '../components/BallFeed';
@@ -23,29 +24,6 @@ import { formatOvers, formatRunRate, initialScoreboardState } from '../reducer';
 import type { Clock, OnlineEvents, ScoreboardState } from '../types';
 import { useMatchCentreLayout, type MatchCentreTab } from '../hooks/useMatchCentreLayout';
 
-type ThemeMode = 'dark' | 'light';
-
-const THEME_STORAGE_KEY = 'superover-theme';
-
-function resolveInitialTheme(): ThemeMode {
-  try {
-    const param = new URLSearchParams(window.location.search)
-      .get('theme')
-      ?.trim()
-      .toLowerCase();
-    if (param === 'light' || param === 'dark') {
-      return param;
-    }
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === 'light' || stored === 'dark') {
-      return stored;
-    }
-  } catch {
-    // Ignore storage/URL access errors in restricted environments.
-  }
-  return 'dark';
-}
-
 const browserClock: Clock = {
   setTimeout(callback, delayMs) {
     return window.setTimeout(callback, delayMs);
@@ -65,7 +43,6 @@ const browserOnlineEvents: OnlineEvents = {
 };
 
 export function LiveSurface() {
-  const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
   const [chatDraft, setChatDraft] = useState('');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [session, setSession] = useState<FanSession>(GUEST_SESSION);
@@ -83,10 +60,6 @@ export function LiveSurface() {
     development: import.meta.env.DEV,
     origin: window.location.origin,
   }), []);
-
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
 
   useEffect(() => {
     const transport = createLiveTransport(transportConfig);
@@ -115,18 +88,6 @@ export function LiveSurface() {
 
   const handleRetry = useCallback(() => {
     liveSessionRef.current?.controller.retry();
-  }, []);
-
-  const handleToggleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, next);
-      } catch {
-        // Ignore storage access errors in restricted environments.
-      }
-      return next;
-    });
   }, []);
 
   const handleOpenAuth = useCallback(() => setIsAuthOpen(true), []);
@@ -255,49 +216,7 @@ export function LiveSurface() {
           </div>
 
           <div className="mast__controls">
-            <button
-              type="button"
-              className="btn btn--ghost theme-toggle"
-              aria-pressed={theme === 'dark'}
-              aria-label={
-                theme === 'dark'
-                  ? 'Switch to light mode'
-                  : 'Switch to dark mode'
-              }
-              onClick={handleToggleTheme}
-            >
-              {theme === 'dark' ? (
-                <svg
-                  width="19"
-                  height="19"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="4.5" />
-                  <path d="M12 2.5v2.2m0 14.6v2.2M4.7 4.7l1.6 1.6m11.4 11.4 1.6 1.6M2.5 12h2.2m14.6 0h2.2M4.7 19.3l1.6-1.6m11.4-11.4 1.6-1.6" />
-                </svg>
-              ) : (
-                <svg
-                  width="19"
-                  height="19"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M20 15.2A8 8 0 0 1 8.8 4 8.4 8.4 0 1 0 20 15.2Z"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              )}
-            </button>
+            <a className="btn btn--ghost route-switch" onClick={navigateToRoute} href="/demo">Demo</a>
             <div className="session-control" data-testid="session-control">
               <span className="session-control__label">
                 {isSignedIn ? fanName : 'Guest'}
