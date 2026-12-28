@@ -6,9 +6,9 @@ import { BallFeed } from '../components/BallFeed';
 import { ChatPanel } from '../components/ChatPanel';
 import { ConnectionBadge } from '../components/ConnectionBadge';
 import {
-  chooseBoundary,
+  chooseDeliveryVariant,
   ImpactDelivery,
-  type BoundaryVariant,
+  type DeliveryVariant,
 } from '../components/ImpactDelivery';
 import { Leaderboard } from '../components/Leaderboard';
 import { PredictionsPanel } from '../components/PredictionsPanel';
@@ -165,7 +165,7 @@ export function LiveSurface() {
   const lastSeenSeqRef = useRef<number | null>(null);
   const [liveBoundary, setLiveBoundary] = useState<{
     readonly seq: number;
-    readonly variant: BoundaryVariant;
+    readonly variant: DeliveryVariant;
     readonly animate: boolean;
   } | null>(null);
 
@@ -182,14 +182,13 @@ export function LiveSurface() {
       setLiveBoundary(null);
       return;
     }
-    const variant = chooseBoundary(lastBall);
+    if (seq === prevSeq) return;
+    const variant = chooseDeliveryVariant(lastBall);
     if (!variant) {
       setLiveBoundary(null);
       return;
     }
-    if (prevSeq === null || seq !== prevSeq) {
-      setLiveBoundary({ seq, variant, animate: prevSeq !== null && seq > prevSeq });
-    }
+    setLiveBoundary({ seq, variant, animate: prevSeq !== null && seq > prevSeq });
   }, [liveState.hasSnapshot, lastBall?.seq, lastBall]);
 
   return (
@@ -285,6 +284,7 @@ export function LiveSurface() {
             <Scoreboard state={liveState} onRetry={handleRetry} />
             <ImpactDelivery
               ball={lastBall}
+              wickets={liveState.wickets}
               variant={liveBoundary?.seq === lastBall?.seq ? liveBoundary?.variant : undefined}
               animate={liveBoundary?.animate === true}
               preview={false}

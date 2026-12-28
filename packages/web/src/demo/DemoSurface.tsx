@@ -8,7 +8,7 @@ import { ConnectionBadge } from '../components/ConnectionBadge';
 import { Leaderboard } from '../components/Leaderboard';
 import { PredictionsPanel } from '../components/PredictionsPanel';
 import { DemoHero } from './DemoHero';
-import { chooseBoundary, FOUR_VARIANTS, ImpactDelivery, SIX_VARIANTS, type BoundaryVariant } from '../components/ImpactDelivery';
+import { chooseDeliveryVariant, FOUR_VARIANTS, ImpactDelivery, SIX_VARIANTS, type BoundaryVariant, type DeliveryVariant } from '../components/ImpactDelivery';
 import '../styles/redline.css';
 import { fixtureCommentaryProvider } from '../fan/aiFixtures';
 import type { AskStatus } from '../fan/askFixtures';
@@ -102,7 +102,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   const [visibleGainSeq, setVisibleGainSeq] = useState<number>();
   const [matchCycle, setMatchCycle] = useState(1);
   const [chase, setChase] = useState(false);
-  const [boundary, setBoundary] = useState<{ seq: number; variant: BoundaryVariant | undefined; animate: boolean }>();
+  const [boundary, setBoundary] = useState<{ seq: number; variant: DeliveryVariant | undefined; animate: boolean }>();
   const [preview, setPreview] = useState<{ variant: BoundaryVariant; replay: number }>();
   const [countdown, setCountdown] = useState<number>();
   const [matchEnded, setMatchEnded] = useState(false);
@@ -186,7 +186,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
       const seq = nextState.lastAppliedCursor;
       if (seq > previousCursor) {
         const ball = getDemoDeliveries(seq).at(-1);
-        setBoundary({ seq, variant: ball && chooseBoundary(ball), animate: seq === previousCursor + 1 });
+        setBoundary({ seq, variant: ball && chooseDeliveryVariant(ball), animate: seq === previousCursor + 1 });
         setPreview(undefined);
         previousCursor = seq;
       }
@@ -220,6 +220,10 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
     [displayedState.lastAppliedCursor],
   );
   const lastBall = deliveries.at(-1);
+  const snapshotVariant = useMemo(
+    () => lastBall && chooseDeliveryVariant(lastBall),
+    [lastBall],
+  );
   const innings = displayedState.innings ?? 1;
   const currentDeliveries = deliveries.filter((ball) => ball.innings === innings);
   const targetOver = displayedState.hasSnapshot ? demoTargetOver(currentDeliveries, matchEnded) : null;
@@ -729,7 +733,8 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
             />
             <ImpactDelivery
               ball={lastBall}
-              variant={preview?.variant ?? (boundary?.seq === lastBall?.seq ? boundary?.variant : undefined)}
+              wickets={displayedState.wickets}
+              variant={preview?.variant ?? (boundary?.seq === lastBall?.seq ? boundary?.variant : snapshotVariant)}
               animate={preview !== undefined || boundary?.animate === true}
               preview={preview !== undefined}
               playbackKey={preview === undefined ? (lastBall?.seq ?? 0) : -preview.replay}

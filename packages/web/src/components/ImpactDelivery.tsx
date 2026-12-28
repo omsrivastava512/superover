@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { BallRow } from '../types';
 
 export const BOUNDARY_DURATION = 380;
@@ -10,10 +10,10 @@ export const FOUR_VARIANTS = [
 ] as const;
 
 export const SIX_VARIANTS = [
-  { id: 'flat', label: 'Flat diagonal', path: 'M108 103 Q149 77 190 80', end: [190, 80], caption: 'Into the stands.' },
-  { id: 'southeast', label: 'Southeast loft', path: 'M108 103 Q154 91 169 145', end: [169, 145], caption: 'Into the stands.' },
-  { id: 'out', label: 'Out of the park', path: 'M108 103 L193 48', end: [193, 48], caption: 'Out of the park.' },
-  { id: 'northeast', label: 'Northeast loft', path: 'M108 103 Q132 36 192 47', end: [192, 47], caption: 'Into the stands.' },
+  { id: 'flat', label: 'Flat diagonal', path: 'M108 103 Q149 77 180 80', end: [180, 80], caption: 'Into the stands.' },
+  { id: 'southeast', label: 'Southeast loft', path: 'M108 103 Q154 91 160 140', end: [160, 140], caption: 'Into the stands.' },
+  { id: 'out', label: 'Out of the park', path: 'M108 103 L242 16', end: [242, 16], caption: 'Out of the park.' },
+  { id: 'northeast', label: 'Northeast loft', path: 'M108 103 Q132 36 192 47 L242 56', end: [242, 56], caption: 'Out of the park.' },
 ] as const;
 
 export type BoundaryVariant =
@@ -29,6 +29,50 @@ export function chooseBoundary(ball: BallRow, random = Math.random): BoundaryVar
     return { runs: 6, shot: SIX_VARIANTS[Math.floor(random() * SIX_VARIANTS.length)]! };
   }
   return undefined;
+}
+
+const DOT_VARIANTS = [
+  { id: 'dead-bat', label: 'Original dead bat' },
+  { id: 'block-bounce', label: 'Active block & bounce' },
+  { id: 'smother', label: 'Defensive smother' },
+  { id: 'play-miss', label: 'Play & miss' },
+] as const;
+
+const RUN_VARIANTS = {
+  1: { id: 'single', label: 'ONE.', caption: 'QUICK SINGLE.' },
+  2: { id: 'double', label: 'TWO.', caption: 'BACK FOR TWO.' },
+  3: { id: 'triple', label: 'THREE.', caption: 'THREE COMPLETED.' },
+} as const;
+
+const NO_BALL_VARIANTS = [
+  { id: 'steeper', label: 'Steeper' },
+  { id: 'crossed-ball', label: 'Crossed ball' },
+] as const;
+
+type NoBallShot = (typeof NO_BALL_VARIANTS)[number];
+type DotShot = (typeof DOT_VARIANTS)[number];
+type RunCount = keyof typeof RUN_VARIANTS;
+type MotionVariant =
+  | { runs: 'no-ball'; shot: NoBallShot }
+  | { runs: 0; shot: DotShot }
+  | { runs: RunCount; shot: (typeof RUN_VARIANTS)[RunCount] };
+
+export type DeliveryVariant = BoundaryVariant | MotionVariant;
+
+export function chooseDeliveryVariant(ball: BallRow, random = Math.random): DeliveryVariant | undefined {
+  if (ball.wicketDelta) return undefined;
+  if (ball.deliveryType === 'no-ball') {
+    return { runs: 'no-ball', shot: NO_BALL_VARIANTS[Math.floor(random() * NO_BALL_VARIANTS.length)]! };
+  }
+  if (ball.deliveryType !== 'legal') return undefined;
+  const runs = ball.batRuns ?? ball.runsDelta;
+  if (runs === 0 && ball.runsDelta === 0) {
+    return { runs: 0, shot: DOT_VARIANTS[Math.floor(random() * DOT_VARIANTS.length)]! };
+  }
+  if (runs === 1 || runs === 2 || runs === 3) {
+    return { runs, shot: RUN_VARIANTS[runs] };
+  }
+  return chooseBoundary(ball, random);
 }
 
 export function deliveryTitle(ball: BallRow): string {
@@ -143,6 +187,176 @@ export function BoundaryArt({ variant, animate }: { variant: BoundaryVariant; an
   );
 }
 
+const clamp = (value: number) => Math.max(0, Math.min(1, value));
+
+function DotArt({ shot, progress }: { shot: DotShot; progress: number }) {
+  const p = progress;
+  let x = 20 + 98 * clamp(p * 1.5);
+  let y = 92;
+  let angle = -20;
+  let dx = 0;
+  let dy = 0;
+  let pivot = 92;
+  let route = 'M20 92H118';
+  let marks = p > .66;
+  let shadow: number | undefined;
+
+  if (shot.id === 'block-bounce') {
+    const swing = Math.pow(clamp((p - .19) / .24), 1.6);
+    const rebound = clamp((p - .43) / .57);
+    angle = -50 + 39 * swing;
+    dx = 8 * (1 - swing);
+    dy = 2 + 6 * swing;
+    x = 20 + 98 * clamp(p / .43);
+    route = 'M20 92H' + x;
+    marks = p >= .43 && rebound < .15;
+    if (p >= .43 && rebound < .42) {
+      const fall = rebound / .42;
+      x = 118 - 14 * fall;
+      y = 92 + 40 * fall * fall;
+      route = `M20 92H118 Q${118 - 7 * fall} ${92 + 8 * fall} ${x} ${y}`;
+    } else if (rebound >= .42) {
+      shadow = 104;
+      const bounce = clamp((rebound - .42) / .44);
+      x = 104 - 14 * bounce - 5 * clamp((rebound - .86) / .14);
+      y = 132 - 11 * Math.sin(Math.PI * bounce);
+      route = `M20 92H118 Q111 108 104 132 Q${104 - 7 * bounce} ${132 - 22 * bounce} ${x} ${y}`;
+      if (rebound >= .86) route = 'M20 92H118 Q111 108 104 132 Q97 110 90 132 L' + x + ' 132';
+    }
+  } else if (shot.id === 'smother') {
+    const swing = clamp((p - .15) / .41);
+    const settle = clamp((p - .56) / .44);
+    angle = -50 + 39 * Math.pow(swing, 1.6);
+    dx = 7 * (1 - swing);
+    dy = 5 + 14 * swing * swing * (3 - 2 * swing);
+    x = 20 + 98 * clamp(p / .56) - 11 * settle;
+    y = 112 + 20 * (1 - Math.pow(1 - settle, 2));
+    route = p < .56 ? 'M20 112H' + x : `M20 112H118 Q112 119 ${x} ${y}`;
+    marks = false;
+    if (settle > .85) shadow = 107;
+  } else if (shot.id === 'play-miss') {
+    const initial = .19 / .42;
+    const startAngle = -112 + 152 * initial * initial * (3 - 2 * initial);
+    angle = startAngle + (40 - startAngle) * (.04 * p + .96 * Math.pow(p, 4.2));
+    pivot = 46;
+    dy = 20;
+    x = 20 + 159 * clamp(p / .94);
+    y = 102;
+    route = 'M20 102H' + x;
+    marks = false;
+  }
+
+  return (
+    <svg className="impact__art" viewBox="0 0 190 155" fill="none" aria-hidden="true">
+      <path d={route} stroke="white" strokeWidth="2" strokeDasharray="4 5" strokeLinecap="round" opacity=".8" />
+      <g transform={`translate(${dx} ${dy}) rotate(${angle} 130 ${pivot})`}>
+        <rect x="126" y="56" width="12" height="60" rx="3" fill="white" />
+        <rect x="129" y="40" width="6" height="20" rx="2" fill="#ffbdca" />
+      </g>
+      {shadow !== undefined && <ellipse cx={shadow} cy="139" rx="9" ry="2.5" fill="#ffbdca" opacity=".7" />}
+      <g transform={`translate(${x} ${y})`}>
+        <circle r="7" fill="white" />
+        <path d="M-2 -5Q4 0 -2 5" stroke="#922039" strokeWidth="1.3" />
+      </g>
+      {marks && <path d="M116 77L110 69M112 101L103 107" stroke="#ffbdca" strokeWidth="2" />}
+    </svg>
+  );
+}
+
+function RunningArt({ runs, progress }: { runs: RunCount; progress: number }) {
+  const distance = 104 * (runs % 2 ? progress : 1 - progress);
+  const opacity = .22 + .78 * clamp((progress - .72) / .28);
+  return (
+    <svg className="impact__art" viewBox="0 0 190 180" fill="none" aria-hidden="true">
+      <rect x="65" y="13" width="60" height="138" rx="2" fill="#ffffff08" stroke="#ffbdca" opacity=".65" />
+      <path d="M50 30H140M50 134H140" stroke="#ffbdca" strokeWidth="2" />
+      <path d="M83 134V30M108 30V134" stroke="white" strokeWidth="2" strokeDasharray="4 5" opacity=".8" />
+      <circle cx="83" cy={134 - distance} r="6.5" fill="white" />
+      <circle cx="108" cy={30 + distance} r="6.5" fill="#ffbdca" />
+      {Array.from({ length: runs }, (_, index) => (
+        <rect key={index} x={95 - (runs * 16 - 5) / 2 + index * 16} y="160" width="11" height="3" rx="1.5" fill="white" opacity={opacity} />
+      ))}
+    </svg>
+  );
+}
+
+function NoBallArt({ shot, progress }: { shot: NoBallShot; progress: number }) {
+  const maskId = useId();
+  const travel = 1 - Math.pow(1 - clamp(progress / .52), 2);
+  const reveal = clamp((progress - .52) / .48);
+  const circle = clamp((progress - .52) / .27);
+  const slash = clamp((progress - .79) / .21);
+  const x = 215 + 80 * travel;
+  const cross = 'M-31 -31L31 31M-31 31L31 -31';
+  const steeper = shot.id === 'steeper';
+
+  return (
+    <svg className="impact__art" viewBox="150 0 230 180" fill="none" aria-hidden="true">
+      <defs>
+        <mask id={maskId} maskUnits="userSpaceOnUse" x="150" y="0" width="230" height="180">
+          <rect x="150" width="230" height="180" fill="white" />
+          {steeper ? (
+            <path d="M-34 0H34" transform="translate(295 90) rotate(-60)" stroke="black"
+              strokeWidth="16" strokeDasharray="68" strokeDashoffset={68 * (1 - clamp((slash * 92 - 12) / 68))} />
+          ) : (
+            <path d={cross} transform="translate(295 90)" stroke="black" strokeWidth="15"
+              strokeLinecap="round" opacity={reveal} />
+          )}
+        </mask>
+      </defs>
+      <g mask={`url(#${maskId})`}>
+        <path d="M218 76H237M209 90H237M222 104H237" transform={`translate(${x - 295} 0)`}
+          stroke="#ffbdca" strokeWidth="2" strokeLinecap="round" opacity={.6 * (1 - reveal)} />
+        <g transform={`translate(${x} 90) rotate(${-160 + 132 * travel})`}>
+          <circle r="34" fill="white" />
+          <g stroke="#922039">
+            <path d="M-7 -31Q13 0 -7 31M0 -31Q20 0 0 31" strokeWidth="1.8" />
+            <path d="M0 -24h6M4 -16h6M7 -8h6M8 0h6M7 8h6M4 16h6M0 24h6" strokeWidth="1.4" />
+          </g>
+        </g>
+      </g>
+      {steeper ? (
+        <>
+          <circle cx="295" cy="90" r="46" stroke="white" strokeWidth="7" transform="rotate(-90 295 90)"
+            strokeDasharray="289.03" strokeDashoffset={289.03 * (1 - circle)} />
+          <path d="M-46 0H46" transform="translate(295 90) rotate(-60)" stroke="white"
+            strokeWidth="10" strokeDasharray="92" strokeDashoffset={92 * (1 - slash)} />
+        </>
+      ) : (
+        <path d={cross} transform="translate(295 90)" stroke="white" strokeWidth="7"
+          strokeLinecap="round" opacity={reveal} />
+      )}
+    </svg>
+  );
+}
+
+function MotionArt({ variant, animate }: { variant: MotionVariant; animate: boolean }) {
+  const [progress, setProgress] = useState(1);
+  useLayoutEffect(() => {
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!animate || motion?.matches) {
+      setProgress(1);
+      return;
+    }
+    let frame = 0;
+    let start: number | undefined;
+    function tick(now: number) {
+      start ??= now;
+      const next = motion?.matches ? 1 : clamp((now - start) / BOUNDARY_DURATION);
+      setProgress(next);
+      if (next < 1) frame = requestAnimationFrame(tick);
+    }
+    setProgress(0);
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [animate]);
+
+  if (variant.runs === 'no-ball') return <NoBallArt shot={variant.shot} progress={progress} />;
+  return variant.runs === 0
+    ? <DotArt shot={variant.shot} progress={progress} />
+    : <RunningArt runs={variant.runs} progress={progress} />;
+}
+
 export function DeliveryArt({ ball }: { ball: BallRow }) {
   return (
     <svg className="impact__art impact__art--quiet" viewBox="0 0 160 105" fill="none" aria-hidden="true">
@@ -175,25 +389,64 @@ export function DeliveryArt({ ball }: { ball: BallRow }) {
   );
 }
 
-export function ImpactDelivery({ ball, variant, animate, preview, playbackKey }: {
+function DeliveryCaption({ options }: { options: readonly string[] }) {
+  const [index] = useState(() => Math.floor(Math.random() * options.length));
+  return <p className="impact__caption">{options[index % options.length]}</p>;
+}
+
+export function ImpactDelivery({ ball, variant, animate, preview, playbackKey, wickets }: {
+  wickets?: number;
   ball: BallRow | undefined;
-  variant: BoundaryVariant | undefined;
+  variant: DeliveryVariant | undefined;
   animate: boolean;
   preview: boolean;
   playbackKey: number;
 }) {
-  const title = preview && variant ? (variant.runs === 4 ? 'Four.' : 'Six.') : ball ? deliveryTitle(ball) : 'Awaiting delivery';
-  const caption = variant?.runs === 4 ? 'To the rope.' : variant?.shot.caption;
-  const total = preview ? variant?.runs : ball?.runsDelta;
+  const boundary = variant?.runs === 4 || variant?.runs === 6 ? variant : undefined;
+  const running = variant?.runs === 1 || variant?.runs === 2 || variant?.runs === 3 ? variant.shot : undefined;
+  const wicket = !preview && ball?.wicketDelta === 1;
+  const extra = !preview && ball && ball.deliveryType !== 'legal';
+  const total = preview ? boundary?.runs : ball?.runsDelta;
+  const title = wicket ? 'Out.' : running?.label ?? (preview && boundary
+    ? (boundary.runs === 4 ? 'Four.' : 'Six.')
+    : ball ? deliveryTitle(ball) : 'Awaiting delivery');
+  const category = wicket ? 'Wicket' : extra ? 'Extra' : boundary ? 'Boundary' : running ? 'Running' : 'Delivery';
+  let captions: readonly string[] = [];
+  if (wicket) {
+    captions = wickets === 1
+      ? ['Back to the pavilion.', 'One down.']
+      : ['Back to the pavilion.'];
+  } else if (extra) {
+    captions = ball.deliveryType === 'wide'
+      ? ['Out of reach.', 'Wide of the mark.']
+      : ['Illegal delivery.', 'Bowl it again.'];
+  } else if (boundary?.runs === 6) {
+    captions = [boundary.shot.caption];
+  } else if (boundary?.runs === 4) {
+    captions = ['To the rope.', 'Four to the total.'];
+  } else if (running) {
+    captions = variant?.runs === 3
+      ? [running.caption, 'A third stolen.']
+      : [running.caption, variant?.runs === 1 ? 'Single taken.' : 'Two completed.'];
+  } else if (ball?.runsDelta === 0) {
+    const action = variant?.shot.id === 'play-miss' ? 'Beaten.' : 'Blocked.';
+    captions = ['No run.', 'Score holds.', action];
+  }
 
   return (
-    <section className={'impact' + (variant ? ' impact--boundary' : '')} aria-label="Last delivery" data-variant={variant?.shot.id}>
+    <section className={'impact' + (boundary ? ' impact--boundary' : '')} aria-label="Last delivery" data-variant={variant?.shot.id}>
       <div className="impact__copy">
-        <p className="impact__meta">{preview ? 'Boundary preview' : ball?.overLabel ? 'Last delivery · ' + ball.overLabel : 'Last delivery'}{total ? ' / +' + total : ''}</p>
+        <p className="impact__meta">{category}{total !== undefined ? ' / +' + total : ''}</p>
         <h2 className="impact__outcome">{title}</h2>
-        {caption && <p className="impact__caption">{caption}</p>}
+        {captions.length > 0 && (
+          <DeliveryCaption key={playbackKey} options={captions} />
+        )}
       </div>
-      {variant ? <BoundaryArt key={playbackKey} variant={variant} animate={animate} /> : ball && <DeliveryArt ball={ball} />}
+      {variant?.runs === 4 || variant?.runs === 6 ? (
+        <BoundaryArt key={playbackKey} variant={variant} animate={animate} />
+      ) : variant ? (
+        <MotionArt key={playbackKey} variant={variant} animate={animate} />
+      ) : ball && <DeliveryArt ball={ball} />}
     </section>
   );
 }
