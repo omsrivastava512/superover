@@ -416,7 +416,7 @@ function WicketArt({ shot, progress }: { shot: WicketShot; progress: number }) {
   const trail = progress < .53 ? `M16 ${startY}H${x}` : `M16 ${startY}H${contactX}L${x} ${y}`;
 
   return (
-    <svg className="impact__art" viewBox={uprooted ? '0 0 250 156' : '0 0 218 152'} fill="none" aria-hidden="true">
+    <svg className="impact__art impact__art--wicket" viewBox={uprooted ? '5 10 241 134' : '5 10 215 134'} fill="none" aria-hidden="true">
       <path d="M90 139H173" stroke="#ffbdca" strokeWidth="1.5" opacity=".55" />
       <path d={trail} stroke="white" strokeWidth="2" strokeDasharray="4 5" strokeLinecap="round" opacity=".8" />
       <g fill="white">

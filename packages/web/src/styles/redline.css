@@ -208,6 +208,12 @@
   justify-self: end;
 }
 
+.impact__art--wicket {
+  inline-size: min(288px, 100%);
+  block-size: clamp(112px, 21vw, 166px);
+  margin-block: -8px;
+}
+
 .redline-demo .match-centre-nav {
   margin-block-start: 0;
 }
