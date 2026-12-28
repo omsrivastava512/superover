@@ -281,14 +281,14 @@ describe('Match centre integration', () => {
 
     const ballFeed = screen.getByRole('region', { name: 'Live feed' });
     expect(ballFeed.querySelector('[aria-live]')).toBeNull();
-    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(8);
+    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(16);
 
     fireEvent.click(screen.getByText('Demo tools'));
     const feedToggle = screen.getByRole('button', { name: 'Simulate AI unavailable' });
     fireEvent.click(feedToggle);
 
-    // Current over rows remain visible with fallback commentary and zero pending indicator
-    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(8);
+    // All delivery rows remain visible with fallback commentary and zero pending indicator
+    expect(screen.getByTestId('ball-list').querySelectorAll('li')).toHaveLength(16);
     expect(screen.getByTestId('inline-commentary-16')).toHaveTextContent(
       '1.5: 1 run added.',
     );

@@ -588,7 +588,6 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           state={displayedState}
           delayedCommentary={delayedCommentary}
           disableCommentary={false}
-          showLatest={false}
           onRetry={handleRetry}
           commentaryProvider={fixtureCommentaryProvider}
           clock={browserClock}

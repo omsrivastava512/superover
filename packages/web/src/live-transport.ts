@@ -165,6 +165,16 @@ export function deriveSnapshotFromBalls(
     }
   }
 
+  const previousInningsBalls: BallRow[] = [];
+  if (innings === 2) {
+    for (let i = inningsStartIndex - 1; i >= 0; i--) {
+      const ball = ordered[i]!;
+      if (ball.inningsNumber === 2 || ball.seq !== ordered[i + 1]!.seq - 1) break;
+      previousInningsBalls.push(toBallRow(ball));
+      if (ball.overLabel === '0.0' || ball.overLabel === '0.1') break;
+    }
+    previousInningsBalls.reverse();
+  }
   const chatBalls = currentInningsBalls.map(toBallRow);
   return {
     matchId,
@@ -175,6 +185,7 @@ export function deriveSnapshotFromBalls(
     legalBalls,
     lastSeq,
     balls: chatBalls.slice(-MAX_SNAPSHOT_BALLS),
+    previousInningsBalls,
     chatBalls,
   };
 }

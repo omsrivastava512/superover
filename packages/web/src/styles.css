@@ -806,91 +806,6 @@ input {
   min-width: 0;
 }
 
-/* ─── LATEST DELIVERY STRIP ─────────────────────────── */
-
-.latest {
-  background-color: var(--surface-mid);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  padding: 14px 20px 16px;
-  margin-bottom: 16px;
-  min-width: 0;
-}
-
-.latest__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.latest__title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 750;
-  color: var(--ink-primary);
-}
-
-.latest__over {
-  color: var(--ink-secondary);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.latest__event {
-  margin-top: 11px;
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  min-width: 0;
-}
-
-.latest__delta {
-  font: 700 64px/1 var(--font-display);
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  min-width: 1.2ch;
-  color: var(--ink-primary);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.latest__delta--extra {
-  color: var(--warning-ink);
-}
-
-.latest__delta--wicket,
-.latest__delta.neg {
-  color: var(--danger-ink);
-}
-
-.latest__delta--boundary {
-  color: var(--ink-primary);
-}
-
-.latest__copy {
-  min-width: 0;
-}
-
-.latest__label {
-  display: block;
-  font: 750 17px/1.2 var(--font-ui);
-  color: var(--ink-primary);
-  overflow-wrap: anywhere;
-}
-
-.latest__commentary {
-  margin: 2px 0 0;
-  color: var(--ink-secondary);
-  font-size: 14px;
-  max-width: 56ch;
-  overflow-wrap: anywhere;
-}
-
-.latest__commentary-ai {
-  color: var(--ink-primary);
-}
-
 /* ─── EVENT TOKEN ───────────────────────────────────── */
 
 .event-token {
@@ -922,12 +837,6 @@ input {
   color: var(--event-token-boundary);
 }
 
-.latest .event-token {
-  width: 47px;
-  height: 42px;
-  font-size: 20px;
-}
-
 /* ─── LEDGER (Scorebook) ────────────────────────────── */
 
 .ledger {
@@ -936,6 +845,17 @@ input {
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   overflow: hidden;
+}
+
+.ledger .match-centre-tabs {
+  border-bottom: 1px solid var(--border);
+}
+
+.ledger .match-centre-tab:disabled {
+  opacity: 0.5;
+  cursor: default;
+  background-color: transparent;
+  color: var(--ink-secondary);
 }
 
 .ledger__head {
@@ -1731,37 +1651,8 @@ input {
     margin-top: 4px;
   }
 
-  .latest {
-    margin-bottom: 12px;
-    padding: 11px 13px 13px;
-  }
-
-  .latest__title,
   .ledger__title {
     font-size: 15px;
-  }
-
-  .latest__event {
-    margin-top: 8px;
-    gap: 10px;
-  }
-
-  .latest .event-token {
-    width: 38px;
-    height: 34px;
-    font-size: 16px;
-  }
-
-  .latest__delta {
-    font-size: 48px;
-  }
-
-  .latest__label {
-    font-size: 15px;
-  }
-
-  .latest__commentary {
-    font-size: 13px;
   }
 
   .ledger__head {
