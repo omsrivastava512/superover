@@ -49,7 +49,8 @@ function parseSinceQuery(raw: string | null): number | null {
  * - `GET /api/health` → exactly `{"status":"ok"}` (200) or 503 when unhealthy (I08)
  * - `HEAD /api/health` → same health status as GET, without a response body
  * - `GET /api/matches` → `{"matches":[{"id":"demo"}]}` (DLOG-007)
- * - `GET /api/matches/:id/balls?since=<seq>` → `{"balls":[...]}` exclusive ascending
+ * - `GET /api/matches/:id/balls?since=<seq>` → `{"balls":[...]}` exclusive ascending (omitted since defaults to 0)
+ * - `GET /api/matches/:id/balls?cycle=current` → same envelope, active cycle only, both innings
  *
  * Explicitly NOT implemented in this slice:
  * - `POST /api/matches/:id/simulate` (DLOG-009: M1 auth + D14 open)
@@ -110,6 +111,16 @@ export function createHttpHandler(options: HttpHandlerOptions) {
         return;
       }
 
+      const cycle = url.searchParams.get('cycle');
+      if (cycle !== null && (cycle !== 'current' || url.searchParams.getAll('cycle').length !== 1)) {
+        sendJson(res, 400, '{"error":"Invalid cycle selector"}');
+        return;
+      }
+      if (cycle !== null && url.searchParams.has('since')) {
+        sendJson(res, 400, '{"error":"Cannot combine cycle and since"}');
+        return;
+      }
+
       const since = parseSinceQuery(url.searchParams.get('since'));
       if (since === null) {
         sendJson(res, 400, '{"error":"Invalid since cursor"}');
@@ -118,6 +129,15 @@ export function createHttpHandler(options: HttpHandlerOptions) {
 
       try {
         if (!options.store.isAvailable()) throw new Error('Store unavailable');
+        if (cycle === 'current') {
+          // Capture the active cycle and its committed deliveries without awaiting.
+          // Both stores expose a synchronous cycle read; no lifetime history replay.
+          const active = options.store.getActiveCycle(matchId);
+          const balls = active === null ? [] : options.store.getBallsForCycle(matchId, active.matchCycle);
+          res.setHeader('Cache-Control', 'no-store');
+          sendJson(res, 200, JSON.stringify({ balls: balls.map((entry) => entry.frame) }));
+          return;
+        }
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         let prefix = '{"balls":[';
         const abort = new AbortController();
