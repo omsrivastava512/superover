@@ -104,6 +104,7 @@ describe('live-transport helpers', () => {
 
     const snap = deriveSnapshotFromBalls('demo', balls);
     expect(snap.innings).toBe(2);
+    expect(snap.previousInningsBalls?.map((ball) => ball.seq)).toEqual([1, 2]);
     expect(snap.lastSeq).toBe(5);
     expect(snap.runs).toBe(9); // 1 + 6 + 2 (current innings only)
     expect(snap.wickets).toBe(0);
@@ -296,17 +297,15 @@ describe('Production live commentary and cue gating', () => {
     };
 
     const { container } = render(<BallFeed state={state} disableCommentary={true} />);
-    expect(screen.getByRole('heading', { name: 'Over 2' })).toBeInTheDocument();
-    expect(container.querySelector('.latest__over')).toHaveTextContent('O.B 1.2');
+    expect(screen.getByRole('button', { name: 'Innings 1' })).toBeInTheDocument();
+    expect(container.querySelector('.latest')).toBeNull();
     const rowOvers = Array.from(container.querySelectorAll('.delivery__over')).map((el) =>
       el.textContent?.trim(),
     );
-    expect(rowOvers).toEqual(['1.1', '1.1 WD', '1.2']);
+    expect(rowOvers).toEqual(['0.0', '0.1', '0.1 NB', '0.2', '0.3', '0.4', '0.5', '0.6', '1.1', '1.1 WD', '1.2']);
     expect(container.textContent).not.toMatch(/\bO\.B\s*$/m);
-    expect(Array.from(container.querySelectorAll('li')).map((el) => el.getAttribute('data-seq'))).toEqual([
-      '9',
-      '10',
-      '11',
-    ]);
+    expect(Array.from(container.querySelectorAll('li')).map((el) => el.getAttribute('data-seq'))).toEqual(
+      Array.from({ length: 11 }, (_, idx) => String(idx + 1)),
+    );
   });
 });

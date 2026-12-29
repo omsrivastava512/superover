@@ -125,6 +125,7 @@ const CHASE_START: MatchSnapshot = {
   ...SNAPSHOT_EMPTY,
   innings: 2,
   lastSeq: 36,
+  previousInningsBalls: [...SEQ_1_TO_12_BALLS, ...DEMO_LIVE_FRAMES],
 };
 
 const CHASE_FRAMES: readonly BallFrame[] = [1, 0, 4, 1, 0, 6, 2, 4, 1, 0, 6, 4, 1, 0, 6, 6].map(

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CommentaryStreamProvider } from '../fan/aiFixtures';
 import type { BallRow, Clock, ScoreboardState } from '../types';
 import { InlineCommentaryNote, useCommentaryStreams } from './CommentaryPanel';
@@ -21,7 +21,6 @@ export interface BallFeedProps {
   readonly state: ScoreboardState;
   readonly delayedCommentary?: boolean | undefined;
   readonly disableCommentary?: boolean | undefined;
-  readonly showLatest?: boolean | undefined;
   readonly onOpenPredict?: (() => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
   readonly commentaryProvider?: CommentaryStreamProvider | undefined;
@@ -38,14 +37,6 @@ function getDeltaText(ball: BallRow): string {
     return ball.runsDelta > 0 ? `${ball.runsDelta} + W` : 'W';
   }
   return `+${ball.runsDelta}`;
-}
-
-function formatLatestOverLabel(overLabel?: string): string {
-  if (overLabel === undefined || overLabel.trim().length === 0) {
-    return '';
-  }
-  const cleaned = overLabel.trim().replace(/\s+(WD|NB)$/i, '');
-  return `O.B ${cleaned}`;
 }
 
 function getEventToken(ball: BallRow): EventToken {
@@ -177,7 +168,6 @@ export function BallFeed({
   state,
   delayedCommentary = false,
   disableCommentary = false,
-  showLatest = true,
   onRetry,
   commentaryProvider,
   clock,
@@ -190,55 +180,39 @@ export function BallFeed({
       ? commentaryProvider
       : inactiveCommentaryProvider;
 
-  const resolvedCurrentOver = useMemo(() => {
-    const resolved = resolveBallsWithOverInfo(balls);
-    if (resolved.length === 0) {
-      return resolved;
-    }
-    const latestOverNumber = resolved[resolved.length - 1]?.overNumber ?? null;
-    if (latestOverNumber === null) {
-      return resolved;
-    }
-    return resolved.filter((entry) => entry.overNumber === latestOverNumber);
-  }, [balls]);
-  const currentOverBalls = useMemo(
-    () => resolvedCurrentOver.map((entry) => entry.ball),
-    [resolvedCurrentOver],
-  );
-  const latestResolved =
-    resolvedCurrentOver.length > 0
-      ? resolvedCurrentOver[resolvedCurrentOver.length - 1]
-      : undefined;
-  const latestBall = latestResolved?.ball;
-  const latestOverLabel = latestResolved?.displayOverLabel;
-  const currentOverNumber = latestResolved?.overNumber ?? null;
-  const latestSeq = latestBall?.seq;
-  const latestToken = latestBall ? getEventToken(latestBall) : undefined;
+  const [readingFirstInnings, setReadingFirstInnings] = useState(false);
+  useLayoutEffect(() => {
+    if (state.innings !== 2) setReadingFirstInnings(false);
+  }, [state.innings]);
+
+  const selectedInnings = state.innings === 2 && !readingFirstInnings ? 2 : 1;
+  const inningsBalls = selectedInnings === 1 && state.innings === 2
+    ? state.previousInningsBalls ?? []
+    : state.chatBalls ?? balls;
+  const resolved = useMemo(() => resolveBallsWithOverInfo(inningsBalls), [inningsBalls]);
+  const latestSeq = inningsBalls.at(-1)?.seq;
 
   const emptyBalls = useMemo<readonly BallRow[]>(() => [], []);
+  const commentaryBalls = useMemo(
+    () => commentaryEnabled ? filterCurrentOverBalls(inningsBalls) : emptyBalls,
+    [commentaryEnabled, inningsBalls, emptyBalls],
+  );
   const streamStates = useCommentaryStreams(
-    commentaryEnabled ? currentOverBalls : emptyBalls,
+    commentaryBalls,
     activeCommentaryProvider,
     clock,
     delayedCommentary ? 'unavailable' : 'success',
   );
 
-  const latestFallback =
-    commentaryEnabled && latestBall !== undefined
-      ? activeCommentaryProvider.getFallbackCommentary(latestBall)
-      : undefined;
-  const latestStream =
-    latestBall !== undefined ? streamStates[latestBall.seq] : undefined;
-  const latestAppended = latestStream?.appendedText ?? '';
-  const totalAppendedLength = currentOverBalls.reduce(
+  const totalAppendedLength = commentaryBalls.reduce(
     (sum, ball) => sum + (streamStates[ball.seq]?.appendedText.length ?? 0),
     0,
   );
 
   const listRef = useRef<HTMLOListElement | null>(null);
   const shouldAutoFollowRef = useRef<boolean>(true);
+  const previousInningsRef = useRef(selectedInnings);
   const prevLatestSeqRef = useRef<number | null>(null);
-  const prevOverNumberRef = useRef<number | null>(null);
 
   const handleListScroll = () => {
     const el = listRef.current;
@@ -254,18 +228,18 @@ export function BallFeed({
 
   useLayoutEffect(() => {
     const el = listRef.current;
-    if (el === null || currentOverBalls.length === 0) {
+    if (el === null || inningsBalls.length === 0) {
       prevLatestSeqRef.current = null;
-      prevOverNumberRef.current = null;
       shouldAutoFollowRef.current = true;
       return;
     }
 
-    const isInitialRender = prevLatestSeqRef.current === null;
-    const isNewOver = prevOverNumberRef.current !== currentOverNumber;
+    const isInitialRender = prevLatestSeqRef.current === null ||
+      previousInningsRef.current !== selectedInnings;
+    previousInningsRef.current = selectedInnings;
     const hasNewDelivery = latestSeq !== undefined && latestSeq !== prevLatestSeqRef.current;
 
-    if (isInitialRender || isNewOver) {
+    if (isInitialRender) {
       shouldAutoFollowRef.current = true;
       el.scrollTop = el.scrollHeight;
     } else if (hasNewDelivery && shouldAutoFollowRef.current) {
@@ -275,15 +249,14 @@ export function BallFeed({
     }
 
     prevLatestSeqRef.current = latestSeq ?? null;
-    prevOverNumberRef.current = currentOverNumber;
-  }, [currentOverBalls.length, currentOverNumber, latestSeq, totalAppendedLength]);
+  }, [inningsBalls.length, latestSeq, selectedInnings, totalAppendedLength]);
 
   return (
     <section className="live-feed" aria-label="Live feed">
       {!hasSnapshot && loadStatus === 'loading' ? (
         <section className="ledger" aria-label="Delivery history">
           <div className="ledger__head">
-            <h3 className="ledger__title">Ball by ball</h3>
+            <h3 className="ledger__title">Innings 1</h3>
           </div>
           <div
             className="state-block"
@@ -303,7 +276,7 @@ export function BallFeed({
       {!hasSnapshot && loadStatus === 'error' ? (
         <section className="ledger" aria-label="Delivery history">
           <div className="ledger__head">
-            <h3 className="ledger__title">Ball by ball</h3>
+            <h3 className="ledger__title">Innings 1</h3>
             <span className="ledger__meta">Unavailable</span>
           </div>
           <div className="state-block state-block--error" data-testid="feed-error">
@@ -321,86 +294,42 @@ export function BallFeed({
         </section>
       ) : null}
 
-      {hasSnapshot && currentOverBalls.length === 0 ? (
+      {hasSnapshot ? (
         <section className="ledger" aria-label="Delivery history">
-          <div className="ledger__head">
-            <h3 className="ledger__title">Ball by ball</h3>
-            <span className="ledger__meta">0 deliveries</span>
-          </div>
-          <div className="empty-block" data-testid="feed-empty">
-            <h4 className="state-block__title">No deliveries yet</h4>
-            <p className="state-block__text">
-              Ball-by-ball updates for the current over will appear here once play begins.
-            </p>
-          </div>
-        </section>
-      ) : null}
-
-      {hasSnapshot &&
-      currentOverBalls.length > 0 &&
-      latestBall !== undefined &&
-      latestToken !== undefined ? (
-        <>
-          {showLatest && <section className="latest" aria-label="Latest delivery">
-            <div className="latest__top">
-              <h3 className="latest__title">Latest delivery</h3>
-              <span className="latest__over tabular-nums">
-                {formatLatestOverLabel(latestOverLabel)}
-              </span>
-            </div>
-            <div className="latest__event">
-              <span
-                className={`event-token${latestToken.modifier ? ` ${latestToken.modifier}` : ''}`}
-                aria-hidden="true"
+          <div className="match-centre-tabs" role="group" aria-label="Innings">
+            {[1, 2].map((innings) => (
+              <button
+                key={innings}
+                type="button"
+                className={`match-centre-tab${selectedInnings === innings ? ' match-centre-tab--active' : ''}`}
+                aria-pressed={selectedInnings === innings}
+                disabled={innings === 2 && state.innings !== 2}
+                onClick={() => setReadingFirstInnings(innings === 1 && state.innings === 2)}
               >
-                {latestToken.text}
-              </span>
-              <strong
-                className={`latest__delta tabular-nums${latestToken.modifier ? ` latest__delta--${latestToken.modifier.replace('event-token--', '')}` : ''}${latestBall.wicketDelta === 1 ? ' neg' : ''}`}
-              >
-                {getDeltaText(latestBall)}
-              </strong>
-              <div className="latest__copy">
-                <strong className="latest__label">{latestBall.label}</strong>
-                {latestFallback !== undefined ? (
-                  <p
-                    className="latest__commentary"
-                    data-testid="latest-commentary"
-                    data-ai-status={latestStream?.status ?? 'fallback-only'}
-                  >
-                    <span>{latestFallback}</span>
-                    {latestAppended.length > 0 ? (
-                      <span className="latest__commentary-ai">{latestAppended}</span>
-                    ) : null}
-                  </p>
-                ) : null}
-              </div>
+                Innings {innings}
+              </button>
+            ))}
+          </div>
+          {inningsBalls.length === 0 ? (
+            <div className="empty-block" data-testid="feed-empty">
+              <h4 className="state-block__title">No deliveries yet</h4>
+              <p className="state-block__text">
+                Ball-by-ball updates will appear here once play begins.
+              </p>
             </div>
-          </section>}
-
-          <section className="ledger" aria-label="Delivery history">
-            <div className="ledger__head">
-              <h3 className="ledger__title">
-                {currentOverNumber !== null
-                  ? `Over ${currentOverNumber}`
-                  : 'Ball by ball'}
-              </h3>
-              <span className="ledger__meta">
-                {commentaryEnabled ? 'First to latest · commentary inline' : 'First to latest'}
-              </span>
-            </div>
+          ) : (
             <ol
               ref={listRef}
               className="ledger__list"
               data-testid="ball-list"
               tabIndex={0}
-              aria-label="Current over deliveries"
+              aria-label={`Innings ${selectedInnings} deliveries`}
               onScroll={handleListScroll}
             >
-              {resolvedCurrentOver.map((entry, index) => {
+              {resolved.map((entry, index) => {
                 const { ball, displayOverLabel } = entry;
                 const token = getEventToken(ball);
-                const isLast = index === resolvedCurrentOver.length - 1;
+                const isLast = index === resolved.length - 1;
                 const fallbackText = commentaryEnabled
                   ? activeCommentaryProvider.getFallbackCommentary(ball)
                   : undefined;
@@ -443,8 +372,8 @@ export function BallFeed({
                 );
               })}
             </ol>
-          </section>
-        </>
+          )}
+        </section>
       ) : null}
     </section>
   );

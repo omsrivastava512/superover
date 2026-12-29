@@ -10,10 +10,16 @@ if (rootElement === null) {
   throw new Error('Root element #root not found.');
 }
 
-const route = matchRoute(window.location.pathname);
+const root = createRoot(rootElement);
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <App route={route} />
-  </StrictMode>,
-);
+function renderRoute() {
+  const route = matchRoute(window.location.pathname);
+  root.render(
+    <StrictMode>
+      <App route={route} />
+    </StrictMode>,
+  );
+}
+
+window.addEventListener('popstate', renderRoute);
+renderRoute();

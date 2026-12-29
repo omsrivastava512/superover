@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { navigateToRoute } from '../router';
 import { AskPanel } from '../components/AskPanel';
 import { AuthView } from '../components/AuthView';
 import { BallFeed } from '../components/BallFeed';
@@ -7,7 +8,7 @@ import { ConnectionBadge } from '../components/ConnectionBadge';
 import { Leaderboard } from '../components/Leaderboard';
 import { PredictionsPanel } from '../components/PredictionsPanel';
 import { DemoHero } from './DemoHero';
-import { chooseBoundary, FOUR_VARIANTS, ImpactDelivery, SIX_VARIANTS, type BoundaryVariant } from '../components/ImpactDelivery';
+import { chooseDeliveryVariant, FOUR_VARIANTS, ImpactDelivery, SIX_VARIANTS, type BoundaryVariant, type DeliveryVariant } from '../components/ImpactDelivery';
 import '../styles/redline.css';
 import { fixtureCommentaryProvider } from '../fan/aiFixtures';
 import type { AskStatus } from '../fan/askFixtures';
@@ -22,12 +23,11 @@ import { createDemoTransports, createScenarioState, DEMO_CHASE_TARGET, DEMO_INNI
 import { createMatchConnection, createSeededRng } from '../connection';
 import { GUEST_SESSION, type FanSession } from '../fan/authFixtures';
 import { formatOvers, formatRunRate } from '../reducer';
-import type { Clock, OnlineEvents, ScenarioName, ScoreboardState } from '../types';
+import type { BallRow, Clock, OnlineEvents, ScenarioName, ScoreboardState } from '../types';
 import { useMatchCentreLayout, type MatchCentreTab } from '../hooks/useMatchCentreLayout';
 
 import { demoTargetOver, rankDemoFans, settleDemoPicks, type DemoPick } from './predictionTimeline';
 
-type ThemeMode = 'dark' | 'light';
 
 type DemoSubmission = DemoPick & { readonly state: 'submitting' | 'locked' };
 type PredictionToast = { readonly text: string };
@@ -37,7 +37,6 @@ const BOUNDARY_PREVIEWS: BoundaryVariant[] = [
   ...SIX_VARIANTS.map((shot) => ({ runs: 6 as const, shot })),
 ];
 
-const THEME_STORAGE_KEY = 'superover-theme';
 const CHAT_FEED_OPTIONS = [
   { value: 'populated', label: 'Messages' },
   { value: 'empty', label: 'Empty' },
@@ -66,25 +65,6 @@ const LEADERBOARD_OPTIONS = [
   { value: 'empty', label: 'Empty' },
 ] as const;
 
-function resolveInitialTheme(): ThemeMode {
-  try {
-    const param = new URLSearchParams(window.location.search)
-      .get('theme')
-      ?.trim()
-      .toLowerCase();
-    if (param === 'light' || param === 'dark') {
-      return param;
-    }
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === 'light' || stored === 'dark') {
-      return stored;
-    }
-  } catch {
-    // Ignore storage/URL access errors in restricted environments.
-  }
-  return 'dark';
-}
-
 interface DemoSurfaceProps {
   /** Overrides the initial fixture scenario selected by the URL. */
   readonly scenario?: ScenarioName | undefined;
@@ -111,7 +91,6 @@ const browserOnlineEvents: OnlineEvents = {
 export function DemoSurface({ scenario }: DemoSurfaceProps) {
   const scenarioValue: ScenarioName = scenario ?? parseScenario(typeof window === 'undefined' ? '' : window.location.search);
 
-  const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
   const [chatDraft, setChatDraft] = useState('');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [session, setSession] = useState<FanSession>(GUEST_SESSION);
@@ -123,8 +102,8 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   const [visibleGainSeq, setVisibleGainSeq] = useState<number>();
   const [matchCycle, setMatchCycle] = useState(1);
   const [chase, setChase] = useState(false);
-  const [boundary, setBoundary] = useState<{ seq: number; variant: BoundaryVariant | undefined; animate: boolean }>();
-  const [preview, setPreview] = useState<{ variant: BoundaryVariant; replay: number }>();
+  const [boundary, setBoundary] = useState<{ seq: number; variant: DeliveryVariant | undefined; animate: boolean }>();
+  const [preview, setPreview] = useState<{ variant: DeliveryVariant; replay: number; ball?: BallRow }>();
   const [countdown, setCountdown] = useState<number>();
   const [matchEnded, setMatchEnded] = useState(false);
   const [chatMessages, setChatMessages] = useState<readonly ChatMessage[]>(CHAT_MESSAGES_FIXTURE);
@@ -157,10 +136,6 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
   const isLiveMode =
     scenarioValue === 'live' ||
     (scenarioValue === 'error' && recoveredFromError);
-
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
 
   useEffect(() => {
     pendingRequest.current = null;
@@ -211,7 +186,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
       const seq = nextState.lastAppliedCursor;
       if (seq > previousCursor) {
         const ball = getDemoDeliveries(seq).at(-1);
-        setBoundary({ seq, variant: ball && chooseBoundary(ball), animate: seq === previousCursor + 1 });
+        setBoundary({ seq, variant: ball && chooseDeliveryVariant(ball), animate: seq === previousCursor + 1 });
         setPreview(undefined);
         previousCursor = seq;
       }
@@ -245,6 +220,10 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
     [displayedState.lastAppliedCursor],
   );
   const lastBall = deliveries.at(-1);
+  const snapshotVariant = useMemo(
+    () => lastBall && chooseDeliveryVariant(lastBall),
+    [lastBall],
+  );
   const innings = displayedState.innings ?? 1;
   const currentDeliveries = deliveries.filter((ball) => ball.innings === innings);
   const targetOver = displayedState.hasSnapshot ? demoTargetOver(currentDeliveries, matchEnded) : null;
@@ -419,18 +398,6 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
     setSession(nextSession);
   }
 
-  const handleToggleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, next);
-      } catch {
-        // Ignore storage access errors in restricted environments.
-      }
-      return next;
-    });
-  }, []);
-
   const handleOpenAuth = useCallback(() => setIsAuthOpen(true), []);
   const handleCloseAuth = useCallback(() => setIsAuthOpen(false), []);
 
@@ -500,6 +467,22 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
               onClick={() => setPreview((current) => ({ variant, replay: (current?.replay ?? 0) + 1 }))}
             >
               {variant.shot.label}
+            </button>
+          ))}
+          {([4, 6] as const).map((runs) => (
+            <button
+              key={runs}
+              type="button"
+              className="btn btn--secondary"
+              onClick={() => {
+                const ball: BallRow = {
+                  seq: 0, deliveryType: 'no-ball', runsDelta: runs + 1, wicketDelta: 0, label: 'No ball +' + runs,
+                };
+                const variant = chooseDeliveryVariant(ball);
+                if (variant) setPreview((current) => ({ ball, variant, replay: (current?.replay ?? 0) + 1 }));
+              }}
+            >
+              No-ball + {runs}
             </button>
           ))}
         </div>
@@ -625,7 +608,6 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           state={displayedState}
           delayedCommentary={delayedCommentary}
           disableCommentary={false}
-          showLatest={false}
           onRetry={handleRetry}
           commentaryProvider={fixtureCommentaryProvider}
           clock={browserClock}
@@ -681,49 +663,7 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
           </div>
 
           <div className="mast__controls">
-            <button
-              type="button"
-              className="btn btn--ghost theme-toggle"
-              aria-pressed={theme === 'dark'}
-              aria-label={
-                theme === 'dark'
-                  ? 'Switch to light mode'
-                  : 'Switch to dark mode'
-              }
-              onClick={handleToggleTheme}
-            >
-              {theme === 'dark' ? (
-                <svg
-                  width="19"
-                  height="19"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="4.5" />
-                  <path d="M12 2.5v2.2m0 14.6v2.2M4.7 4.7l1.6 1.6m11.4 11.4 1.6 1.6M2.5 12h2.2m14.6 0h2.2M4.7 19.3l1.6-1.6m11.4-11.4 1.6-1.6" />
-                </svg>
-              ) : (
-                <svg
-                  width="19"
-                  height="19"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M20 15.2A8 8 0 0 1 8.8 4 8.4 8.4 0 1 0 20 15.2Z"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              )}
-            </button>
+            <a className="btn btn--ghost route-switch" onClick={navigateToRoute} href="/">Live</a>
             <div className="session-control" data-testid="session-control">
               <span className="session-control__label">
                 {isSignedIn ? fanName : 'Guest'}
@@ -808,8 +748,9 @@ export function DemoSurface({ scenario }: DemoSurfaceProps) {
               onRetry={handleRetry}
             />
             <ImpactDelivery
-              ball={lastBall}
-              variant={preview?.variant ?? (boundary?.seq === lastBall?.seq ? boundary?.variant : undefined)}
+              ball={preview?.ball ?? lastBall}
+              wickets={displayedState.wickets}
+              variant={preview?.variant ?? (boundary?.seq === lastBall?.seq ? boundary?.variant : snapshotVariant)}
               animate={preview !== undefined || boundary?.animate === true}
               preview={preview !== undefined}
               playbackKey={preview === undefined ? (lastBall?.seq ?? 0) : -preview.replay}
