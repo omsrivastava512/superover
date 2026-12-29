@@ -117,13 +117,19 @@ describe('LiveSurface shared Redline shell, ImpactDelivery, and Leaderboard', ()
 
     fireEvent.click(screen.getByRole('tab', { name: 'Predict' }));
     const predictions = screen.getByTestId('predictions-panel');
-    expect(predictions).toHaveTextContent('Predictions unavailable');
-    expect(within(predictions).getByTestId('prediction-status-badge')).toHaveTextContent('Offline');
+    // M4 live panel wired to the real service (CX-017): with no snapshot
+    // loaded (offline transport in this test) there is no eligible target,
+    // so the panel shows the closed/loading state with no controls.
+    expect(predictions).toHaveTextContent('No upcoming over');
+    expect(predictions).toHaveTextContent('No more overs to predict.');
+    expect(within(predictions).queryByTestId('prediction-status-badge')).not.toBeInTheDocument();
     expect(predictions).not.toHaveTextContent(/Innings|Target: Over/);
     expect(within(predictions).queryByRole('radio')).not.toBeInTheDocument();
     expect(within(predictions).queryByRole('button')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
-    expect(screen.getByTestId('leaderboard-empty')).toHaveTextContent('No rankings yet');
+    expect(await screen.findByText('Standings unavailable')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry standings' })).toBeInTheDocument();
+    expect(screen.queryByTestId('leaderboard-empty')).not.toBeInTheDocument();
     expect(screen.queryByTestId('leaderboard-table')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'THE GRID.' })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());

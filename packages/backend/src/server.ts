@@ -5,6 +5,13 @@ import type { AuthOptions } from './auth/index.js';
 import { supabaseAuth, type AuthProvider } from './auth/provider.js';
 import { freshRng, loadCalibratedWeights, type OutcomeWeights, type RngSource } from './domain.js';
 import { createHttpHandler } from './httpApp.js';
+import type { M4Backend } from './m4routes.js';
+import {
+  getLeaderboard,
+  getCurrentPredictionState,
+  submitPrediction,
+  type M4TxHandle,
+} from './predictions.js';
 import {
   DEFAULT_MATCH_ID,
   DEFAULT_STALL_THRESHOLD_TICKS,
@@ -108,6 +115,22 @@ export async function createBackendServer(
     },
   });
 
+  // M4 wiring: predictions and the leaderboard only exist when the match store
+  // is Postgres-backed. The reader pool is exposed through the `readers`
+  // field of `PostgresStore` (Agent A's postgresStore.ts change makes it
+  // public; until then a scoped type cast is used here).
+  let m4: M4Backend | undefined;
+  if (store instanceof PostgresStore) {
+    const pool = (store as unknown as { readonly readers: M4TxHandle }).readers;
+    m4 = {
+      submitPrediction: (matchId, fanId, apiInnings, over, bucket) =>
+        submitPrediction(pool, matchId, fanId, apiInnings, over, bucket),
+      getCurrentPredictionState: (matchId, fanId) =>
+        getCurrentPredictionState(pool, matchId, fanId),
+      getLeaderboard: (matchId) => getLeaderboard(pool, matchId),
+    };
+  }
+
   const httpHandler = createHttpHandler({
     auth: options.auth ?? (options.authProvider && store instanceof PostgresStore
       ? { provider: options.authProvider, profiles: store.profiles, render: options.render === true }
@@ -116,6 +139,7 @@ export async function createBackendServer(
     store,
     validMatchIds,
     getHealth: () => simulator.getHealthStatus(),
+    ...(m4 === undefined ? {} : { m4 }),
   });
 
   const server = createServer(httpHandler);

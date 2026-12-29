@@ -7,6 +7,8 @@ import {
   type PredictionBucket,
   type PredictionState,
 } from '../fan/predictionsFixtures';
+import type { M4LiveData } from '../m4/useM4Live';
+import type { M4Bucket, M4PredictionRecord } from '../m4/m4-api';
 import {
   ALL_OUT_WICKETS,
   getNextTargetOver,
@@ -15,11 +17,21 @@ import {
 } from '../scoreboard-metrics';
 import '../styles/predictions.css';
 
+function liveBucketLabel(value: M4Bucket | null): string {
+  if (value === null) {
+    return 'None selected';
+  }
+  const match = PREDICTION_BUCKETS.find((option) => option.value === value);
+  return match ? match.label : value;
+}
+
 export interface PredictionsPanelProps {
   readonly isSignedIn: boolean;
   /** Live prediction service is not available; do not render fixture controls. */
   readonly unavailable?: boolean | undefined;
   readonly fanName?: string | undefined;
+  /** Bearer token of the signed-in session; live submissions require it. */
+  readonly fanToken?: string | undefined;
   readonly onRequestAuth: () => void;
   /**
    * 1-based over currently in progress (e.g. 2 during 1.2 overs -> targets Over 3).
@@ -30,7 +42,11 @@ export interface PredictionsPanelProps {
   readonly legalBalls?: number | undefined;
   /** Current wickets fallen; when 10 or more, the innings is complete (all out). */
   readonly wickets?: number | undefined;
+  /** 1-based local innings number (1 or 2) used for display. */
+  readonly innings?: number | undefined;
   readonly matchId?: string | undefined;
+  /** Live (non-demo) M4 service state; takes priority over fixture/demo flows. */
+  readonly live?: M4LiveData | undefined;
   readonly demo?: {
     readonly targetOver: number | null;
     readonly matchEnded: boolean;
@@ -94,6 +110,15 @@ function deriveTargetOverFromCurrentOver(currentOver: number): number | null {
 }
 
 export function PredictionsPanel(props: PredictionsPanelProps) {
+  if (props.live !== undefined) {
+    return (
+      <LivePredictionPanel
+        live={props.live}
+        isSignedIn={props.isSignedIn}
+        onRequestAuth={props.onRequestAuth}
+      />
+    );
+  }
   if (props.unavailable) {
     return (
       <div className="predict-view" data-testid="predictions-panel">
@@ -508,5 +533,194 @@ function PredictionTarget({
         ) : null}
       </form>
     </>
+  );
+}
+
+/**
+ * Live (non-demo) M4 panel: renders the authoritative target, the fan's own
+ * pick, settlement outcomes and submission feedback from `M4LiveData`.
+ * The demo/fixture flow above this function is untouched.
+ */
+function LivePredictionPanel({
+  live,
+  isSignedIn,
+  onRequestAuth,
+}: {
+  readonly live: M4LiveData;
+  readonly isSignedIn: boolean;
+  readonly onRequestAuth: () => void;
+}) {
+  const current = live.current;
+  const target = current?.eligibleTarget ?? null;
+  const open = current?.submissionsOpen === true;
+  const myPrediction = current?.myPrediction ?? null;
+  const lockedPrediction = current?.lockedPrediction ?? null;
+  const settledRows = current?.settled ?? [];
+
+  const targetOver = target?.over ?? null;
+  const targetInnings = target?.innings ?? null;
+  // Local innings 1/2 for display (API innings is continuous, e.g. 3 = cycle 2 innings 1).
+  const displayInnings = targetInnings === null ? null : ((targetInnings - 1) % 2) + 1;
+
+  const confirmed = live.confirmedPick;
+  const activeRecord = confirmed ?? myPrediction;
+  const activeBucket = activeRecord?.bucket ?? null;
+
+  return (
+    <div className="predict-view" data-testid="predictions-panel">
+      <div className="predict-grid predict-grid--single">
+        <section className="pick" aria-label="Next-over prediction">
+          <div className="pick__head">
+            <h3 className="pick__title">
+              {targetOver === null
+                ? 'No upcoming over'
+                : `Runs in Over ${targetOver}`}
+            </h3>
+            {targetOver !== null ? (
+              <span
+                className={`prediction-status ${
+                  open
+                    ? 'prediction-status--open'
+                    : 'prediction-status--locked'
+                }`}
+                data-testid="prediction-status-badge"
+              >
+                <span>{open ? 'Open' : 'Locked'}</span>
+              </span>
+            ) : null}
+          </div>
+          {targetOver !== null ? (
+            <p className="pick__context tabular-nums">
+              Innings {displayInnings} · Target: Over {targetOver}
+            </p>
+          ) : null}
+
+          {live.predictionsStatus === 'idle' || live.predictionsStatus === 'loading' ? (
+            <p className="pick-feedback" data-testid="prediction-loading">
+              Loading predictions…
+            </p>
+          ) : null}
+
+          {live.predictionsStatus === 'unavailable' ? (
+            <p className="pick-feedback" data-testid="prediction-unavailable">
+              {live.predictionsMessage ?? 'Predictions are offline.'}
+            </p>
+          ) : null}
+
+          {live.predictionsStatus === 'error' ? (
+            <p className="pick-feedback pick-feedback--rejected" role="alert">
+              {live.predictionsMessage ?? 'Predictions are temporarily unavailable.'}
+            </p>
+          ) : null}
+
+          {lockedPrediction !== null ? (
+            <p className="pick-feedback pick-feedback--locked" data-testid="prediction-locked">
+              Innings {((lockedPrediction.innings - 1) % 2) + 1} · Over {lockedPrediction.over} · Your pick:{' '}
+              <strong>{liveBucketLabel(lockedPrediction.bucket)}</strong>. Locked.
+            </p>
+          ) : null}
+
+          {activeRecord !== null && targetOver !== null ? (
+            <p
+              className="pick-feedback pick-feedback--submitted"
+              data-testid="prediction-submitted"
+            >
+              Your pick: <strong>{liveBucketLabel(activeBucket)}</strong>.
+              {activeRecord.status === 'locked'
+                ? ' It is locked and final.'
+                : activeRecord.status === 'accepted'
+                  ? ' It is final for this over.'
+                  : null}
+            </p>
+          ) : null}
+
+          {live.rejection !== null ? (
+            <p
+              className="pick-feedback pick-feedback--rejected"
+              role="alert"
+              data-testid="prediction-rejected"
+            >
+              {live.rejection.message}
+            </p>
+          ) : null}
+
+          {live.submitting ? (
+            <p
+              className="pick-feedback pick-feedback--submitting"
+              data-testid="prediction-submitting"
+            >
+              Submitting prediction…
+            </p>
+          ) : null}
+
+          {settledRows.length > 0 ? (
+            <div className="prediction-result" data-testid="prediction-result">
+              <h4 className="prediction-result__label">Settled picks</h4>
+              {settledRows.map((record) => (
+                <SettledPickRow key={`${record.innings}:${record.over}`} record={record} />
+              ))}
+            </div>
+          ) : null}
+
+          <div className="pick-actions">
+            {target === null || !open ? (
+              <span className="pick-actions__guest" data-testid="live-prediction-closed">
+                {target === null
+                  ? 'No more overs to predict.'
+                  : open === false
+                    ? 'Picks are closed for this over.'
+                    : null}
+              </span>
+            ) : !isSignedIn ? (
+              <button
+                type="button"
+                className="btn btn--action"
+                onClick={onRequestAuth}
+                data-testid="guest-prompt"
+              >
+                Sign in to submit prediction
+              </button>
+            ) : activeRecord === null ? (
+              <fieldset className="pred-buckets" data-testid="live-bucket-picker" disabled={live.submitting}>
+                <legend className="sr-only">Predict runs in Over {targetOver}</legend>
+                <div className="bucket-grid">
+                  {PREDICTION_BUCKETS.map((bucket) => (
+                    <label key={bucket.value} className="bucket">
+                      <button
+                        type="button"
+                        className="bucket__input"
+                        onClick={() => {
+                          void live.submit(
+                            { innings: target.innings, over: target.over },
+                            bucket.value,
+                          );
+                        }}
+                        data-testid={`live-bucket-${bucket.value}`}
+                      >
+                        <span className="bucket__text tabular-nums">
+                          <b>{bucket.shortLabel}</b> <small>runs</small>
+                        </span>
+                      </button>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function SettledPickRow({ record }: { readonly record: M4PredictionRecord }) {
+  const points = record.pointsAwarded;
+  const runs = record.actualRuns;
+  return (
+    <p className="prediction-result__row" data-testid="prediction-settled-row">
+      Over {record.over} · {record.bucket} · {record.status === 'voided'
+        ? 'voided, no points'
+        : `${points ?? 0} points${runs !== null ? ` (actual ${runs} runs)` : ''}`}
+    </p>
   );
 }

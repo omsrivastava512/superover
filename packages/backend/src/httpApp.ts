@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { once } from 'node:events';
-import { createAuthHandler, type AuthOptions } from './auth/index.js';
+import { createAuthHandler, requireAuth, type AuthOptions } from './auth/index.js';
+import { parsePredictionBody, type M4Backend } from './m4routes.js';
 import { readHistory } from './store.js';
 import type { HealthStatus, Store } from './types.js';
 
@@ -10,6 +11,7 @@ export interface HttpHandlerOptions {
   readonly store: Store;
   readonly validMatchIds: ReadonlySet<string>;
   readonly getHealth: () => HealthStatus;
+  readonly m4?: M4Backend | undefined;
 }
 
 const LOCALHOST_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
@@ -44,12 +46,238 @@ function parseSinceQuery(raw: string | null): number | null {
   return value;
 }
 
+const m4RouteRe = /^\/api\/matches\/([^/]+)\/(predictions(?:\/current)?|leaderboard)$/;
+
+const M4_UNAVAILABLE_BODY = JSON.stringify({
+  code: 'M4_UNAVAILABLE',
+  message:
+    'Predictions and leaderboard require PostgreSQL; this feed is running without a database.',
+});
+
+const M4_MAX_BODY_BYTES = 16 * 1024;
+
+/**
+ * Serialize only the documented wire fields. The backend's record types are
+ * contractually exactly these fields, but the route layer re-picks them so
+ * no backend-internal field (auth ids, emails, other fans' buckets) can
+ * reach the client even if the backend drifts.
+ */
+function recordToJson(record: {
+  readonly innings: number;
+  readonly over: number;
+  readonly bucket: string;
+  readonly status: string;
+  readonly pointsAwarded: number | null;
+  readonly actualRuns: number | null;
+}): Record<string, unknown> {
+  return {
+    innings: record.innings,
+    over: record.over,
+    bucket: record.bucket,
+    status: record.status,
+    pointsAwarded: record.pointsAwarded,
+    actualRuns: record.actualRuns,
+  };
+}
+
+function leaderboardRowToJson(row: { readonly rank: number; readonly name: string; readonly points: number }): Record<string, unknown> {
+  return { rank: row.rank, name: row.name, points: row.points };
+}
+
+type ReadBodyResult =
+  | { readonly kind: 'value'; readonly value: unknown }
+  | { readonly kind: 'error'; readonly status: 413 | 422; readonly message: string };
+
+async function readJsonBody(req: IncomingMessage): Promise<ReadBodyResult> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+      size += chunk.length;
+      if (size > M4_MAX_BODY_BYTES) {
+        return { kind: 'error', status: 413, message: 'Request too large' };
+      }
+      chunks.push(chunk);
+    }
+  } catch {
+    return { kind: 'error', status: 422, message: 'Invalid prediction body' };
+  }
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+    return { kind: 'value', value: JSON.parse(text) };
+  } catch {
+    return {
+      kind: 'error',
+      status: 422,
+      message: 'Invalid prediction body: request must be a JSON object',
+    };
+  }
+}
+
+async function handleM4Routes(
+  options: HttpHandlerOptions,
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+): Promise<boolean> {
+  const m4Match = m4RouteRe.exec(pathname);
+  if (m4Match === null) return false;
+  let matchId: string;
+  try {
+    matchId = decodeURIComponent(m4Match[1]!);
+  } catch {
+    sendJson(res, 400, '{"error":"Invalid match id"}');
+    return true;
+  }
+  if (!options.validMatchIds.has(matchId)) {
+    sendJson(res, 404, '{"error":"Match not found"}');
+    return true;
+  }
+
+  const route = m4Match[2]!;
+  const m4 = options.m4;
+  if (m4 === undefined) {
+    // Local JSON-feed mode: M4 requires PostgreSQL. Answer explicitly, not 404.
+    sendJson(res, 503, M4_UNAVAILABLE_BODY);
+    return true;
+  }
+
+  if (req.method !== (route === 'predictions' ? 'POST' : 'GET')) {
+    sendJson(res, 404, '{"error":"Not found"}');
+    return true;
+  }
+
+  if (route === 'predictions') {
+    // Authentication happens BEFORE the backend is invoked (which takes the
+    // transaction lock). Admins inherit fan permissions: `requireAuth`
+    // accepts admin-role subjects too; only guests (no valid bearer) get 401
+    // in the existing auth error shape.
+    const user = await requireAuth(req, res);
+    if (user === null) return true; // 401/503 already written by requireAuth
+    const fanId = user.userId;
+
+    const body = await readJsonBody(req);
+    if (body.kind === 'error') {
+      sendJson(res, body.status, JSON.stringify({ code: 'INVALID', message: body.message }));
+      return true;
+    }
+    const parsed = parsePredictionBody(body.value);
+    if (parsed === null) {
+      sendJson(
+        res,
+        422,
+        JSON.stringify({
+          code: 'INVALID',
+          message:
+            'Invalid prediction body: expected exactly {innings: integer >= 1, over: integer 1..5, bucket: "0-5" | "6-10" | "11+"}',
+        }),
+      );
+      return true;
+    }
+
+    let outcome;
+    try {
+      outcome = await m4.submitPrediction(matchId, fanId, parsed.innings, parsed.over, parsed.bucket);
+    } catch {
+      sendJson(res, 503, '{"error":"Store unavailable"}');
+      return true;
+    }
+
+    switch (outcome.kind) {
+      case 'created':
+      case 'existing': {
+        const record = outcome.prediction;
+        // A created/existing outcome without a record is a backend contract
+        // violation: fail closed, never fabricate a prediction.
+        if (record === undefined) {
+          sendJson(res, 503, '{"error":"Store unavailable"}');
+          return true;
+        }
+        sendJson(
+          res,
+          outcome.kind === 'created' ? 201 : 200,
+          JSON.stringify({ prediction: recordToJson(record) }),
+        );
+        return true;
+      }
+      case 'conflict':
+        sendJson(
+          res,
+          409,
+          JSON.stringify({
+            code: outcome.code ?? 'DUPLICATE_CONFLICT',
+            message: outcome.message ?? 'Conflicting duplicate prediction for the same target',
+          }),
+        );
+        return true;
+      case 'rejected':
+      default:
+        sendJson(
+          res,
+          422,
+          JSON.stringify({
+            code: outcome.code ?? 'INVALID',
+            message: outcome.message ?? 'Prediction rejected',
+          }),
+        );
+        return true;
+    }
+  }
+
+  // GET routes: guests are allowed. `fanId` is the authenticated subject when
+  // a bearer header is present and verifies; a guest request (no authorization
+  // header) skips authentication, and a present-but-invalid bearer gets the
+  // existing 401/503 response from `requireAuth`.
+  let user: Awaited<ReturnType<typeof requireAuth>> | null = null;
+  if (req.headers.authorization !== undefined) {
+    user = await requireAuth(req, res);
+    if (user === null) return true; // 401/503 already written by requireAuth
+  }
+
+  try {
+    if (route === 'predictions/current') {
+      const state = await m4.getCurrentPredictionState(matchId, user?.userId ?? null);
+      sendJson(
+        res,
+        200,
+        JSON.stringify({
+          eligibleTarget:
+            state.eligibleTarget === null
+              ? null
+              : {
+                  innings: state.eligibleTarget.innings,
+                  over: state.eligibleTarget.over,
+                },
+          submissionsOpen: state.submissionsOpen,
+          myPrediction:
+            state.myPrediction === null ? null : recordToJson(state.myPrediction),
+          lockedPrediction:
+            state.lockedPrediction === null ? null : recordToJson(state.lockedPrediction),
+          settled: state.settled.map((record) => recordToJson(record)),
+        }),
+      );
+    } else {
+      const leaderboard = await m4.getLeaderboard(matchId);
+      sendJson(
+        res,
+        200,
+        JSON.stringify({ leaderboard: leaderboard.map(leaderboardRowToJson) }),
+      );
+    }
+  } catch {
+    sendJson(res, 503, '{"error":"Store unavailable"}');
+  }
+  return true;
+}
+
 /**
  * Core HTTP request handler preserving the organizer brief's exact routes:
  * - `GET /api/health` → exactly `{"status":"ok"}` (200) or 503 when unhealthy (I08)
  * - `HEAD /api/health` → same health status as GET, without a response body
  * - `GET /api/matches` → `{"matches":[{"id":"demo"}]}` (DLOG-007)
  * - `GET /api/matches/:id/balls?since=<seq>` → `{"balls":[...]}` exclusive ascending
+ * - M4: `POST /api/matches/:id/predictions`,
+ *   `GET /api/matches/:id/predictions/current`, `GET /api/matches/:id/leaderboard`
  *
  * Explicitly NOT implemented in this slice:
  * - `POST /api/matches/:id/simulate` (DLOG-009: M1 auth + D14 open)
@@ -94,6 +322,8 @@ export function createHttpHandler(options: HttpHandlerOptions) {
       sendJson(res, 200, matchesBody);
       return;
     }
+
+    if (await handleM4Routes(options, req, res, pathname)) return;
 
     const ballsMatch = ballsRouteRe.exec(pathname);
     if (req.method === 'GET' && ballsMatch !== null) {

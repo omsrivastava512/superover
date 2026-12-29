@@ -5,6 +5,7 @@ import { postgresProfiles } from './auth/profiles.js';
 import { replayCycle, verifyGlobalSeqMonotonic } from './domain.js';
 import type { CreditedDelivery, MatchConfig, MatchResult, TransitionFacts } from './domain.js';
 import { formatBallFrame } from './format.js';
+import { settlePredictionsForOver, voidUnreachedOversOfClosedInnings } from './predictions.js';
 import { WriterConflict, type MatchCycleRecord, type PersistedBall, type Store } from './types.js';
 
 interface DeliveryRow {
@@ -278,6 +279,21 @@ export class PostgresStore implements Store {
         UPDATE public.match_cycles SET result = $2
         WHERE id = $1 AND ended_at IS NULL AND result IS NULL`, [cycleId, facts.match.result]);
       if (result.rowCount !== 1) throw new Error('Match result conflict');
+    }
+    // M4: settle this over's predictions in the same transaction, so a lost
+    // COMMIT can never be replayed into a second, divergent settlement.
+    // A closing delivery settles (scoring the actual runs, extras included)
+    // even when the innings ended early; an opening delivery locks only.
+    const actualRuns = facts.over?.actualRuns ?? null;
+    await settlePredictionsForOver(
+      client, cycleId, credit.inningsNumber, credit.overIndex + 1, actualRuns,
+    );
+    // An innings that ended early voids its never-started overs (no points);
+    // the match's end is the innings' end, so close both voids here.
+    if (facts.innings || facts.match) {
+      await voidUnreachedOversOfClosedInnings(
+        client, cycleId, credit.inningsNumber, credit.overIndex,
+      );
     }
   }
 

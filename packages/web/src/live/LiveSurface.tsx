@@ -22,6 +22,7 @@ import { GUEST_SESSION, type FanSession } from '../fan/authFixtures';
 import { formatOvers, formatRunRate, initialScoreboardState } from '../reducer';
 import type { Clock, OnlineEvents, ScoreboardState } from '../types';
 import { useMatchCentreLayout, type MatchCentreTab } from '../hooks/useMatchCentreLayout';
+import { m4BoundaryKey, m4StartedOvers, useM4Live } from '../m4/useM4Live';
 
 type ThemeMode = 'dark' | 'light';
 
@@ -134,6 +135,40 @@ export function LiveSurface() {
 
   const isSignedIn = session.status === 'signed-in';
   const fanName = session.status === 'signed-in' ? session.user.name : undefined;
+  const fanToken = isSignedIn ? session.token : undefined;
+
+  // Drop the signed-in session back to guest when the M4 backend reports the
+  // bearer token is no longer valid (existing expiry/logout flow).
+  const handleM4AuthExpired = useCallback(() => {
+    setSession(GUEST_SESSION);
+  }, []);
+
+  const m4Key = useMemo(() => m4BoundaryKey({
+    innings: liveState.innings,
+    runs: liveState.runs,
+    wickets: liveState.wickets,
+    legalBalls: liveState.legalBalls,
+    startedOvers: m4StartedOvers(liveState.chatBalls ?? liveState.balls),
+    target: liveState.target,
+  }), [
+    liveState.innings,
+    liveState.runs,
+    liveState.wickets,
+    liveState.legalBalls,
+    liveState.chatBalls,
+    liveState.balls,
+    liveState.target,
+  ]);
+
+  const m4Live = useM4Live({
+    apiBaseUrl: transportConfig.apiBaseUrl,
+    matchId: transportConfig.matchId,
+    token: fanToken,
+    hasSnapshot: liveState.hasSnapshot,
+    boundaryKey: m4Key,
+    connectionStatus: liveState.connectionStatus,
+    onAuthExpired: handleM4AuthExpired,
+  });
 
   const layout = useMatchCentreLayout('feed', true);
 
@@ -142,7 +177,9 @@ export function LiveSurface() {
       isSignedIn={isSignedIn}
       fanName={fanName}
       onRequestAuth={handleOpenAuth}
-      unavailable={true}
+      live={m4Live}
+      matchId={transportConfig.matchId}
+      fanToken={fanToken}
     />
   );
 
@@ -193,7 +230,12 @@ export function LiveSurface() {
         <Leaderboard
           isSignedIn={isSignedIn}
           fanName={fanName}
-          rankings={[]}
+          liveRankings={m4Live.leaderboard}
+          leaderboardStatus={liveState.loadStatus === 'error' && !liveState.hasSnapshot
+            ? 'unavailable'
+            : m4Live.leaderboardStatus}
+          leaderboardMessage={m4Live.leaderboardMessage}
+          onLeaderboardRetry={liveState.hasSnapshot ? m4Live.refresh : handleRetry}
         />
       );
     }
