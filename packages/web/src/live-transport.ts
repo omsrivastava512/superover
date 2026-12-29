@@ -93,8 +93,8 @@ function isBallFrame(value: unknown): value is BallFrame {
 
 /**
  * Derives a `MatchSnapshot` for the scoreboard reducer from the brief's
- * `GET /api/matches/:id/balls?since=0` response without inventing a snapshot
- * endpoint.
+ * `GET /api/matches/:id/balls?cycle=current` response. Both innings of the
+ * current cycle are required to reconstruct the chase target.
  *
  * When persisted history spans multiple innings or match loops (D05 monotonic
  * persistent seq), each innings starts with an over-0 marker (`0.1` or `0.0`).
@@ -204,7 +204,7 @@ export interface LiveTransportOptions {
 
 /**
  * Live `MatchTransport` backed by the real SuperOver backend:
- * - `fetchSnapshot()` -> `GET /api/matches/:id/balls?since=0`
+ * - `fetchSnapshot()` -> `GET /api/matches/:id/balls?cycle=current`
  * - `connectSocket()` -> `WS /ws?matchId=:id&since=<cursor>`
  *
  * Uses browser/Node native `fetch` and `WebSocket` (zero new web dependencies).
@@ -220,7 +220,7 @@ export function createLiveTransport(
 
   return {
     async fetchSnapshot(): Promise<MatchSnapshot> {
-      const url = `${apiBaseUrl}/api/matches/${encodeURIComponent(matchId)}/balls?since=0`;
+      const url = `${apiBaseUrl}/api/matches/${encodeURIComponent(matchId)}/balls?cycle=current`;
       const response = await fetchFn(url);
       if (!response.ok) {
         throw new Error(`Failed to fetch balls (${response.status})`);

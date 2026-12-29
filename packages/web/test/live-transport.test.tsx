@@ -158,6 +158,38 @@ describe('live-transport helpers', () => {
     await expect(transport.fetchSnapshot()).rejects.toThrow(/Invalid ball frame/i);
   });
 
+  it('bootstraps a high-sequence current cycle with both innings and reconnects from its global cursor', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({
+        balls: [
+          makeBall(70000, { inningsNumber: 1, overLabel: '0.1', runsDelta: 4 }),
+          makeBall(70001, { inningsNumber: 1, runsDelta: 2 }),
+          makeBall(70002, { inningsNumber: 2, overLabel: '0.0', deliveryType: 'wide', runsDelta: 1 }),
+          makeBall(70003, { inningsNumber: 2, runsDelta: 2 }),
+        ],
+      }), { status: 200 }),
+    );
+    const transport = createLiveTransport({
+      apiBaseUrl: 'http://127.0.0.1:5198',
+      fetchImpl: fetchMock,
+      WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+    });
+    const snapshot = await transport.fetchSnapshot();
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      'http://127.0.0.1:5198/api/matches/demo/balls?cycle=current',
+    );
+    expect(snapshot).toMatchObject({
+      innings: 2, target: 7, runs: 3, wickets: 0, legalBalls: 1, lastSeq: 70003,
+    });
+    expect(snapshot.balls.map((ball) => ball.seq)).toEqual([70002, 70003]);
+    const conn = transport.connectSocket(
+      { matchId: 'demo', since: snapshot.lastSeq },
+      { onOpen: vi.fn(), onBall: vi.fn(), onClose: vi.fn() },
+    );
+    expect(FakeWebSocket.instances[0]!.url).toBe('ws://127.0.0.1:5198/ws?matchId=demo&since=70003');
+    conn.close();
+  });
+
   it('wires fetchSnapshot and connectSocket cleanly against the backend contract', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(
@@ -177,7 +209,7 @@ describe('live-transport helpers', () => {
 
     const snapshot = await transport.fetchSnapshot();
     expect(fetchMock).toHaveBeenCalledWith(
-      'http://127.0.0.1:5198/api/matches/demo/balls?since=0',
+      'http://127.0.0.1:5198/api/matches/demo/balls?cycle=current',
     );
     expect(snapshot.lastSeq).toBe(1);
     expect(snapshot.runs).toBe(2);
