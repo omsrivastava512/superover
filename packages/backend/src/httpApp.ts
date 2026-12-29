@@ -132,9 +132,23 @@ export function createHttpHandler(options: HttpHandlerOptions) {
         if (cycle === 'current') {
           // Capture the active cycle and its committed deliveries without awaiting.
           // Both stores expose a synchronous cycle read; no lifetime history replay.
+          res.setHeader('Cache-Control', 'no-store');
+          const head = options.store.getWatermark();
           const active = options.store.getActiveCycle(matchId);
           const balls = active === null ? [] : options.store.getBallsForCycle(matchId, active.matchCycle);
-          res.setHeader('Cache-Control', 'no-store');
+          // PostgreSQL restore can update the watermark and cycle cache across awaits.
+          // Never bootstrap from an incomplete or mixed generation of that cache.
+          if (head === 0 ? balls.length !== 0 : balls.at(-1)?.seq !== head) {
+            throw new Error('Inconsistent current cycle watermark');
+          }
+          if (balls.some((entry, index) =>
+            entry.matchCycle !== active?.matchCycle ||
+            entry.credit.matchId !== matchId ||
+            entry.frame.seq !== entry.seq ||
+            (index > 0 && entry.seq !== balls[index - 1]!.seq + 1)
+          )) {
+            throw new Error('Inconsistent current cycle deliveries');
+          }
           sendJson(res, 200, JSON.stringify({ balls: balls.map((entry) => entry.frame) }));
           return;
         }
