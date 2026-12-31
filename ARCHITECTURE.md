@@ -5,49 +5,89 @@ The Node backend runs one looping match under the public ID `demo`. Each new mat
 ## Data flow
 
 ```mermaid
-flowchart LR
-  subgraph Domain["Cricket domain"]
-    Config["Original match config"] --> Scorer["Pure scoring transition"]
-    State["Current match state"] --> Scorer
-    Weights["Caller-supplied weights and RNG"] --> Generator["Weighted proposal generator"]
-    Generator --> Scorer
-    Scorer --> Facts["Canonical credit, next state, and closure facts"]
-    Credits["Stored credits for one cycle"] --> Replay["Replay and verify state"]
-    Config --> Replay
-  end
-
-  subgraph Backend["Live backend"]
-    Timer["Simulator · 2.7 s target"] --> Generator
-    Facts --> Store["Store.commitBall"]
-    Store --> DB["Supabase Postgres"]
-    Store --> Files["Local JSON files"]
-    DB --> Credits
-    Files --> Credits
-    Store --> History["HTTP history and WebSocket replay"]
-    Store -->|After persistence and checkpoint checks| Hub["WebSocket hub"]
-    History --> Hub
-    History --> Live
-    Hub --> Live
-  end
-
-  subgraph Auth["Backend auth"]
-    Routes["index.ts · createAuthHandler"] --> Provider["provider.ts"]
-    Provider -->|"/auth/v1/signup, /token, /user"| SupaAuth["Supabase Auth"]
-    Routes --> Profiles["profiles.ts"]
-    Profiles -->|"auth.sessions, auth.users"| DB
-    Profiles -->|"public.users"| DB
-    Guards["requireAuth / requireAdmin"] --> Provider
-    Guards --> Profiles
-  end
-
-  subgraph Web["Web match centre"]
-    Fixtures["/demo · Deterministic fixtures"] --> Transport["MatchTransport"]
-    Live["/ · HTTP and WebSocket client"] --> Transport
-    Transport --> Connection["Connection controller"]
-    Connection --> Reducer["Scoreboard reducer and applied cursor"]
-    Reducer --> View["Scorecard and delivery feed"]
-  end
+---
+config:
+  flowchart:
+    nodeSpacing: 26
+    rankSpacing: 29
+    curve: linear
+    padding: 11
+---
+flowchart TD
+    S["Simulator · 2.7 s target"] --> D["Generate and score a delivery"]
+    D --> P[("Commit to Postgres or local JSON")]
+    P --> H["HTTP snapshot"]
+    P --> W["WebSocket replay and live feed"]
+    H --> L["Live match"]
+    W --> L
+    L --> R["Scoreboard reducer"]
+    F["Demo fixtures"] --> R
+    R --> V["Scorecard and delivery feed"]
+    classDef source fill:#182a3a,stroke:#5893c4,color:#e3f2ff
+    classDef storage fill:#163632,stroke:#52b9a0,color:#dcfff4
+    classDef view fill:#1e293b,stroke:#8ca5c4,color:#f3f6ff
+    class S,D source
+    class P storage
+    class H,W,L,F,R,V view
 ```
+
+<details>
+<summary>Detailed data flow and authentication</summary>
+
+Blue outlines show the cricket domain, teal the backend, purple authentication and gray the web client.
+
+```mermaid
+---
+config:
+  flowchart:
+    nodeSpacing: 26
+    rankSpacing: 40
+    curve: basis
+    padding: 8
+    wrappingWidth: 225
+---
+flowchart TD
+Timer["Simulator · 2.7 s target"] --> Generator["Weighted proposal<br/>generator"]
+Weights["Caller-supplied<br/>weights and RNG"] --> Generator
+Generator --> Scorer["Pure scoring transition"]
+State["Current match state"] --> Scorer
+Config["Original match config"] --> Scorer
+Scorer --> Facts["Canonical credit,<br/>next state and<br/>closure facts"]
+Facts --> Store["Store.commitBall"]
+Store --> DB[("Supabase Postgres")]
+Store --> Files["Local JSON files"]
+DB --> Credits["Stored credits<br/>for one cycle"]
+Files --> Credits
+Credits --> Replay["Replay and verify state"]
+Config --> Replay
+Store --> History["HTTP history and<br/>WebSocket replay"]
+Store -->|After persistence and checkpoint checks| Hub["WebSocket hub"]
+History --> Hub
+History --> Live["/ · HTTP and<br/>WebSocket client"]
+Hub --> Live
+Live --> Transport["MatchTransport"]
+Fixtures["/demo · Deterministic<br/>fixtures"] --> Transport
+Transport --> Connection["Connection controller"]
+Connection --> Reducer["Scoreboard reducer<br/>and applied cursor"]
+Reducer --> View["Scorecard and<br/>delivery feed"]
+Routes["index.ts<br/>createAuthHandler"] --> Provider["provider.ts"]
+Provider -->|"/auth/v1/signup, /token, /user"| SupaAuth["Supabase Auth"]
+Routes --> Profiles["profiles.ts"]
+Profiles -->|"auth.sessions, auth.users"| DB
+Profiles -->|"public.users"| DB
+Guards["requireAuth /<br/>requireAdmin"] --> Provider
+Guards --> Profiles
+classDef domain fill:#101c29,stroke:#69b2ff,color:#e3f2ff
+classDef auth fill:#211b30,stroke:#c3a3ff,color:#f1e5ff
+classDef backend fill:#102524,stroke:#53bba6,color:#dcfff4
+classDef web fill:#1b2330,stroke:#9baec6,color:#f3f6ff
+class Config,State,Generator,Weights,Scorer,Facts,Credits,Replay domain
+class Routes,Profiles,Provider,Guards,SupaAuth auth
+class Timer,Store,DB,Files,History,Hub backend
+class Fixtures,Live,Transport,Connection,Reducer,View web
+```
+
+</details>
 
 The scorer validates a proposal against the current match. Accepted deliveries return a canonical credit, immutable next state, and any over, innings, or match closure facts. A credit keeps the original striker and bowler attribution even when the active participants change. Replay starts from the original match configuration and applies canonical credits, so a change in weights or randomness cannot rewrite history.
 
