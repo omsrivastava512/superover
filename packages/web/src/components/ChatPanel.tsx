@@ -101,9 +101,7 @@ function deliveryLabel(ball: BallRow) {
 }
 
 function authorColor(author: string) {
-  const colors = document.documentElement.dataset.theme === 'light'
-    ? ['#08716b', '#99451c', '#6341a0', '#235da1', '#9b315c']
-    : ['#62d7ca', '#ffb57a', '#c6a7ff', '#8fc8ff', '#ff9fbf'];
+  const colors = ['#62d7ca', '#ffb57a', '#c6a7ff', '#8fc8ff', '#ff9fbf'];
   const index = Array.from(author).reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) % colors.length, 0);
   return colors[index];
 }

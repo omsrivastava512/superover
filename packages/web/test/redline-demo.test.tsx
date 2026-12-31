@@ -16,13 +16,13 @@ describe('Fixture broadcast demo', () => {
     const impact = screen.getByRole('region', { name: 'Last delivery' });
 
     const variants = [
-      ['Boundary skid', 'skid', 'Four.'],
-      ['Shallow bounce', 'shallow', 'Four.'],
-      ['Late bounce', 'late', 'Four.'],
-      ['Flat diagonal', 'flat', 'Six.'],
-      ['Southeast loft', 'southeast', 'Six.'],
-      ['Out of the park', 'out', 'Six.'],
-      ['Northeast loft', 'northeast', 'Six.'],
+      ['Boundary skid', 'skid', 'Four'],
+      ['Shallow bounce', 'shallow', 'Four'],
+      ['Late bounce', 'late', 'Four'],
+      ['Flat diagonal', 'flat', 'Six'],
+      ['Southeast loft', 'southeast', 'Six'],
+      ['Out of the park', 'out', 'Six'],
+      ['Northeast loft', 'northeast', 'Six'],
     ];
     for (const [label, variant, outcome] of variants) {
       fireEvent.click(within(screen.getByRole('group', { name: 'Boundary motion previews' })).getByRole('button', { name: label! }));
@@ -54,7 +54,7 @@ describe('Fixture broadcast demo', () => {
     for (let ball = 0; ball < 25; ball += 1) fireEvent.click(next);
     expect(await screen.findByTestId('target-value')).toHaveTextContent(String(DEMO_CHASE_TARGET));
     expect(screen.getByTestId('score-value')).toHaveTextContent('1/0');
-    expect(screen.queryByTestId('balls-remaining-value')).toBeNull();
+    expect(screen.getByTestId('balls-remaining-value')).toHaveTextContent('29');
     expect(screen.getByRole('region', { name: 'Scoreboard' })).toHaveTextContent('off 29 balls.');
     for (let ball = 0; ball < 15; ball += 1) fireEvent.click(next);
     expect(screen.getByRole('region', { name: 'Scoreboard' })).toHaveTextContent('Bengaluru won the chase.');

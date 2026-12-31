@@ -93,8 +93,8 @@ function isBallFrame(value: unknown): value is BallFrame {
 
 /**
  * Derives a `MatchSnapshot` for the scoreboard reducer from the brief's
- * `GET /api/matches/:id/balls?since=0` response without inventing a snapshot
- * endpoint.
+ * `GET /api/matches/:id/balls?cycle=current` response. Both innings of the
+ * current cycle are required to reconstruct the chase target.
  *
  * When persisted history spans multiple innings or match loops (D05 monotonic
  * persistent seq), each innings starts with an over-0 marker (`0.1` or `0.0`).
@@ -165,6 +165,16 @@ export function deriveSnapshotFromBalls(
     }
   }
 
+  const previousInningsBalls: BallRow[] = [];
+  if (innings === 2) {
+    for (let i = inningsStartIndex - 1; i >= 0; i--) {
+      const ball = ordered[i]!;
+      if (ball.inningsNumber === 2 || ball.seq !== ordered[i + 1]!.seq - 1) break;
+      previousInningsBalls.push(toBallRow(ball));
+      if (ball.overLabel === '0.0' || ball.overLabel === '0.1') break;
+    }
+    previousInningsBalls.reverse();
+  }
   const chatBalls = currentInningsBalls.map(toBallRow);
   return {
     matchId,
@@ -175,6 +185,7 @@ export function deriveSnapshotFromBalls(
     legalBalls,
     lastSeq,
     balls: chatBalls.slice(-MAX_SNAPSHOT_BALLS),
+    previousInningsBalls,
     chatBalls,
   };
 }
@@ -204,7 +215,7 @@ export interface LiveTransportOptions {
 
 /**
  * Live `MatchTransport` backed by the real SuperOver backend:
- * - `fetchSnapshot()` -> `GET /api/matches/:id/balls?since=0`
+ * - `fetchSnapshot()` -> `GET /api/matches/:id/balls?cycle=current`
  * - `connectSocket()` -> `WS /ws?matchId=:id&since=<cursor>`
  *
  * Uses browser/Node native `fetch` and `WebSocket` (zero new web dependencies).
@@ -220,7 +231,7 @@ export function createLiveTransport(
 
   return {
     async fetchSnapshot(): Promise<MatchSnapshot> {
-      const url = `${apiBaseUrl}/api/matches/${encodeURIComponent(matchId)}/balls?since=0`;
+      const url = `${apiBaseUrl}/api/matches/${encodeURIComponent(matchId)}/balls?cycle=current`;
       const response = await fetchFn(url);
       if (!response.ok) {
         throw new Error(`Failed to fetch balls (${response.status})`);

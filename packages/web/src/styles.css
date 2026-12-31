@@ -1,7 +1,7 @@
 /* =========================================================
    REDLINE DESIGN TOKEN SYSTEM - Pass 1
    Three-layer architecture:
-     L1 Primitives  - locked palette values (Redline dark + light)
+     L1 Primitives  - locked palette values (Redline dark)
      L2 Semantics   - meaning-bearing custom properties
      L3 Components  - component-scoped tokens (maps L2 → L1)
    ========================================================= */
@@ -67,56 +67,6 @@
   --p-radius-pill:   999px;
 }
 
-/* Light theme primitives - derived from dark Redline */
-:root[data-theme='light'] {
-  color-scheme: light;
-
-  /* Canvas / surfaces - invert surface relative to canvas */
-  --p-canvas:        #F0F0F2;
-  --p-surface:       #FFFFFF;
-  --p-surface-mid:   #E8E8EC;
-  --p-surface-raised:#F4F4F6;
-  --p-border:        #D4D4D8;
-  --p-border-strong: #B0B0B8;
-
-  /* Ink - invert against surfaces */
-  --p-ink-primary:   #141416;
-  --p-ink-secondary: #52525B;
-  --p-ink-muted:     #5A5A64;
-
-  /* Brand - same hues, slight lightness shift for contrast */
-  --p-ball-red:      #7A1A2E;
-  --p-brand:         #C52D48;
-  --p-brand-hover:   #a8233c;
-  --p-brand-light:   #d43550;
-
-  /* State */
-  --p-success:       #1a7a45;
-  --p-success-bg:    #d6f0e3;
-  --p-success-border:#8ec9b3;
-  --p-success-ink:   #145530;
-  --p-warning:       #8a5e10;
-  --p-warning-bg:    #fdf3db;
-  --p-warning-border:#d4b96a;
-  --p-warning-ink:   #5c3d08;
-  --p-danger:        #c52232;
-  --p-danger-bg:     #fde8ea;
-  --p-danger-border:#e8a0a5;
-  --p-danger-ink:    #8b141c;
-
-  /* Focus */
-  --p-focus:         #b42333;
-
-  /* Shadows */
-  --p-shadow-card:   0 1px 2px rgba(0, 0, 0, 0.04);
-
-  /* Radii - shared (theme-agnostic) */
-  --p-radius-xs:     4px;
-  --p-radius-sm:     6px;
-  --p-radius-md:     8px;
-  --p-radius-lg:     12px;
-  --p-radius-pill:   999px;
-}
 
 /* ─── L2 SEMANTIC TOKENS ────────────────────────────── */
 
@@ -219,80 +169,11 @@
   --btn-disabled-bg:    var(--canvas);
 }
 
-/* Light-mode semantic layer */
-:root[data-theme='light'] {
-  --canvas:            var(--p-canvas);
-  --surface:           var(--p-surface);
-  --surface-mid:       var(--p-surface-mid);
-  --surface-raised:    var(--p-surface-raised);
-
-  --border:            var(--p-border);
-  --border-strong:     var(--p-border-strong);
-
-  --ink-primary:       var(--p-ink-primary);
-  --ink-secondary:     var(--p-ink-secondary);
-  --ink-muted:         var(--p-ink-muted);
-
-  --brand-ball:        var(--p-ball-red);
-  --brand:             var(--p-brand);
-  --brand-hover:       var(--p-brand-hover);
-  --brand-light:       var(--p-brand-light);
-
-  --success:           var(--p-success);
-  --success-bg:        var(--p-success-bg);
-  --success-border:    var(--p-success-border);
-  --success-ink:       var(--p-success-ink);
-  --warning:           var(--p-warning);
-  --warning-bg:        var(--p-warning-bg);
-  --warning-border:    var(--p-warning-border);
-  --warning-ink:       var(--p-warning-ink);
-  --danger:            var(--p-danger);
-  --danger-bg:         var(--p-danger-bg);
-  --danger-border:     var(--p-danger-border);
-  --danger-ink:        var(--p-danger-ink);
-
-  --bg-subtle:         var(--surface-mid);
-  --border-subtle:     var(--border);
-  --focus-ring:        var(--p-focus);
-  --on-accent-solid:   #FFFFFF;
-  --input-invalid-bg:  var(--danger-bg);
-
-  /* Compatibility aliases for legacy Pavilion token consumers */
-  --bg:                var(--canvas);
-  --paper:             var(--surface);
-  --wash:              var(--surface-mid);
-  --hover:             var(--surface-raised);
-  --line:              var(--border);
-  --ink:               var(--ink-primary);
-  --soft:              var(--ink-secondary);
-  --muted:             var(--ink-muted);
-  --amber:             var(--warning-ink);
-  --amber-bg:          var(--warning-bg);
-  --amber-border:      var(--warning-border);
-  --rose:              var(--danger-ink);
-  --rose-bg:           var(--danger-bg);
-  --rose-border:       var(--danger-border);
-  --green:             var(--success-ink);
-  --green-bg:          var(--success-bg);
-  --green-border:      var(--success-border);
-  --brand-mark:        var(--surface);
-
-  --accent-emerald-tint:    var(--success-bg);
-  --accent-emerald-border:  var(--success-border);
-  --accent-emerald-ink:     var(--success-ink);
-  --accent-crimson-tint:    var(--danger-bg);
-  --accent-crimson-border:  var(--danger-border);
-  --accent-crimson-ink:     var(--danger-ink);
-
-  --skeleton-bg:        var(--surface-mid);
-  --skeleton-highlight: #F6F6F8;
-  --btn-disabled-bg:    var(--canvas);
-}
 
 /* ─── L3 COMPONENT TOKENS ───────────────────────────── */
 
 :root {
-  /* Scoreboard (light-on-crimson in both themes) */
+  /* Scoreboard (light-on-crimson) */
   --scoreboard-bg:               var(--brand-ball);
   --scoreboard-text:             #F6F4F2;
   --scoreboard-muted:            #EADDE0;
@@ -304,7 +185,7 @@
   --scoreboard-skeleton-1:       #2a1520;
   --scoreboard-skeleton-2:       #401a28;
 
-  /* Compact score bar (light-on-crimson in both themes) */
+  /* Compact score bar (light-on-crimson) */
   --compact-bar-bg:              var(--brand-ball);
   --compact-bar-text:            #F6F4F2;
 
@@ -343,17 +224,6 @@
   --conn-hero-reconnecting-dot:  #FFE08A;
   --conn-hero-disconnected-text: #FFD6DC;
   --conn-hero-disconnected-dot:  #FFD6DC;
-}
-
-:root[data-theme='light'] {
-  /* Nav signal light override */
-  --nav-signal-color:            var(--brand-ball);
-
-  /* Event token light overrides */
-  --event-token-bg:              var(--surface-mid);
-
-  /* Connection badge - light on canvas */
-  --conn-bg:                     var(--surface);
 }
 
 /* ─── BASE ELEMENTS ─────────────────────────────────── */
@@ -487,7 +357,8 @@ input {
   white-space: nowrap;
 }
 
-.session-control .session-control__btn {
+.session-control .session-control__btn,
+.mast__controls .route-switch {
   min-height: 44px;
   padding: 0 8px;
   font-size: 15px;
@@ -497,23 +368,14 @@ input {
   color: var(--ink-primary);
 }
 
-.session-control .session-control__btn:hover:not(:disabled) {
+.session-control .session-control__btn:hover:not(:disabled),
+.mast__controls .route-switch:hover {
   background-color: var(--surface-mid);
 }
 
-.mast__controls .theme-toggle {
-  width: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background-color: transparent;
-  color: var(--ink-primary);
-  white-space: nowrap;
-}
-
-.mast__controls .theme-toggle:hover {
-  background-color: var(--surface-mid);
+.mast__controls .route-switch {
+  min-width: 44px;
+  text-decoration: none;
 }
 
 /* ─── SCOREBOARD (Hero) ─────────────────────────────── */
@@ -944,91 +806,6 @@ input {
   min-width: 0;
 }
 
-/* ─── LATEST DELIVERY STRIP ─────────────────────────── */
-
-.latest {
-  background-color: var(--surface-mid);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  padding: 14px 20px 16px;
-  margin-bottom: 16px;
-  min-width: 0;
-}
-
-.latest__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.latest__title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 750;
-  color: var(--ink-primary);
-}
-
-.latest__over {
-  color: var(--ink-secondary);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.latest__event {
-  margin-top: 11px;
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  min-width: 0;
-}
-
-.latest__delta {
-  font: 700 64px/1 var(--font-display);
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  min-width: 1.2ch;
-  color: var(--ink-primary);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.latest__delta--extra {
-  color: var(--warning-ink);
-}
-
-.latest__delta--wicket,
-.latest__delta.neg {
-  color: var(--danger-ink);
-}
-
-.latest__delta--boundary {
-  color: var(--ink-primary);
-}
-
-.latest__copy {
-  min-width: 0;
-}
-
-.latest__label {
-  display: block;
-  font: 750 17px/1.2 var(--font-ui);
-  color: var(--ink-primary);
-  overflow-wrap: anywhere;
-}
-
-.latest__commentary {
-  margin: 2px 0 0;
-  color: var(--ink-secondary);
-  font-size: 14px;
-  max-width: 56ch;
-  overflow-wrap: anywhere;
-}
-
-.latest__commentary-ai {
-  color: var(--ink-primary);
-}
-
 /* ─── EVENT TOKEN ───────────────────────────────────── */
 
 .event-token {
@@ -1043,10 +820,6 @@ input {
   font: 650 15px/1 var(--font-display);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
-}
-
-:root[data-theme='light'] .event-token {
-  background-color: var(--surface-mid);
 }
 
 .event-token--extra {
@@ -1064,12 +837,6 @@ input {
   color: var(--event-token-boundary);
 }
 
-.latest .event-token {
-  width: 47px;
-  height: 42px;
-  font-size: 20px;
-}
-
 /* ─── LEDGER (Scorebook) ────────────────────────────── */
 
 .ledger {
@@ -1078,6 +845,17 @@ input {
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   overflow: hidden;
+}
+
+.ledger .match-centre-tabs {
+  border-bottom: 1px solid var(--border);
+}
+
+.ledger .match-centre-tab:disabled {
+  opacity: 0.5;
+  cursor: default;
+  background-color: transparent;
+  color: var(--ink-secondary);
 }
 
 .ledger__head {
@@ -1764,7 +1542,7 @@ input {
   }
 
   .session-control__btn,
-  .theme-toggle {
+  .route-switch {
     padding-inline: 10px;
     font-size: 13px;
   }
@@ -1873,37 +1651,8 @@ input {
     margin-top: 4px;
   }
 
-  .latest {
-    margin-bottom: 12px;
-    padding: 11px 13px 13px;
-  }
-
-  .latest__title,
   .ledger__title {
     font-size: 15px;
-  }
-
-  .latest__event {
-    margin-top: 8px;
-    gap: 10px;
-  }
-
-  .latest .event-token {
-    width: 38px;
-    height: 34px;
-    font-size: 16px;
-  }
-
-  .latest__delta {
-    font-size: 48px;
-  }
-
-  .latest__label {
-    font-size: 15px;
-  }
-
-  .latest__commentary {
-    font-size: 13px;
   }
 
   .ledger__head {

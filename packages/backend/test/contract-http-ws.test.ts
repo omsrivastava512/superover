@@ -219,6 +219,131 @@ describe('HTTP contract (brief, DLOG-007, DLOG-009, DLOG-010, DLOG-014, I08)', (
     expect((await fetch(`${server.baseUrl}/api/health`)).status).toBe(200);
   });
 
+  it('returns only the active cycle without changing full history or replay across rollover', async () => {
+    const clock = makeManualClock();
+    const server = await createBackendServer({
+      dataDir: makeTempDir(),
+      port: 0,
+      rng: seededRng(101),
+      clock,
+      autoSchedule: false,
+      tickIntervalMs: 2700,
+    });
+    runningServers.push(server);
+    const url = `${server.baseUrl}/api/matches/demo/balls`;
+    const read = async (query = ''): Promise<BallFrame[]> => {
+      const response = await fetch(url + query);
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { balls: BallFrame[] }).balls;
+    };
+    const step = async () => {
+      clock.nowMs += 2700;
+      await server.simulator.step();
+    };
+
+    expect(await read('?cycle=current')).toEqual([]);
+    for (let i = 0; i < 200 && !server.store.getActiveCycle('demo')?.completed; i++) {
+      await step();
+    }
+    const terminal = server.store.getActiveCycle('demo')!;
+    expect(terminal.completed).toBe(true);
+    const terminalBalls = await read('?cycle=current');
+    const lastSeq = terminalBalls.at(-1)!.seq;
+    expect(terminalBalls).toEqual(await read('?since=0'));
+
+    // A delivery can commit between the bootstrap HTTP response and socket open.
+    await step();
+    expect(server.store.getActiveCycle('demo')!.matchCycle).toBe(terminal.matchCycle + 1);
+    const readHistorySpy = vi.spyOn(server.store, 'getBallsSince');
+    const current = await read('?cycle=current');
+    expect(readHistorySpy).not.toHaveBeenCalled();
+    readHistorySpy.mockRestore();
+    expect(current.map((ball) => ball.seq)).toEqual([lastSeq + 1]);
+    expect(current[0]!.inningsNumber).toBe(1);
+    expect(await read()).toEqual([...terminalBalls, ...current]);
+    expect(await read('?since=0')).toEqual([...terminalBalls, ...current]);
+    expect(await read(`?since=${lastSeq}`)).toEqual(current);
+
+    const client = await connectNativeWs(`${server.wsUrl}?matchId=demo&since=${lastSeq}`);
+    try {
+      await client.waitForCount(1);
+      await step();
+      await client.waitForCount(2);
+      expect(client.frames.map((ball) => ball.seq)).toEqual([lastSeq + 1, lastSeq + 2]);
+      expect(client.frames).toEqual(await read('?cycle=current'));
+    } finally {
+      client.close();
+    }
+
+    for (const query of ['?cycle=previous', '?cycle=', '?cycle=current&since=0', '?cycle=current&cycle=current']) {
+      expect((await fetch(url + query)).status).toBe(400);
+    }
+    expect((await fetch(`${server.baseUrl}/api/matches/nope/balls?cycle=current`)).status).toBe(404);
+    server.store.setAvailableForTest(false);
+    expect((await fetch(url + '?cycle=current')).status).toBe(503);
+  });
+
+  it('rejects inconsistent current-cycle cache reads during recovery and accepts a consistent retry', async () => {
+    const server = await createBackendServer({
+      dataDir: makeTempDir(),
+      port: 0,
+      rng: seededRng(101),
+      clock: makeManualClock(),
+      autoSchedule: false,
+      tickIntervalMs: 2700,
+    });
+    runningServers.push(server);
+    const url = `${server.baseUrl}/api/matches/demo/balls?cycle=current`;
+    const assertUnavailable = async () => {
+      const response = await fetch(url);
+      expect(response.status).toBe(503);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.json()).toEqual({ error: 'Store unavailable' });
+    };
+
+    await server.simulator.step();
+    await server.simulator.step();
+    const active = server.store.getActiveCycle('demo')!;
+    const balls = server.store.getBallsForCycle('demo', active.matchCycle);
+    const head = server.store.getWatermark();
+    expect(balls).toHaveLength(2);
+
+    // Restore has published the new head but not the matching delivery cache.
+    const watermark = vi.spyOn(server.store, 'getWatermark').mockReturnValueOnce(head + 1);
+    try {
+      await assertUnavailable();
+    } finally {
+      watermark.mockRestore();
+    }
+
+    // Restore has published deliveries for a new cycle but not its state.
+    const cycleRead = vi.spyOn(server.store, 'getBallsForCycle');
+    try {
+      cycleRead.mockReturnValueOnce(balls.map((entry) => ({ ...entry, matchCycle: active.matchCycle + 1 })));
+      await assertUnavailable();
+      cycleRead.mockReturnValueOnce([]);
+      await assertUnavailable();
+      cycleRead.mockReturnValueOnce([balls[0]!, { ...balls[1]!, frame: { ...balls[1]!.frame, seq: head + 1 } }]);
+      await assertUnavailable();
+      cycleRead.mockReturnValueOnce([{ ...balls[0]!, seq: head - 2, frame: { ...balls[0]!.frame, seq: head - 2 } }, balls[1]!]);
+      await assertUnavailable();
+    } finally {
+      cycleRead.mockRestore();
+    }
+
+    const activeRead = vi.spyOn(server.store, 'getActiveCycle').mockReturnValueOnce(null);
+    try {
+      await assertUnavailable();
+    } finally {
+      activeRead.mockRestore();
+    }
+
+    const recovered = await fetch(url);
+    expect(recovered.status).toBe(200);
+    expect(recovered.headers.get('cache-control')).toBe('no-store');
+    expect(await recovered.json()).toEqual({ balls: balls.map((entry) => entry.frame) });
+  });
+
   it('supports bodyless HEAD health checks with GET-equivalent status and route scope', async () => {
     const clock = makeManualClock(10_000);
     const server = await createBackendServer({

@@ -275,7 +275,10 @@ async function handleM4Routes(
  * - `GET /api/health` → exactly `{"status":"ok"}` (200) or 503 when unhealthy (I08)
  * - `HEAD /api/health` → same health status as GET, without a response body
  * - `GET /api/matches` → `{"matches":[{"id":"demo"}]}` (DLOG-007)
- * - `GET /api/matches/:id/balls?since=<seq>` → `{"balls":[...]}` exclusive ascending
+ *
+ * - `GET /api/matches/:id/balls?since=<seq>` → `{"balls":[...]}` exclusive ascending (omitted since defaults to 0)
+ * - `GET /api/matches/:id/balls?cycle=current` → same envelope, active cycle only, both innings
+ *
  * - M4: `POST /api/matches/:id/predictions`,
  *   `GET /api/matches/:id/predictions/current`, `GET /api/matches/:id/leaderboard`
  *
@@ -340,6 +343,16 @@ export function createHttpHandler(options: HttpHandlerOptions) {
         return;
       }
 
+      const cycle = url.searchParams.get('cycle');
+      if (cycle !== null && (cycle !== 'current' || url.searchParams.getAll('cycle').length !== 1)) {
+        sendJson(res, 400, '{"error":"Invalid cycle selector"}');
+        return;
+      }
+      if (cycle !== null && url.searchParams.has('since')) {
+        sendJson(res, 400, '{"error":"Cannot combine cycle and since"}');
+        return;
+      }
+
       const since = parseSinceQuery(url.searchParams.get('since'));
       if (since === null) {
         sendJson(res, 400, '{"error":"Invalid since cursor"}');
@@ -348,6 +361,29 @@ export function createHttpHandler(options: HttpHandlerOptions) {
 
       try {
         if (!options.store.isAvailable()) throw new Error('Store unavailable');
+        if (cycle === 'current') {
+          // Capture the active cycle and its committed deliveries without awaiting.
+          // Both stores expose a synchronous cycle read; no lifetime history replay.
+          res.setHeader('Cache-Control', 'no-store');
+          const head = options.store.getWatermark();
+          const active = options.store.getActiveCycle(matchId);
+          const balls = active === null ? [] : options.store.getBallsForCycle(matchId, active.matchCycle);
+          // PostgreSQL restore can update the watermark and cycle cache across awaits.
+          // Never bootstrap from an incomplete or mixed generation of that cache.
+          if (head === 0 ? balls.length !== 0 : balls.at(-1)?.seq !== head) {
+            throw new Error('Inconsistent current cycle watermark');
+          }
+          if (balls.some((entry, index) =>
+            entry.matchCycle !== active?.matchCycle ||
+            entry.credit.matchId !== matchId ||
+            entry.frame.seq !== entry.seq ||
+            (index > 0 && entry.seq !== balls[index - 1]!.seq + 1)
+          )) {
+            throw new Error('Inconsistent current cycle deliveries');
+          }
+          sendJson(res, 200, JSON.stringify({ balls: balls.map((entry) => entry.frame) }));
+          return;
+        }
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         let prefix = '{"balls":[';
         const abort = new AbortController();

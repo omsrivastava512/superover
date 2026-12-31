@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { ImpactDelivery } from './components/ImpactDelivery';
 import { Scoreboard } from './components/Scoreboard';
 import { initialScoreboardState } from './reducer';
-import type { RouteMatch } from './router';
+import { navigateToRoute, type RouteMatch } from './router';
 import { LiveSurface } from './live/LiveSurface';
 import './styles/redline.css';
 
@@ -57,7 +57,7 @@ export class DemoErrorBoundary extends Component<
           <button type="button" onClick={() => window.location.reload()}>
             Reload demo
           </button>
-          <p><a href="/">Return to live match</a></p>
+          <p><a href="/" onClick={navigateToRoute}>Return to live match</a></p>
         </main>
       );
     }
