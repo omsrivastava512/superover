@@ -47,35 +47,35 @@ config:
     wrappingWidth: 225
 ---
 flowchart TD
-Timer["Simulator · 2.7 s target"] --> Generator["Weighted proposal generator"]
-Weights["Caller-supplied weights and RNG"] --> Generator
+Timer["Simulator · 2.7 s target"] --> Generator["Weighted proposal<br/>generator"]
+Weights["Caller-supplied<br/>weights and RNG"] --> Generator
 Generator --> Scorer["Pure scoring transition"]
 State["Current match state"] --> Scorer
 Config["Original match config"] --> Scorer
-Scorer --> Facts["Canonical credit, next state and closure facts"]
+Scorer --> Facts["Canonical credit,<br/>next state and<br/>closure facts"]
 Facts --> Store["Store.commitBall"]
 Store --> DB[("Supabase Postgres")]
 Store --> Files["Local JSON files"]
-DB --> Credits["Stored credits for one cycle"]
+DB --> Credits["Stored credits<br/>for one cycle"]
 Files --> Credits
 Credits --> Replay["Replay and verify state"]
 Config --> Replay
-Store --> History["HTTP history and WebSocket replay"]
+Store --> History["HTTP history and<br/>WebSocket replay"]
 Store -->|After persistence and checkpoint checks| Hub["WebSocket hub"]
 History --> Hub
-History --> Live["/ · HTTP and WebSocket client"]
+History --> Live["/ · HTTP and<br/>WebSocket client"]
 Hub --> Live
 Live --> Transport["MatchTransport"]
-Fixtures["/demo · Deterministic fixtures"] --> Transport
+Fixtures["/demo · Deterministic<br/>fixtures"] --> Transport
 Transport --> Connection["Connection controller"]
-Connection --> Reducer["Scoreboard reducer and applied cursor"]
-Reducer --> View["Scorecard and delivery feed"]
-Routes["index.ts · createAuthHandler"] --> Provider["provider.ts"]
+Connection --> Reducer["Scoreboard reducer<br/>and applied cursor"]
+Reducer --> View["Scorecard and<br/>delivery feed"]
+Routes["index.ts<br/>createAuthHandler"] --> Provider["provider.ts"]
 Provider -->|"/auth/v1/signup, /token, /user"| SupaAuth["Supabase Auth"]
 Routes --> Profiles["profiles.ts"]
 Profiles -->|"auth.sessions, auth.users"| DB
 Profiles -->|"public.users"| DB
-Guards["requireAuth / requireAdmin"] --> Provider
+Guards["requireAuth /<br/>requireAdmin"] --> Provider
 Guards --> Profiles
 classDef domain fill:#101c29,stroke:#69b2ff,color:#e3f2ff
 classDef auth fill:#211b30,stroke:#c3a3ff,color:#f1e5ff
