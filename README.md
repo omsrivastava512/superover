@@ -124,7 +124,7 @@ npm test
 
 The suite checks HTTP contracts, ordered replay, JSON restart recovery, two-client reconnect, local fan-out to 50 clients and delivery cadence. The binary test inherits the process environment. Run it with `DATABASE_URL` unset and outside production mode to use temporary local files.
 
-[PR #16](https://github.com/omsrivastava512/superover/pull/16) reports 14 passing backend tests at `93e4a42` and a separate in-memory PGlite exercise covering rollback, restart and replay. The later `e678868` revision adds HEAD health coverage. The reported Render startup at `93e4a42` reached PostgreSQL and failed authentication (`28P01`). Hosted startup, continuous delivery, replay and the 50-client latency target still need verification.
+Hosted startup, continuous delivery, replay and the 50-client latency target still need verification.
 
 ## Feature status
 
