@@ -23,11 +23,11 @@ For a local run, leave `DATABASE_URL` unset and use the default development envi
 | `DATA_DIR` | Local JSON store directory. Defaults to `packages/backend/data/`. |
 | `DATABASE_URL` | Server-only PostgreSQL URI. Setting it selects Postgres. Render and `NODE_ENV=production` require it. |
 | `DATABASE_CA_PEM` | Public Supabase root CA in PEM format for pooler TLS verification. |
-| `SUPABASE_URL` | Supabase project URL used for `/auth/v1/*` calls. With `SUPABASE_PUBLISHABLE_KEY`, enables backend auth. |
+| `SUPABASE_URL` | Supabase project URL used for `/auth/v1/*` calls. |
 | `SUPABASE_PUBLISHABLE_KEY` | Supabase publishable API key sent with Auth requests. |
 | `FRONTEND_ORIGIN` | Exact browser origin without a trailing slash, added to the allowed CORS origins. |
 
-The server reads process environment variables. [The backend environment example](packages/backend/.env.example) lists the Render settings. Keep database credentials out of Vite variables. Auth is enabled only when both `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` are set; missing auth settings return 503 on auth routes while public reads stay available. The backend does not return refresh tokens, so a client logs in again after the access token expires.
+The server reads process environment variables. [The backend environment example](packages/backend/.env.example) lists the Render settings. Keep database credentials out of Vite variables. Live authentication requires the PostgreSQL store, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. Without them, auth routes return 503 and public reads stay available. The backend does not return refresh tokens, so a client logs in again after the access token expires.
 
 **Web app**
 
@@ -37,13 +37,13 @@ npm ci
 npm run dev
 ```
 
-Open `/` at the URL printed by Vite to watch the live match as a guest. Open `/demo` to use deterministic browser fixtures without a backend. In development, `VITE_API_BASE_URL` defaults to `http://localhost:5198` and `VITE_MATCH_ID` defaults to `demo`. If localhost resolves to IPv6, set `VITE_API_BASE_URL=http://127.0.0.1:5198` before starting Vite.
+Open `/` at the URL printed by Vite to watch the live match as a guest. The live page loads the current match cycle with `?cycle=current` and uses the backend for signup and login. Choose **Demo** to open `/demo` and try deterministic browser fixtures without a backend. In development, `VITE_API_BASE_URL` defaults to `http://localhost:5198` and `VITE_MATCH_ID` defaults to `demo`. If localhost resolves to IPv6, set `VITE_API_BASE_URL=http://127.0.0.1:5198` before starting Vite.
 
 Production builds default to the page origin. A same-origin proxy must forward both `/api/` requests and `/ws` upgrades. The included Vercel rewrites serve `/demo` only. The backend sets CORS headers for `FRONTEND_ORIGIN` and localhost or loopback origins only. Allowed methods are `GET`, `POST` and `OPTIONS`, and allowed headers are `Content-Type` and `Authorization`.
 
-## Live Demo Credentials
+## Demo fixture logins
 
-Use the following test accounts to access the deployed application and evaluate its role-based functionality.
+Open `/demo` to try the following accounts.
 
 | Role | Email | Password |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ Use the following test accounts to access the deployed application and evaluate 
 
 **Demo test logins**
 
-These accounts exercise browser fixtures at `/demo`. The live UI does not call the backend auth routes yet.
+These accounts exercise browser fixtures at `/demo`. Live sign-in uses Supabase accounts through the backend.
 
 | Fan | Email | Demo password |
 | --- | --- | --- |
@@ -84,11 +84,14 @@ The simulator uses the shared cricket domain and finalized 18-outcome probabilit
 | --- | --- |
 | `GET /api/health` | Returns `{"status":"ok"}` when healthy; HTTP 503 when unhealthy. |
 | `HEAD /api/health` | Returns the same 200 or 503 status without a body. |
-| `GET /api/matches` | Returns the match list, including `demo`. |
-| `GET /api/matches/demo/balls?since=0` | Returns persisted ball frames in ascending sequence order; the cursor is exclusive. |
+| `GET /api/matches` | Returns `{"matches":[{"id":"demo"}]}`. |
+| `GET /api/matches/demo/balls?since=0` | Returns `{"balls":[...]}` with persisted frames after the exclusive cursor in ascending sequence order. |
+| `GET /api/matches/demo/balls?cycle=current` | Returns the same envelope with only the active cycle's deliveries, including both innings when available. The list is empty before the first delivery. |
 | `WS /ws?matchId=demo&since=0` | Replays persisted frames after the cursor, then streams live deliveries. |
 | `POST /api/auth/signup` | Creates a Supabase account and profile; returns 201 with `token` and `user` (`id`, `email`, `name`, `role`). |
 | `POST /api/auth/login` | Verifies credentials and repairs a missing profile; returns 200 with `token` and `user`, or 401 for invalid credentials. |
+
+Ball requests return `{"error":"..."}` with 400 for an invalid match ID, cursor or cycle selector, including a request that combines `cycle` and `since`. An unknown match returns 404 and an unavailable store returns 503.
 
 Auth requests are JSON with a 16 KiB body limit and a five-second provider timeout. Signup requires a name and a password of at least six characters that is not whitespace-only. Each process allows five signup and twenty login attempts per client, and three signup and five login attempts per normalized email, in a 15-minute window; restarts reset the counters. On Render, the client is the first valid `X-Forwarded-For` address; otherwise it is the socket address. `requireAuth` rejects missing, expired or revoked bearer tokens with 401, and `requireAdmin` adds a 403 for non-admins. Downstream routes still need to call these guards.
 
@@ -121,15 +124,15 @@ npm test
 
 The suite checks HTTP contracts, ordered replay, JSON restart recovery, two-client reconnect, local fan-out to 50 clients and delivery cadence. The binary test inherits the process environment. Run it with `DATABASE_URL` unset and outside production mode to use temporary local files.
 
-[PR #16](https://github.com/omsrivastava512/superover/pull/16) reports 14 passing backend tests at `93e4a42` and a separate in-memory PGlite exercise covering rollback, restart and replay. The later `e678868` revision adds HEAD health coverage. The reported Render startup at `93e4a42` reached PostgreSQL and failed authentication (`28P01`). Hosted startup, continuous delivery, replay and the 50-client latency target still need verification.
+Hosted startup, continuous delivery, replay and the 50-client latency target still need verification.
 
 ## Feature status
 
 | Area | Status |
 | --- | --- |
 | Scoring and replay | The pure domain implements five-over innings, weighted delivery proposals, immutable scoring, closure facts, and deterministic replay of credited history. Historical IPL calibration uses a finalized 50/50 blend of opening overs 1–5 and death overs 16–20 (see `data/krikbuzz_5over_probabilities_final.json`). |
-| Scoreboard and reconnect | The live route derives a score from HTTP history and resumes WebSocket delivery from the last applied sequence. A new match can inherit totals if the previous match ended in innings 1. Chase figures are unavailable. |
-| Fan features | Sign-in, predictions, leaderboard, chat, commentary, and Ask the Match use browser fixtures or scripted responses. |
+| Scoreboard and reconnect | Live shows the current over, innings history and delivery animations. In a chase, it derives the target and required run rate from the available innings history. Totals reset at innings and match boundaries. Reconnect resumes from the last applied sequence. |
+| Fan features | Live signup and login use the backend. Live predictions are unavailable. Demo uses fixtures for sign-in, predictions and the leaderboard. Chat and Ask the Match use local UI or fixtures. Demo commentary is scripted. |
 | Backend | HTTP and WebSocket feed, local JSON persistence, Supabase V2 persistence, restart recovery and looping simulator are implemented. |
 | Backend auth | Supabase signup, login, bearer verification and `requireAuth` / `requireAdmin` guards are implemented and offline-verified with a fake provider. Live synthetic signup, role changes and revocation checks are pending. |
 | Remaining integration | Admin simulation, prediction settlement, chat moderation, AI provider integration and deployed verification remain follow-on work. |

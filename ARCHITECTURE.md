@@ -51,25 +51,103 @@ flowchart LR
 
 The scorer validates a proposal against the current match. Accepted deliveries return a canonical credit, immutable next state, and any over, innings, or match closure facts. A credit keeps the original striker and bowler attribution even when the active participants change. Replay starts from the original match configuration and applies canonical credits, so a change in weights or randomness cannot rewrite history.
 
-### From a delivery to a connected fan
+### Simulator tick
 
-1. The [simulator](packages/backend/src/simulator.ts) targets one delivery every 2.7 seconds, counting write time toward the interval. The next tick advances a completed innings or starts a new cycle. Wides and no-balls consume a sequence number but leave the legal-ball count unchanged.
-2. The simulator waits for storage, updates its in-memory state and verifies replay at over, innings and match closures. Coincident closures share one check. A mismatch halts scoring. A crash after commit can interrupt broadcast, but the committed delivery remains available for replay.
-3. The [history reader](packages/backend/src/store.ts) captures the current highest sequence once. It reads every delivery after `since` through that sequence in batches of up to 512, rejecting gaps. The fixed endpoint lets a long replay finish while the simulator continues.
-4. The [WebSocket hub](packages/backend/src/wsHub.ts) registers the socket before reading history. It queues live deliveries during replay, then drains only frames above the last sequence sent. A ball committed during the handoff can appear in both sources, so the hub checks the sequence before sending it again.
-5. The [live route](packages/web/src/live-transport.ts) loads `GET /api/matches/:id/balls?since=0`, derives the current innings score and opens `/ws?matchId=...&since=...` with the last applied sequence. On reconnect it keeps the confirmed score and sends that cursor again. The [reducer](packages/web/src/reducer.ts) ignores duplicates and buffers gaps until the next contiguous frame arrives.
+The [simulator](packages/backend/src/simulator.ts) recovers the active cycle or starts a new one. It targets one delivery every 2.7 seconds, counting processing time toward the interval. Wides and no-balls consume a sequence number but leave the legal-ball count unchanged.
+
+```mermaid
+flowchart TD
+    Tick["Scheduled tick"] --> Sync{"Sync needed?"}
+    Sync -->|Yes| CatchUp["Sync and catch up"]
+    CatchUp --> Ready{"Writer ready?"}
+    Ready -->|No| Retry["Retry in 200 ms"]
+    Ready -->|Yes| Phase
+    Sync -->|No| Phase{"Previous ball"}
+    Phase -->|Match ended| Match["Start a new cycle"]
+    Phase -->|Innings 1 ended| Innings["Advance to the chase"]
+    Phase -->|Neither| Score
+    Match --> Score
+    Innings --> Score
+    Score["Propose, score and format the delivery"] --> Commit["Commit delivery and cycle state"]
+    Commit -->|Writer conflict| Retry
+    Commit -->|Success| Update["Update active cycle"]
+    Update --> Closed{"Closure?"}
+    Closed -->|No| Notify
+    Closed -->|Yes| Verify{"Replay matches?"}
+    Verify -->|No| Halt["Halt scoring"]
+    Verify -->|Yes| Notify["Notify the hub and schedule the next tick"]
+```
+
+Stores that support writer synchronization check the lease before scoring. If another writer advanced the sequence, the simulator refreshes its cycle and forwards missed deliveries even when it must wait for the lease. A writer conflict or unavailable lease triggers a retry. Other tick errors halt the simulator. The simulator verifies replay only when an over, innings or match closes. Coincident closures share one check. A crash after commit can interrupt broadcast, but the committed delivery remains available for replay.
+
+### WebSocket replay and live handoff
+
+The [hub](packages/backend/src/wsHub.ts) registers the socket before the [history reader](packages/backend/src/store.ts) captures the highest committed sequence. The reader sends deliveries after `since` through that fixed endpoint in batches of up to 512 and rejects gaps. The hub queues live frames during replay, then sends only those above the last sequence sent.
+
+In this example the browser last applied ball 40. Ball 42 arrives after registration but before the history read, so it appears in both sources.
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Hub
+    participant Store
+    participant Simulator
+    Browser->>Hub: Reconnect with since=40
+    Hub->>Hub: Register socket and queue live frames
+    Simulator->>Hub: Committed ball 42
+    Hub->>Hub: Queue 42
+    Hub->>Store: Read history after 40
+    Store-->>Hub: Capture upper bound 42
+    Simulator->>Hub: Committed ball 43
+    Hub->>Hub: Queue 43
+    Store-->>Hub: Return balls 41 and 42
+    Hub-->>Browser: Replay 41 and 42
+    Hub->>Hub: Skip queued 42, already sent
+    Hub-->>Browser: Send queued 43
+    Hub->>Hub: Switch to live delivery
+    Simulator->>Hub: Committed ball 44
+    Hub-->>Browser: Send 44 directly
+```
 
 ### Browser behavior
 
-The lazy-loaded `/demo` route runs on deterministic fixtures. Both routes share the match-centre layout. At 900 px and above, predictions appear in a sticky sidebar. At smaller widths, they appear in a tab. Redline tokens support dark and light themes.
+The [live route](packages/web/src/live-transport.ts) loads `GET /api/matches/:id/balls?cycle=current` and derives the score from the active cycle. It opens `/ws?matchId=...&since=...` with the last applied sequence. On reconnect it keeps the confirmed score and sends that cursor again. The [reducer](packages/web/src/reducer.ts) ignores duplicates and buffers gaps until the next contiguous frame arrives.
+
+The **Live** and **Demo** links switch between two dark-themed views. The lazy-loaded `/demo` route runs on deterministic fixtures. Both routes share the match-centre layout. At 900 px and above, predictions appear in a sticky sidebar. At smaller widths, they appear in a tab.
 
 The demo surface owns the fixture controls and passes only the selected previews and scripted outcomes to the shared panels. Demo predictions arm a target on the first click and submit the selected bucket on confirmation. The fixture response either displays the recorded bucket or locks the window with an over-started alert. The flow has no live prediction endpoint or countdown.
 
 BallFeed shows three decorative skeleton rows and a short loading message during the first snapshot request. Empty and retryable error states have their own presentations, and reconnect keeps the last confirmed feed visible.
 
-The live route suppresses scripted commentary. Fan interactions and Ask the Match use local UI or fixtures. Ball frames carry the innings number but lack a chase target. Web tests exercise fixtures and mocked transport.
+The live route shows the current over and innings history and animates new deliveries. It suppresses scripted commentary. Live predictions are unavailable. Chat and Ask the Match use local UI or fixtures. Web tests exercise fixtures and mocked transport.
 
-The HTTP snapshot starts at the latest opening marker (`0.1` for a legal delivery or `0.0` for a wide or no-ball). The live reducer resets innings totals when the innings number changes or an opening marker arrives, including when consecutive cycles share innings number 1. The global delivery cursor continues across the reset.
+Ball frames carry the innings number without a chase target. When the browser has the complete first innings, it adds one to that total to derive the target and uses the remaining runs and legal balls to calculate the required rate. The reducer resets innings totals when the innings number changes or an opening marker arrives (`0.1` for a legal delivery or `0.0` for a wide or no-ball). This also handles consecutive cycles that start in innings 1. The global delivery cursor continues across the reset.
+
+### Applying a delivery in the browser
+
+The [scoreboard reducer](packages/web/src/reducer.ts) requires a loaded snapshot and a valid frame. It applies only consecutive frames. A gap leaves the score and cursor in place until the missing delivery arrives. On the transition to innings 2, the reducer retains the first innings and derives the target if it has the opening delivery. A new cycle clears the previous innings and target.
+
+```mermaid
+flowchart TD
+    Receive["BALL_RECEIVED"] --> Valid{"Valid frame?"}
+    Valid -->|No| Ignore["Return unchanged state"]
+    Valid -->|Yes| Seq{"Sequence"}
+    Seq -->|Already applied| Ignore
+    Seq -->|Gap| Buffer["Buffer once and return"]
+    Seq -->|Next| Check["Detect innings boundary and check wickets"]
+    Check -->|Over 10 wickets| Stop["Keep only valid changes"]
+    Check -->|Valid| Boundary{"New innings?"}
+    Boundary -->|Yes| Reset["Update history and target, then reset totals"]
+    Boundary -->|No| Apply
+    Reset --> Apply["Update innings, runs, wickets and legal balls"]
+    Apply --> Save["Append delivery, advance cursor and remove pending copy"]
+    Save --> Pending{"Next buffered?"}
+    Pending -->|Yes| Check
+    Pending -->|No| Return["Return updated state"]
+    Stop --> Return
+```
+
+The reducer keeps the current innings in `chatBalls` and limits the recent feed in `balls` to the latest 20 deliveries. A frame without an innings number that would take the wicket count above ten is rejected before buffering.
 
 ### Authentication boundary
 
@@ -81,7 +159,7 @@ The backend handles signup and login itself and delegates account storage and to
 
 **Roles.** A user is admin only when both the provider response `app_metadata.role` and current `auth.users.raw_app_meta_data.role` are exactly `admin`. The role mirror in `public.users.role` is profile data and never grants authorization. Signup returns a token only for a fan account. `requireAdmin` calls `requireAuth` and returns 403 for a non-admin. The M1 implementation applies the owner's I01 override: admins inherit fan capabilities, while simulation stays admin-only. Failures return `{ error }` with 400, 401, 403, 409, 413, 429 or 503, and the guards send the response themselves so callers stop on a null result.
 
-The browser fixtures do not call these routes yet, and `requireAuth` / `requireAdmin` are not yet wired to any protected route. See [the M1 authentication note](packages/backend/AUTH.md) for the schema findings, rate limits and downstream guard usage.
+The [live auth form](packages/web/src/components/AuthView.tsx) calls the backend for signup and login. Demo uses browser fixtures. See [the M1 authentication note](packages/backend/AUTH.md) for the schema findings, rate limits and downstream guard usage.
 
 ## Data model
 
@@ -119,6 +197,6 @@ The [Postgres store](packages/backend/src/postgresStore.ts) uses five tables for
 - **Hosting.** Render Free can sleep during idle periods. A simulator timer alone cannot guarantee continuous delivery. The deployment still needs a viewer-free cadence check and a public 50-client test.
 - **Authentication.** Access tokens are short-lived Supabase sessions with no refresh token issued by the backend, so clients log in again after expiry. Rate limits live in process memory and reset on restart. Every guarded request calls Supabase and the session table, which trades latency for immediate role changes and revocation. The live signup, role-change and revocation paths still need a live check against a synthetic account.
 - **Configuration supplied by the caller.** The generator validates the calibrated table in root `data/` and can be tested with a seeded RNG. The experiment in the verification report uses a fixed test table.
-- **Fixture and live-client reuse.** Both browser modes exercise the same reducer and connection interface. This supports offline work and deterministic tests while leaving real-server behavior to integration verification. The browser currently formats run rate independently and still rounds and pads it. The domain formatter truncates and removes padding.
+- **Fixture and live-client reuse.** Both browser modes exercise the same reducer and connection interface. This supports offline work and deterministic tests while leaving real-server behavior to integration verification. The browser and domain format run rate independently. Both truncate to at most two decimal places and omit trailing zeros.
 
 See the [domain contract](packages/cricket-domain/CONTRACT.md) for supported outcomes and terminal rules, and the [verification report](packages/cricket-domain/VERIFICATION_REPORT.md) for executable evidence and limitations.
