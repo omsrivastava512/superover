@@ -333,7 +333,7 @@ it('keeps delivery markers in an empty feed and distinguishes no-ball boundaries
     timeline={{ deliveries: [ball, ball], connected: true }} />);
   expect(screen.getByText('● Live')).toBeInTheDocument();
   expect(screen.getByText('No chat messages yet')).toBeInTheDocument();
-  expect(screen.getByText('· NO-BALL + FOUR')).toHaveAttribute('data-major', 'true');
+  expect(screen.getByText('NO-BALL + FOUR')).toHaveAttribute('data-major', 'true');
 });
 
 it('keeps a failed draft and retries once after recovery', () => {
@@ -386,7 +386,7 @@ it('orders a burst of five fans before the next live ball and deduplicates repla
   expect(Array.from(list.querySelectorAll('[data-message-id], [data-delivery-seq]'),
     node => node.getAttribute('data-delivery-seq') ?? node.getAttribute('data-message-id')))
     .toEqual(['1', '0', '1', '2', '3', '4', '2']);
-  expect(list.lastElementChild).toHaveTextContent('0.1· NO-BALL + FOUR');
+  expect(list.lastElementChild).toHaveTextContent('0.1NO-BALL + FOUR');
 });
 
 it('hides the send counter and rate-limit banner while still enforcing the limit', () => {

@@ -505,7 +505,7 @@ export function ChatPanel({
                     run.push(
                       <span key={next.seq} className="chat-delivery" data-delivery-seq={next.seq}>
                         <span className="chat-delivery__over tabular-nums">{next.ball.overLabel?.replace(/ (WD|NB)$/i, '') ?? '-'}</span>
-                        <strong data-major={/FOUR|SIX|WICKET/.test(label)}>· {label}</strong>
+                        <strong data-major={/FOUR|SIX|WICKET/.test(label)}>{label}</strong>
                       </span>,
                     );
                   }
