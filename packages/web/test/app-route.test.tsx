@@ -43,6 +43,18 @@ describe('App routing', () => {
     expect(screen.queryByRole('button', { name: 'Commit Next Ball' })).toBeNull();
   });
 
+  it('never seeds demo fixture messages into the live chat', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ balls: [] }));
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+
+    const { container } = render(<App route={{ route: 'production', isDemo: false }} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+
+    await waitFor(() => expect(screen.queryByText('Loading chat…')).toBeNull());
+    expect(container.querySelector('[data-message-id]')).toBeNull();
+    expect(screen.queryByText('Aarav')).toBeNull();
+  });
+
   it('uses backend login, remains a guest on 401, and displays the verified role', async () => {
     const apiBaseUrl = 'https://api.example.test';
     const email = 'admin@example.test';
@@ -77,7 +89,9 @@ describe('App routing', () => {
     accepted = true;
     fireEvent.click(workspace.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByTestId('auth-signed-in')).toHaveTextContent('Verified Admin');
-    expect(screen.getByTestId('auth-role-badge')).toHaveTextContent('Role: admin');
+    expect(screen.getByTestId('auth-demo-badge')).toHaveTextContent('Admin');
+    expect(screen.queryByTestId('auth-role-badge')).toBeNull();
+    expect(screen.queryByText(/Signed in as/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(screen.queryByTestId('auth-signed-in')).not.toBeInTheDocument();
   });

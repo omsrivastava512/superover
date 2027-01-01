@@ -210,6 +210,8 @@ export function AuthView({
     : showPasswordHint ? passwordHintId : undefined;
 
   if (session.status === 'signed-in') {
+    // Live shows name, email and one role badge; the extra lines are demo-only.
+    const isDemo = apiBaseUrl === undefined;
     return (
       <section className="card auth-card" aria-labelledby={headingId}>
         <div className="auth-card__header">
@@ -226,12 +228,14 @@ export function AuthView({
             <p className="auth-profile__name">{session.user.name}</p>
             <p className="auth-profile__email">{session.user.email}</p>
           </div>
-          <span className="auth-role-badge" data-testid="auth-role-badge">
-            Role: {session.user.role}
-          </span>
+          {isDemo ? (
+            <span className="auth-role-badge" data-testid="auth-role-badge">
+              Role: {session.user.role}
+            </span>
+          ) : null}
         </div>
 
-        {statusMessage !== null ? (
+        {isDemo && statusMessage !== null ? (
           <p className="auth-feedback auth-feedback--info" aria-live="polite">
             {statusMessage}
           </p>

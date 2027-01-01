@@ -28,6 +28,8 @@ export interface ChatPanelProps {
   readonly draft?: string;
   readonly onDraftChange?: (value: string) => void;
   readonly now?: (() => number) | undefined;
+  /** Hides the post-send counter and rate-limit banner; the limit still applies. */
+  readonly hideSendNotices?: boolean | undefined;
   /** Test seam for scripted send outcomes and empty-feed preview. */
   readonly sendOutcome?: ChatSendOutcome | undefined;
   readonly previewFeedView?: ChatFeedView | undefined;
@@ -83,6 +85,7 @@ interface ChatComposerProps {
   readonly fanName: string | undefined;
   readonly nextOutcome: ChatSendOutcome;
   readonly feedback: FeedbackState;
+  readonly hideSendNotices: boolean;
   readonly onFeedbackChange: (next: FeedbackState) => void;
   readonly onTryAcceptMessage: (author: string, text: string) => {
     readonly allowed: boolean;
@@ -113,6 +116,7 @@ function ChatComposer({
   fanName,
   nextOutcome,
   feedback,
+  hideSendNotices,
   onFeedbackChange,
   onTryAcceptMessage,
 }: ChatComposerProps) {
@@ -289,7 +293,7 @@ function ChatComposer({
         </div>
       ) : null}
 
-      {feedback?.kind === 'accepted' ? (
+      {feedback?.kind === 'accepted' && !hideSendNotices ? (
         <div
           className="chat-feedback chat-feedback--accepted"
           data-tone="success"
@@ -320,7 +324,7 @@ function ChatComposer({
       {feedback?.kind === 'failed' && (
         <div role="alert">Message failed. <button type="submit" disabled={!draft.trim()}>Retry</button></div>
       )}
-      {feedback?.kind === 'rate-limited' && seconds > 0 ? (
+      {feedback?.kind === 'rate-limited' && seconds > 0 && !hideSendNotices ? (
         <div
           className="chat-feedback chat-feedback--rate-limited"
           data-tone="warn"
@@ -346,6 +350,7 @@ export function ChatPanel({
   draft,
   onDraftChange,
   now = defaultNow,
+  hideSendNotices = false,
   sendOutcome,
   previewFeedView,
   onFeedViewChange,
@@ -500,7 +505,7 @@ export function ChatPanel({
                     run.push(
                       <span key={next.seq} className="chat-delivery" data-delivery-seq={next.seq}>
                         <span className="chat-delivery__over tabular-nums">{next.ball.overLabel?.replace(/ (WD|NB)$/i, '') ?? '-'}</span>
-                        <strong data-major={/FOUR|SIX|WICKET/.test(label)}>· {label}</strong>
+                        <strong data-major={/FOUR|SIX|WICKET/.test(label)}>{label}</strong>
                       </span>,
                     );
                   }
@@ -549,6 +554,7 @@ export function ChatPanel({
               fanName={fanName}
               nextOutcome={nextOutcome}
               feedback={isSignedIn ? feedback : null}
+              hideSendNotices={hideSendNotices}
               onFeedbackChange={setFeedback}
               onTryAcceptMessage={handleTryAcceptMessage}
             />
