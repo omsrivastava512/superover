@@ -89,7 +89,9 @@ describe('App routing', () => {
     accepted = true;
     fireEvent.click(workspace.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByTestId('auth-signed-in')).toHaveTextContent('Verified Admin');
-    expect(screen.getByTestId('auth-role-badge')).toHaveTextContent('Role: admin');
+    expect(screen.getByTestId('auth-demo-badge')).toHaveTextContent('Admin');
+    expect(screen.queryByTestId('auth-role-badge')).toBeNull();
+    expect(screen.queryByText(/Signed in as/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(screen.queryByTestId('auth-signed-in')).not.toBeInTheDocument();
   });
