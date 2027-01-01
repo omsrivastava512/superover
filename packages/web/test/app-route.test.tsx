@@ -43,6 +43,18 @@ describe('App routing', () => {
     expect(screen.queryByRole('button', { name: 'Commit Next Ball' })).toBeNull();
   });
 
+  it('never seeds demo fixture messages into the live chat', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ balls: [] }));
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+
+    const { container } = render(<App route={{ route: 'production', isDemo: false }} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+
+    await waitFor(() => expect(screen.queryByText('Loading chat…')).toBeNull());
+    expect(container.querySelector('[data-message-id]')).toBeNull();
+    expect(screen.queryByText('Aarav')).toBeNull();
+  });
+
   it('uses backend login, remains a guest on 401, and displays the verified role', async () => {
     const apiBaseUrl = 'https://api.example.test';
     const email = 'admin@example.test';

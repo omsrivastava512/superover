@@ -4,6 +4,7 @@ import { AskPanel } from '../components/AskPanel';
 import { AuthView } from '../components/AuthView';
 import { BallFeed } from '../components/BallFeed';
 import { ChatPanel } from '../components/ChatPanel';
+import type { ChatMessage } from '../fan/chatFixtures';
 import { ConnectionBadge } from '../components/ConnectionBadge';
 import {
   chooseDeliveryVariant,
@@ -44,6 +45,7 @@ const browserOnlineEvents: OnlineEvents = {
 
 export function LiveSurface() {
   const [chatDraft, setChatDraft] = useState('');
+  const [chatMessages, setChatMessages] = useState<readonly ChatMessage[]>([]);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [session, setSession] = useState<FanSession>(GUEST_SESSION);
   const [liveState, setLiveState] = useState<ScoreboardState>(() =>
@@ -92,6 +94,11 @@ export function LiveSurface() {
 
   const handleOpenAuth = useCallback(() => setIsAuthOpen(true), []);
   const handleCloseAuth = useCallback(() => setIsAuthOpen(false), []);
+  // Local messages belong to one session; never carry them into the next one.
+  const handleSessionChange = useCallback((next: FanSession) => {
+    setSession(next);
+    setChatMessages([]);
+  }, []);
 
   const isSignedIn = session.status === 'signed-in';
   const fanName = session.status === 'signed-in' ? session.user.name : undefined;
@@ -134,6 +141,8 @@ export function LiveSurface() {
             loading: liveState.loadStatus === 'loading' && !liveState.hasSnapshot,
             error: liveState.loadStatus === 'error',
             retry: handleRetry,
+            messages: chatMessages,
+            onAccept: (message) => setChatMessages((current) => [...current, message]),
           }}
           isSignedIn={isSignedIn}
           fanName={fanName}
@@ -274,7 +283,7 @@ export function LiveSurface() {
             <AuthView
               session={session}
               apiBaseUrl={transportConfig.apiBaseUrl}
-              onSessionChange={setSession}
+              onSessionChange={handleSessionChange}
               onContinueAsGuest={handleCloseAuth}
               onClose={handleCloseAuth}
             />
