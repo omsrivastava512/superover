@@ -1,7 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PredictionsPanel } from '../src/components/PredictionsPanel';
+import { fetchLiveCurrentPrediction, fetchLiveLeaderboard } from '../src/m4/m4-api';
+import { m4BoundaryKey, m4StartedOvers, useM4Live } from '../src/m4/useM4Live';
 import { ConnectionBadge } from '../src/components/ConnectionBadge';
 import { Leaderboard } from '../src/components/Leaderboard';
 import type { DemoRank } from '../src/demo/predictionTimeline';
@@ -13,6 +15,82 @@ import {
 
 afterEach(() => {
   cleanup();
+});
+
+describe('Live M4 updates', () => {
+  it('keeps exactly one row per fan when ties split and merge, including duplicate names', () => {
+    const tied = ['A', 'B', 'C'].map((name) => ({ name, rank: 1, points: 0 }));
+    const view = (rows: typeof tied) => <Leaderboard isSignedIn={false} liveRankings={rows} />;
+    const { rerender } = render(view(tied));
+    const rows = () => screen.getAllByRole('row').slice(1).map((row) =>
+      within(row).getAllByRole('cell').map((cell) => cell.textContent),
+    );
+    rerender(view([{ name: 'C', rank: 1, points: 10 }, ...tied.slice(0, 2).map((row) => ({ ...row, rank: 2 }))]));
+    expect(rows()).toEqual([['1', 'CC', '10'], ['2', 'AA', '0'], ['2', 'BB', '0']]);
+    rerender(view(tied));
+    expect(rows()).toHaveLength(3);
+    rerender(view(tied.map((row) => ({ ...row, name: 'Twin' }))));
+    expect(screen.getAllByText('Twin')).toHaveLength(3);
+  });
+
+  it('distinguishes loading, failure and empty standings and retries failed reads', () => {
+    const retry = vi.fn();
+    const { rerender } = render(<Leaderboard isSignedIn={false} liveRankings={null} leaderboardStatus="loading" />);
+    expect(screen.getByText('Loading standings…')).toBeInTheDocument();
+    rerender(<Leaderboard isSignedIn={false} liveRankings={null} leaderboardStatus="error"
+      leaderboardMessage="Offline" onLeaderboardRetry={retry} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Offline');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry standings' }));
+    expect(retry).toHaveBeenCalledOnce();
+    rerender(<Leaderboard isSignedIn={false} liveRankings={[]} leaderboardStatus="ready" />);
+    expect(screen.getByText('No rankings yet')).toBeInTheDocument();
+  });
+
+  it('refreshes on an opening wide after two earlier extras, but skips ordinary deliveries', () => {
+    const innings = Array.from({ length: 26 }, (_, i) => ({
+      overLabel: [0, 6, 14, 20].includes(i) ? 'start' : undefined,
+    }));
+    const key = (legalBalls: number, startedOvers: number, wickets = 0) =>
+      m4BoundaryKey({ innings: 1, runs: 12, wickets, legalBalls, startedOvers });
+    expect(key(2, 1)).toBe(key(5, 1));
+    expect(key(5, 1)).not.toBe(key(6, 1));
+    expect(key(24, m4StartedOvers(innings))).not.toBe(key(24, m4StartedOvers([...innings, { overLabel: '4.0' }])));
+    expect(key(11, 2, 9)).not.toBe(key(11, 2, 10));
+  });
+
+  it('recovers a delayed accepted pick when an over closes before the POST returns', async () => {
+    const target = { innings: 1, over: 2 };
+    const prediction = { ...target, bucket: '0-5', status: 'accepted' };
+    let accepted = false;
+    let finish!: (response: Response) => void;
+    const post = new Promise<Response>((resolve) => { finish = resolve; });
+    const fetchImpl = vi.fn<typeof fetch>(async (url, init) => {
+      if (init?.method === 'POST') return post;
+      if (String(url).endsWith('/leaderboard')) return Response.json({ leaderboard: [] });
+      return Response.json({
+        eligibleTarget: target, submissionsOpen: true, myPrediction: accepted ? prediction : null,
+        lockedPrediction: null, settled: [],
+      });
+    });
+    const options = {
+      apiBaseUrl: 'http://localhost', matchId: 'demo', token: 'synthetic', hasSnapshot: true,
+      connectionStatus: 'connected', onAuthExpired: vi.fn(), fetchImpl,
+    };
+    const { result, rerender } = renderHook((legalBalls: number) => useM4Live({
+      ...options, boundaryKey: m4BoundaryKey({ innings: 1, runs: 0, wickets: 0, legalBalls, startedOvers: 1 }),
+    }), { initialProps: 1 });
+    await waitFor(() => expect(result.current.predictionsStatus).toBe('ready'));
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.submit(target, '0-5'); });
+    rerender(2);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    rerender(6);
+    await waitFor(() => expect(result.current.predictionsStatus).toBe('ready'));
+    accepted = true;
+    await act(async () => { finish(Response.json({ prediction }, { status: 201 })); await pending; });
+    await waitFor(() => expect(result.current.current?.myPrediction).toMatchObject(prediction));
+    expect(result.current.submitting).toBe(false);
+  });
 });
 
 describe('PredictionsPanel — buckets and next-over context', () => {
@@ -51,6 +129,348 @@ describe('PredictionsPanel — buckets and next-over context', () => {
     expect(screen.getAllByText('Personal fan')).toHaveLength(1);
     rerender(<Leaderboard isSignedIn={false} rankings={personalAt(11)} />);
     expect(order()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  });
+
+  it('shows the recovered locked pick while allowing a pick for the next over', async () => {
+    const current = await fetchLiveCurrentPrediction({
+      apiBaseUrl: 'http://localhost',
+      matchId: 'demo',
+      fetchImpl: async () => Response.json({
+        eligibleTarget: { innings: 3, over: 3 },
+        submissionsOpen: true,
+        myPrediction: null,
+        lockedPrediction: { innings: 3, over: 2, bucket: '0-5', status: 'locked' },
+        settled: [],
+      }),
+    });
+    const submit = vi.fn();
+    render(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        live={{
+          current, submit, refresh: vi.fn(), confirmedPick: null, submitting: false, rejection: null,
+          predictionsStatus: 'ready', predictionsMessage: null,
+          leaderboardStatus: 'ready', leaderboardMessage: null, leaderboard: [],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('prediction-locked')).toHaveTextContent('Innings 1 · Over 2 · Your pick: 0–5 runs. Locked.');
+    const highBucket = screen.getByTestId('live-bucket-11+');
+    expect(highBucket.closest('label')).toBeNull();
+    expect(highBucket).toHaveClass('bucket', 'bucket--button');
+    expect(highBucket).not.toHaveClass('bucket__input');
+    fireEvent.click(highBucket);
+    expect(submit).toHaveBeenCalledWith({ innings: 3, over: 3 }, '11+');
+  });
+
+  it('hides stale rejections for an earlier target and keeps loading transitions non-destructive', () => {
+    const baseLive = {
+      current: {
+        eligibleTarget: { innings: 1, over: 4 },
+        submissionsOpen: true,
+        myPrediction: null,
+        lockedPrediction: null,
+        settled: [],
+      },
+      submit: vi.fn(),
+      refresh: vi.fn(),
+      confirmedPick: null,
+      submitting: false,
+      rejection: { kind: 'invalid' as const, message: 'Over 3 already started', targetKey: '1:3' },
+      predictionsStatus: 'ready' as const,
+      predictionsMessage: null,
+      leaderboardStatus: 'ready' as const,
+      leaderboardMessage: null,
+      leaderboard: [],
+    };
+    const { rerender } = render(<PredictionsPanel isSignedIn onRequestAuth={vi.fn()} live={baseLive} />);
+    expect(screen.queryByTestId('prediction-rejected')).not.toBeInTheDocument();
+
+    rerender(
+      <PredictionsPanel
+        isSignedIn
+        onRequestAuth={vi.fn()}
+        live={{
+          ...baseLive,
+          rejection: { kind: 'invalid', message: 'Over 4 already started', targetKey: '1:4' },
+          predictionsStatus: 'loading',
+        }}
+      />,
+    );
+    expect(screen.getByTestId('prediction-rejected')).toHaveTextContent('Over 4 already started');
+    expect(screen.getByTestId('prediction-status-badge')).toHaveTextContent(/^Updating$/);
+    expect(screen.getByText('Runs in Over 4')).toBeInTheDocument();
+    expect(screen.queryByText('No upcoming over')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('prediction-loading')).not.toBeInTheDocument();
+    expect(screen.getByTestId('live-bucket-picker')).toBeDisabled();
+
+    render(
+      <Leaderboard
+        isSignedIn={false}
+        liveRankings={[{ rank: 1, name: 'Ace', points: 10 }]}
+        leaderboardStatus="loading"
+      />,
+    );
+    expect(screen.getByTestId('leaderboard-table')).toBeInTheDocument();
+    expect(screen.queryByText('Loading standings…')).not.toBeInTheDocument();
+  });
+
+  it('disables stale target controls, hides the Open badge, and offers Retry on boundary refresh errors', () => {
+    const refresh = vi.fn();
+    const baseLive = {
+      current: {
+        eligibleTarget: { innings: 1, over: 4 },
+        submissionsOpen: true,
+        myPrediction: null,
+        lockedPrediction: null,
+        settled: [],
+      },
+      submit: vi.fn(),
+      refresh,
+      confirmedPick: null,
+      submitting: false,
+      rejection: null,
+      predictionsStatus: 'error' as const,
+      predictionsMessage: 'Network down',
+      leaderboardStatus: 'ready' as const,
+      leaderboardMessage: null,
+      leaderboard: [],
+    };
+    render(<PredictionsPanel isSignedIn onRequestAuth={vi.fn()} live={baseLive} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Network down');
+    expect(screen.queryByTestId('prediction-status-badge')).not.toBeInTheDocument();
+    expect(screen.getByTestId('live-bucket-picker')).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry predictions' }));
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it('refreshes both reads once after reconnecting through connecting without a new ball', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async (url) => Response.json(
+      String(url).endsWith('/leaderboard')
+        ? { leaderboard: [] }
+        : { eligibleTarget: null, submissionsOpen: false, myPrediction: null, lockedPrediction: null, settled: [] },
+    ));
+    const options = {
+      apiBaseUrl: 'http://localhost', matchId: 'demo', hasSnapshot: true,
+      boundaryKey: '1|1|0|0', onAuthExpired: vi.fn(), fetchImpl,
+    };
+    const { result, rerender } = renderHook((connectionStatus: string) => useM4Live({
+      ...options, connectionStatus,
+    }), { initialProps: 'connecting' });
+    await waitFor(() => expect(result.current.predictionsStatus).toBe('ready'));
+    rerender('connected');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    rerender('reconnecting');
+    rerender('connecting');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    rerender('connected');
+    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(4));
+    expect(fetchImpl.mock.calls.filter(([url]) => String(url).endsWith('/current'))).toHaveLength(2);
+    expect(fetchImpl.mock.calls.filter(([url]) => String(url).endsWith('/leaderboard'))).toHaveLength(2);
+  });
+
+  it.each(['GET', 'POST'])('retries the authoritative read after a transient %s 503 without replaying a pick', async (method) => {
+    const target = { innings: 1, over: 2 };
+    let failed = false;
+    const fetchImpl = vi.fn<typeof fetch>(async (url, init) => {
+      if (String(url).endsWith('/leaderboard')) return Response.json({ leaderboard: [] });
+      if (!failed && (init?.method ?? 'GET') === method) {
+        failed = true;
+        return Response.json({ error: 'Store unavailable' }, { status: 503 });
+      }
+      return Response.json({
+        eligibleTarget: target, submissionsOpen: true, lockedPrediction: null, settled: [],
+        myPrediction: failed && method === 'POST'
+          ? { ...target, status: 'accepted', bucket: '0-5', pointsAwarded: null, actualRuns: null }
+          : null,
+      });
+    });
+    const onAuthExpired = vi.fn();
+    function Panel() {
+      const live = useM4Live({
+        apiBaseUrl: 'http://localhost', matchId: 'demo', token: 'synthetic', hasSnapshot: true,
+        boundaryKey: '1|1|0|0', connectionStatus: 'connected', onAuthExpired, fetchImpl,
+      });
+      return <PredictionsPanel isSignedIn onRequestAuth={vi.fn()} live={live} />;
+    }
+    render(<Panel />);
+    if (method === 'POST') fireEvent.click(await screen.findByTestId('live-bucket-0-5'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Store unavailable');
+    expect(screen.queryByTestId('live-bucket-picker')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry predictions' }));
+    if (method === 'POST') {
+      expect(await screen.findByTestId('prediction-submitted')).toHaveTextContent('0–5');
+      expect(screen.queryByTestId('live-bucket-picker')).not.toBeInTheDocument();
+    } else {
+      expect(await screen.findByTestId('live-bucket-0-5')).toBeEnabled();
+    }
+    expect(fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(method === 'POST' ? 1 : 0);
+    expect(onAuthExpired).not.toHaveBeenCalled();
+  });
+
+  it('clears stale current state and confirmedPick on 503 M4_UNAVAILABLE from refresh or submit', async () => {
+    let mode: 'ok' | 'unavail-get' | 'unavail-post' = 'ok';
+    let holdRefresh = false;
+    let releaseRefresh!: (response: Response) => void;
+    const fetchImpl = vi.fn<typeof fetch>(async (url, init) => {
+      if (init?.method === 'POST') {
+        if (mode === 'unavail-post') {
+          return Response.json({ code: 'M4_UNAVAILABLE', message: 'No Postgres' }, { status: 503 });
+        }
+        return Response.json({
+          prediction: { innings: 1, over: 2, bucket: '0-5', status: 'accepted', pointsAwarded: null, actualRuns: null },
+        }, { status: 201 });
+      }
+      if (String(url).endsWith('/leaderboard')) {
+        return Response.json({ leaderboard: [] });
+      }
+      if (holdRefresh) {
+        holdRefresh = false;
+        return new Promise<Response>((resolve) => { releaseRefresh = resolve; });
+      }
+      if (mode === 'unavail-get') {
+        return Response.json({ code: 'M4_UNAVAILABLE', message: 'No Postgres' }, { status: 503 });
+      }
+      return Response.json({
+        eligibleTarget: { innings: 1, over: 2 },
+        submissionsOpen: true,
+        myPrediction: null,
+        lockedPrediction: null,
+        settled: [],
+      });
+    });
+
+    const options = {
+      apiBaseUrl: 'http://localhost', matchId: 'demo', token: 'synthetic', hasSnapshot: true,
+      connectionStatus: 'connected', onAuthExpired: vi.fn(), fetchImpl,
+    };
+    const { result, rerender } = renderHook((legalBalls: number) => useM4Live({
+      ...options, boundaryKey: m4BoundaryKey({ innings: 1, runs: 0, wickets: 0, legalBalls, startedOvers: 1 }),
+    }), { initialProps: 1 });
+    await waitFor(() => expect(result.current.predictionsStatus).toBe('ready'));
+    expect(result.current.current?.eligibleTarget).toEqual({ innings: 1, over: 2 });
+
+    // Confirm a pick while holding the post-submit refresh, then fail the boundary refresh with 503.
+    holdRefresh = true;
+    await act(async () => {
+      await result.current.submit({ innings: 1, over: 2 }, '0-5');
+    });
+    expect(result.current.confirmedPick).not.toBeNull();
+
+    mode = 'unavail-get';
+    rerender(6);
+    await waitFor(() => expect(result.current.predictionsStatus).toBe('unavailable'));
+    expect(result.current.current).toBeNull();
+    expect(result.current.confirmedPick).toBeNull();
+    releaseRefresh(Response.json({
+      eligibleTarget: { innings: 1, over: 2 },
+      submissionsOpen: true,
+      myPrediction: null,
+      lockedPrediction: null,
+      settled: [],
+    }));
+
+    mode = 'ok';
+    rerender(12);
+    await waitFor(() => expect(result.current.predictionsStatus).toBe('ready'));
+    expect(result.current.current?.eligibleTarget).toEqual({ innings: 1, over: 2 });
+
+    holdRefresh = true;
+    await act(async () => {
+      await result.current.submit({ innings: 1, over: 2 }, '0-5');
+    });
+    expect(result.current.confirmedPick).not.toBeNull();
+
+    mode = 'unavail-post';
+    await act(async () => {
+      await result.current.submit({ innings: 1, over: 2 }, '0-5');
+    });
+    expect(result.current.predictionsStatus).toBe('unavailable');
+    expect(result.current.current).toBeNull();
+    expect(result.current.confirmedPick).toBeNull();
+    releaseRefresh(Response.json({
+      eligibleTarget: { innings: 1, over: 2 },
+      submissionsOpen: true,
+      myPrediction: null,
+      lockedPrediction: null,
+      settled: [],
+    }));
+  });
+
+  it('clears stale rejections after refresh moves target and keeps prior data during boundary reload', async () => {
+    let targetOver = 2;
+    let resolveNextCurrent!: (response: Response) => void;
+    let holdNextCurrent = false;
+    const leaderboardCalls: Array<RequestInit | undefined> = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (url, init) => {
+      if (init?.method === 'POST') {
+        targetOver = 3;
+        return Response.json({ code: 'STALE_TARGET', message: 'Over 2 closed' }, { status: 422 });
+      }
+      if (String(url).endsWith('/leaderboard')) {
+        leaderboardCalls.push(init);
+        return Response.json({ leaderboard: [{ rank: 1, name: 'Ace', points: 10 }] });
+      }
+      if (holdNextCurrent) {
+        holdNextCurrent = false;
+        return new Promise<Response>((resolve) => {
+          resolveNextCurrent = resolve;
+        });
+      }
+      return Response.json({
+        eligibleTarget: { innings: 1, over: targetOver },
+        submissionsOpen: true,
+        myPrediction: null,
+        lockedPrediction: null,
+        settled: [],
+      });
+    });
+
+    const options = {
+      apiBaseUrl: 'http://localhost', matchId: 'demo', token: 'synthetic', hasSnapshot: true,
+      connectionStatus: 'connected', onAuthExpired: vi.fn(), fetchImpl,
+    };
+    const { result, rerender } = renderHook((legalBalls: number) => useM4Live({
+      ...options, boundaryKey: m4BoundaryKey({ innings: 1, runs: 0, wickets: 0, legalBalls, startedOvers: 1 }),
+    }), { initialProps: 1 });
+    await waitFor(() => expect(result.current.predictionsStatus).toBe('ready'));
+    expect(leaderboardCalls[0]?.headers).toBeUndefined();
+
+    await act(async () => {
+      await result.current.submit({ innings: 1, over: 2 }, '0-5');
+    });
+    await waitFor(() => expect(result.current.current?.eligibleTarget).toEqual({ innings: 1, over: 3 }));
+    expect(result.current.rejection).toBeNull();
+
+    holdNextCurrent = true;
+    rerender(6);
+    expect(result.current.predictionsStatus).toBe('loading');
+    expect(result.current.current?.eligibleTarget).toEqual({ innings: 1, over: 3 });
+    expect(result.current.leaderboard).toEqual([{ rank: 1, name: 'Ace', points: 10 }]);
+    await act(async () => {
+      resolveNextCurrent(Response.json({
+        eligibleTarget: { innings: 1, over: 3 },
+        submissionsOpen: true,
+        myPrediction: null,
+        lockedPrediction: null,
+        settled: [],
+      }));
+    });
+    await waitFor(() => expect(result.current.predictionsStatus).toBe('ready'));
+  });
+
+  it('surfaces body.error from M4 error payloads and omits Authorization on leaderboard requests', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ error: 'Store unavailable' }, { status: 503 }));
+    await expect(fetchLiveLeaderboard({
+      apiBaseUrl: 'http://localhost',
+      matchId: 'demo',
+      token: 'stale-token',
+      fetchImpl,
+    })).rejects.toThrow('Store unavailable');
+    expect(fetchImpl).toHaveBeenCalledWith('http://localhost/api/matches/demo/leaderboard');
   });
 
   it('renders next-over context and all 3 published buckets inside an accessible fieldset', () => {

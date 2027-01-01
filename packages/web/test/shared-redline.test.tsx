@@ -117,13 +117,24 @@ describe('LiveSurface shared Redline shell, ImpactDelivery, and Leaderboard', ()
 
     fireEvent.click(screen.getByRole('tab', { name: 'Predict' }));
     const predictions = screen.getByTestId('predictions-panel');
-    expect(predictions).toHaveTextContent('Predictions unavailable');
-    expect(within(predictions).getByTestId('prediction-status-badge')).toHaveTextContent('Offline');
+    // Before a snapshot loads there is no authoritative target yet, so show the
+    // non-contradictory loading state without claiming overs are closed.
+    expect(predictions).toHaveTextContent('Next-over prediction');
+    expect(predictions).toHaveTextContent('Loading predictions…');
+    expect(predictions).not.toHaveTextContent('No upcoming over');
+    expect(predictions).not.toHaveTextContent('No more overs to predict.');
+    expect(within(predictions).queryByTestId('prediction-status-badge')).not.toBeInTheDocument();
     expect(predictions).not.toHaveTextContent(/Innings|Target: Over/);
     expect(within(predictions).queryByRole('radio')).not.toBeInTheDocument();
     expect(within(predictions).queryByRole('button')).not.toBeInTheDocument();
+    // Once the initial snapshot fetch fails, Predict leaves loading and offers Retry.
+    expect(await within(predictions).findByText('Predictions unavailable')).toBeInTheDocument();
+    expect(predictions).toHaveTextContent('Predictions are currently offline.');
+    expect(within(predictions).getByRole('button', { name: 'Retry predictions' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
-    expect(screen.getByTestId('leaderboard-empty')).toHaveTextContent('No rankings yet');
+    expect(await screen.findByText('Standings unavailable')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry standings' })).toBeInTheDocument();
+    expect(screen.queryByTestId('leaderboard-empty')).not.toBeInTheDocument();
     expect(screen.queryByTestId('leaderboard-table')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'THE GRID.' })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());

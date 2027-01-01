@@ -285,10 +285,14 @@
 }
 
 .redline-demo .bucket--selected,
-.redline-demo .bucket:hover {
+.redline-demo .bucket:hover:not(.bucket--disabled):not(:disabled) {
   background: var(--redline-row-own);
   color: var(--redline-paper);
   border-color: var(--redline-live);
+}
+
+.redline-demo .bucket--button:disabled {
+  background: var(--bg);
 }
 
 .redline-demo .bucket__text b {

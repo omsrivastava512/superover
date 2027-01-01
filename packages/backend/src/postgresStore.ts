@@ -5,6 +5,12 @@ import { postgresProfiles } from './auth/profiles.js';
 import { replayCycle, verifyGlobalSeqMonotonic } from './domain.js';
 import type { CreditedDelivery, MatchConfig, MatchResult, TransitionFacts } from './domain.js';
 import { formatBallFrame } from './format.js';
+import {
+  settlePredictionsForOver,
+  voidUnreachedOversOfClosedInnings,
+  type M4PoolHandle,
+  type M4TxHandle,
+} from './predictions.js';
 import { WriterConflict, type MatchCycleRecord, type PersistedBall, type Store } from './types.js';
 
 interface DeliveryRow {
@@ -84,6 +90,7 @@ export class PostgresStore implements Store {
     private readonly matchId: string,
     private readonly writer: Pool,
     private readonly readers: Pool,
+    private readonly predictionTx: Pool,
   ) {}
 
   static async open(matchId: string, connectionString: string, ca?: string): Promise<PostgresStore> {
@@ -100,21 +107,33 @@ export class PostgresStore implements Store {
     };
     const writer = new Pool({ ...options, max: 1, idleTimeoutMillis: 0 });
     const readers = new Pool({ ...options, max: 3 });
-    for (const pool of [writer, readers]) {
+    // Dedicated single-connection pool for prediction submission transactions so
+    // waiting on `seq_counters FOR UPDATE` cannot starve `readers` (auth, M4 GETs,
+    // and `/balls?since=...`). Inherits verified TLS + CA and timeouts.
+    const predictionTx = new Pool({ ...options, max: 1, idleTimeoutMillis: 0 });
+    for (const pool of [writer, readers, predictionTx]) {
       pool.on('error', () => console.error('Idle PostgreSQL connection lost'));
     }
-    const store = new PostgresStore(matchId, writer, readers);
+    const store = new PostgresStore(matchId, writer, readers, predictionTx);
     try {
       await store.restore();
       return store;
     } catch (error) {
-      await Promise.all([writer.end(), readers.end()]);
+      await Promise.all([writer.end(), readers.end(), predictionTx.end()]);
       throw error;
     }
   }
 
   get profiles() {
     return postgresProfiles(this.readers);
+  }
+
+  get m4ReadPool(): M4PoolHandle {
+    return this.readers;
+  }
+
+  get m4TxPool(): M4TxHandle {
+    return this.predictionTx;
   }
 
   private async restore(): Promise<void> {
@@ -279,6 +298,22 @@ export class PostgresStore implements Store {
         WHERE id = $1 AND ended_at IS NULL AND result IS NULL`, [cycleId, facts.match.result]);
       if (result.rowCount !== 1) throw new Error('Match result conflict');
     }
+    // M4: settle this over's predictions in the same transaction, so a lost
+    // COMMIT can never be replayed into a second, divergent settlement.
+    // A closing delivery settles (scoring the actual runs, extras included)
+    // even when the innings ended early; an opening delivery locks only.
+    const actualRuns = facts.over?.actualRuns ?? null;
+    await settlePredictionsForOver(
+      client, cycleId, credit.inningsNumber, credit.overIndex + 1, actualRuns,
+      entry.frame.overLabel !== undefined,
+    );
+    // Unstarted overs of a closed innings are derived as "voided" on read
+    // (no voided column in schema); this hook is a deliberate no-op boundary.
+    if (facts.innings || facts.match) {
+      await voidUnreachedOversOfClosedInnings(
+        client, cycleId, credit.inningsNumber, credit.overIndex,
+      );
+    }
   }
 
   async commitBall(entry: PersistedBall, cycle: MatchCycleRecord, facts: TransitionFacts): Promise<void> {
@@ -349,7 +384,7 @@ export class PostgresStore implements Store {
         UPDATE public.simulator_leases SET expires_at = clock_timestamp()
         WHERE match_id = $1 AND holder_id = $2`, [this.matchId, this.holder]);
     } finally {
-      await Promise.all([this.writer.end(), this.readers.end()]);
+      await Promise.all([this.writer.end(), this.readers.end(), this.predictionTx.end()]);
     }
   }
 }

@@ -139,8 +139,28 @@
   min-width: 0;
 }
 
-.bucket:hover:not(.bucket--disabled) {
+.bucket:hover:not(.bucket--disabled):not(:disabled) {
   background-color: var(--hover);
+}
+
+.bucket--button {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+}
+
+.bucket--button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.bucket--button:disabled {
+  cursor: default;
+  background-color: var(--bg);
+}
+
+.bucket--button:disabled .bucket__text b {
+  color: var(--soft);
 }
 
 .bucket__input {
