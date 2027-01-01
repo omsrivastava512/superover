@@ -10,7 +10,6 @@ import {
   getLeaderboard,
   getCurrentPredictionState,
   submitPrediction,
-  type M4TxHandle,
 } from './predictions.js';
 import {
   DEFAULT_MATCH_ID,
@@ -116,18 +115,18 @@ export async function createBackendServer(
   });
 
   // M4 wiring: predictions and the leaderboard only exist when the match store
-  // is Postgres-backed. The reader pool is exposed through the `readers`
-  // field of `PostgresStore` (Agent A's postgresStore.ts change makes it
-  // public; until then a scoped type cast is used here).
+  // is Postgres-backed. Submissions use the store's dedicated tx pool so lock
+  // waits cannot starve `readers` (auth profiles, M4 GETs, and ball history).
   let m4: M4Backend | undefined;
   if (store instanceof PostgresStore) {
-    const pool = (store as unknown as { readonly readers: M4TxHandle }).readers;
+    const readPool = store.m4ReadPool;
+    const txPool = store.m4TxPool;
     m4 = {
       submitPrediction: (matchId, fanId, apiInnings, over, bucket) =>
-        submitPrediction(pool, matchId, fanId, apiInnings, over, bucket),
+        submitPrediction(txPool, matchId, fanId, apiInnings, over, bucket),
       getCurrentPredictionState: (matchId, fanId) =>
-        getCurrentPredictionState(pool, matchId, fanId),
-      getLeaderboard: (matchId) => getLeaderboard(pool, matchId),
+        getCurrentPredictionState(readPool, matchId, fanId),
+      getLeaderboard: (matchId) => getLeaderboard(readPool, matchId),
     };
   }
 

@@ -22,7 +22,9 @@ import { JsonFileStore } from '../src/store.js';
 import {
   getLeaderboard,
   getCurrentPredictionState,
+  settlePredictionsForOver,
   submitPrediction,
+  voidUnreachedOversOfClosedInnings,
   type M4PoolHandle,
 } from '../src/predictions.js';
 import type {
@@ -248,19 +250,157 @@ describe('M4 prediction store', () => {
     expect(outcome).toMatchObject({ kind: 'existing', prediction: { innings: 3, over: 2, status: 'settled' } });
   });
 
-  it('recovers the locked pick after an opening wide alongside the next target', async () => {
-    const query = vi.fn()
-      .mockResolvedValueOnce({ rows: [{ cycle_id: 'current', cycle_num: 2, result: null }] })
-      .mockResolvedValueOnce({ rows: [{ innings: 1, max_over: 1, legal_balls: 6, wickets: 0 }] })
-      .mockResolvedValueOnce({ rows: [{ innings: 1, over_number: 2, bucket: '0-5', locked_at: 'started' }] });
+  it('recovers the locked pick after an opening wide alongside the next target in one query', async () => {
+    const query = vi.fn().mockResolvedValueOnce({
+      rows: [{
+        cycle_id: 'current',
+        cycle_num: 2,
+        result: null,
+        progress: [{ innings: 1, max_over: 1, legal_balls: 6, wickets: 0 }],
+        predictions: [{ innings: 1, over_number: 2, bucket: '0-5', locked_at: 'started' }],
+      }],
+    });
 
-    const state = await getCurrentPredictionState({ query }, 'demo', 'fan');
+    const state = await getCurrentPredictionState({ query }, 'demo', '00000000-0000-0000-0000-000000000001');
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]?.[0]).toContain('WITH cycle AS');
     expect(state).toMatchObject({
       eligibleTarget: { innings: 3, over: 3 },
       myPrediction: null,
       lockedPrediction: { innings: 3, over: 2, status: 'locked', bucket: '0-5' },
       settled: [],
     });
+  });
+
+  it('returns empty current prediction state when no cycle exists and skips fan predictions for guests', async () => {
+    const emptyQuery = vi.fn().mockResolvedValueOnce({ rows: [] });
+    const empty = await getCurrentPredictionState({ query: emptyQuery }, 'demo', null);
+    expect(empty).toEqual({
+      eligibleTarget: null,
+      submissionsOpen: false,
+      myPrediction: null,
+      lockedPrediction: null,
+      settled: [],
+    });
+
+    const guestQuery = vi.fn().mockResolvedValueOnce({
+      rows: [{
+        cycle_id: 'current',
+        cycle_num: 1,
+        result: null,
+        progress: [],
+        predictions: [],
+      }],
+    });
+    const guest = await getCurrentPredictionState({ query: guestQuery }, 'demo', null);
+    expect(guestQuery).toHaveBeenCalledTimes(1);
+    expect(guestQuery.mock.calls[0]?.[1]).toEqual(['demo', null]);
+    expect(guest).toEqual({
+      eligibleTarget: { innings: 1, over: 1 },
+      submissionsOpen: true,
+      myPrediction: null,
+      lockedPrediction: null,
+      settled: [],
+    });
+  });
+
+  it('returns status voided for identical and conflicting retries on a voided over', async () => {
+    const setupPool = () => {
+      const query = vi.fn(async (_sql: string, _values?: readonly unknown[]) => ({ rows: [] as unknown[], rowCount: 0 }));
+      query
+        .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // BEGIN
+        .mockResolvedValueOnce({ rows: [{ last_seq: 30 }], rowCount: 1 }) // seq_counters FOR UPDATE
+        .mockResolvedValueOnce({ rows: [{ cycle_id: 'c1', cycle_num: 1, result: null }], rowCount: 1 }) // active cycle
+        .mockResolvedValueOnce({
+          rows: [{
+            innings: 1,
+            over_number: 5,
+            bucket: '6-10',
+            locked_at: null,
+            settled_at: null,
+            actual_runs: null,
+            points_awarded: null,
+            match_cycle_id: 'c1',
+            cycle_result: null,
+            cycle_ended_at: null,
+          }],
+          rowCount: 1,
+        }) // existing row
+        .mockResolvedValueOnce({
+          rows: [{ innings: 1, max_over: 2, legal_balls: 18, wickets: 10 }],
+          rowCount: 1,
+        }); // innings 1 ended all out after over 3 (0-based 2), so over 5 is voided
+      const release = vi.fn();
+      return { query, release, pool: { query, connect: async () => ({ query, release }) } };
+    };
+
+    const same = setupPool();
+    const sameOutcome = await submitPrediction(same.pool, 'demo', 'fan', 1, 5, '6-10');
+    expect(sameOutcome).toMatchObject({
+      kind: 'existing',
+      prediction: { innings: 1, over: 5, bucket: '6-10', status: 'voided', pointsAwarded: null, actualRuns: null },
+    });
+    expect(same.release).toHaveBeenCalledWith(false);
+
+    const diff = setupPool();
+    const diffOutcome = await submitPrediction(diff.pool, 'demo', 'fan', 1, 5, '11+');
+    expect(diffOutcome).toMatchObject({
+      kind: 'conflict',
+      code: 'DUPLICATE_CONFLICT',
+      prediction: { innings: 1, over: 5, bucket: '6-10', status: 'voided', pointsAwarded: null, actualRuns: null },
+    });
+    expect(diff.release).toHaveBeenCalledWith(false);
+  });
+
+  it('destroys the pooled client when ROLLBACK fails after a submission error', async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // BEGIN
+      .mockRejectedValueOnce(new Error('connection dropped')) // FOR UPDATE
+      .mockRejectedValueOnce(new Error('rollback failed')); // ROLLBACK
+    const release = vi.fn();
+    const pool = { query, connect: async () => ({ query, release }) };
+
+    await expect(submitPrediction(pool, 'demo', 'fan', 1, 1, '0-5')).rejects.toThrow('connection dropped');
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledWith(true);
+  });
+
+  it('settles an over in a single bulk UPDATE and skips locking on non-opening deliveries', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [], rowCount: 0 });
+    const client = { query };
+
+    // Non-opening, non-closing ball -> zero queries.
+    await settlePredictionsForOver(client, 'c1', 1, 2, null, false);
+    expect(query).not.toHaveBeenCalled();
+
+    // Opening, non-closing ball -> lock UPDATE only.
+    await settlePredictionsForOver(client, 'c1', 1, 2, null, true);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]?.[0]).toContain('SET locked_at = clock_timestamp()');
+
+    // Non-opening closing ball at 0 runs -> single bulk settle UPDATE.
+    query.mockClear();
+    await settlePredictionsForOver(client, 'c1', 1, 2, 0, false);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]?.[0]).toContain('CASE bucket');
+    expect(query.mock.calls[0]?.[0]).toContain('COALESCE(locked_at, clock_timestamp())');
+    expect(query.mock.calls[0]?.[1]).toEqual(['c1', 1, 2, 0, 10, 3, 0]);
+
+    // Opening AND closing ball (e.g. winning wide on ball 1) -> single bulk settle UPDATE.
+    query.mockClear();
+    await settlePredictionsForOver(client, 'c1', 1, 1, 1, true);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]?.[0]).toContain('CASE bucket');
+    expect(query.mock.calls[0]?.[0]).toContain('COALESCE(locked_at, clock_timestamp())');
+    expect(query.mock.calls[0]?.[1]).toEqual(['c1', 1, 1, 1, 10, 3, 0]);
+
+    // Void boundary hook is a quiet no-op (no writes, no console.log).
+    query.mockClear();
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await voidUnreachedOversOfClosedInnings(client, 'c1', 1, 2);
+    expect(query).not.toHaveBeenCalled();
+    expect(logSpy).not.toHaveBeenCalled();
+    logSpy.mockRestore();
   });
 });
 
@@ -543,6 +683,23 @@ describe('M4 GET /api/matches/:id/leaderboard (simulated store)', () => {
     expect(await response.json()).toEqual({ error: 'Store unavailable' });
   });
 
+  it('sets Cache-Control: no-store on M4 routes and allows public leaderboard with a stale bearer header', async () => {
+    const { base } = await startServer({ m4: makeM4Double().backend });
+
+    const leaderboard = await fetch(`${base}/api/matches/demo/leaderboard`, {
+      headers: { authorization: 'Bearer invalid.token.here' },
+    });
+    expect(leaderboard.status).toBe(200);
+    expect(leaderboard.headers.get('cache-control')).toBe('no-store');
+    expect(await leaderboard.json()).toEqual({ leaderboard: LEADERBOARD });
+
+    const current = await fetch(`${base}/api/matches/demo/predictions/current`, {
+      headers: { authorization: 'Bearer invalid.token.here' },
+    });
+    expect(current.status).toBe(401);
+    expect(current.headers.get('cache-control')).toBe('no-store');
+  });
+
   it('returns 404 for an unknown match', async () => {
     const { base } = await startServer({ m4: makeM4Double().backend, withAuth: false });
     const response = await fetch(`${base}/api/matches/nope/leaderboard`);
@@ -657,6 +814,24 @@ describe('M4 getLeaderboard tie-break (CX-023)', () => {
       { rank: 1, name: 'Twin', points: 5 },
     ]);
     expect(ranked).toHaveLength(2);
+  });
+
+  it('skips the unused deliveries progress query when reading leaderboard standings', async () => {
+    const queries: string[] = [];
+    const pool: M4PoolHandle = {
+      async query(text: string) {
+        queries.push(text);
+        if (text.includes('FROM public.match_cycles')) {
+          return { rows: [{ cycle_id: 'cycle-1' }], rowCount: 1 };
+        }
+        return { rows: [{ id: 'fan-1', name: 'Ace', points: 10 }], rowCount: 1 };
+      },
+    };
+    const ranked = await getLeaderboard(pool, 'demo');
+    expect(ranked).toEqual([{ rank: 1, name: 'Ace', points: 10 }]);
+    expect(queries).toHaveLength(2);
+    expect(queries[0]).toContain('ORDER BY (c.ended_at IS NULL) DESC, c.cycle_num DESC');
+    expect(queries.join('\n')).not.toContain('FROM public.deliveries');
   });
 });
 

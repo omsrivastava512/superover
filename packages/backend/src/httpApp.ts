@@ -122,6 +122,7 @@ async function handleM4Routes(
 ): Promise<boolean> {
   const m4Match = m4RouteRe.exec(pathname);
   if (m4Match === null) return false;
+  res.setHeader('Cache-Control', 'no-store');
   let matchId: string;
   try {
     matchId = decodeURIComponent(m4Match[1]!);
@@ -224,12 +225,12 @@ async function handleM4Routes(
     }
   }
 
-  // GET routes: guests are allowed. `fanId` is the authenticated subject when
-  // a bearer header is present and verifies; a guest request (no authorization
-  // header) skips authentication, and a present-but-invalid bearer gets the
-  // existing 401/503 response from `requireAuth`.
+  // GET routes: guests are allowed. `predictions/current` resolves the signed-in
+  // subject when a bearer header is present (so a stale/expired token fails with
+  // 401 rather than silently appearing as guest). `leaderboard` is identical for
+  // guests and signed-in fans, so it never rejects an expired bearer header.
   let user: Awaited<ReturnType<typeof requireAuth>> | null = null;
-  if (req.headers.authorization !== undefined) {
+  if (route === 'predictions/current' && req.headers.authorization !== undefined) {
     user = await requireAuth(req, res);
     if (user === null) return true; // 401/503 already written by requireAuth
   }

@@ -32,7 +32,6 @@
  * no-ball included), never from the legal-ball count — a winning wide at zero
  * legal balls still starts over 1.
  */
-import { Pool } from 'pg';
 import type {
   Bucket,
   CurrentPredictionState,
@@ -64,10 +63,10 @@ export interface M4PoolHandle {
 /**
  * Query surface plus transaction support, needed by `submitPrediction`
  * (P04 serialization): an exclusive client with `BEGIN`/`COMMIT`/`ROLLBACK`
- * and a no-arg `release()`. `server.ts` satisfies this from the Postgres
- * store's reader `Pool`, whose `connect()` returns a real `PoolClient`; the
- * `FOR UPDATE` lock on `seq_counters` is the serialization point, not the
- * pool size.
+ * and `release(destroy?)`. `server.ts` satisfies this from `PostgresStore`'s
+ * dedicated prediction transaction pool so waiting submissions cannot starve
+ * the shared reader pool (auth profiles, M4 GETs, `/balls?since=...`); the
+ * `FOR UPDATE` lock on `seq_counters` is the serialization point.
  */
 export interface M4TxHandle extends M4PoolHandle {
   connect(): Promise<M4TxClient>;
@@ -78,7 +77,7 @@ export interface M4TxClient {
     text: string,
     values?: readonly (string | number | boolean | null | undefined)[],
   ): Promise<{ readonly rows: unknown[]; readonly rowCount?: number | null }>;
-  release(): void;
+  release(destroy?: boolean): void;
 }
 
 /** Number of scheduled overs per innings (D01). */
@@ -192,13 +191,6 @@ interface InningsProgress {
   legalBalls: number;
 }
 
-interface CyclePosition {
-  readonly cycleId: string;
-  readonly cycleNum: number;
-  readonly result: Record<string, unknown> | null;
-  readonly progress: { readonly one: InningsProgress; readonly two: InningsProgress };
-}
-
 /**
  * Reads, per innings of the cycle, the highest started over, wicket count and
  * legal-ball count from committed deliveries. Delivery-based, so the eligible
@@ -206,18 +198,10 @@ interface CyclePosition {
  * starts over 1) and an exact six-ball closure (the following over is
  * unstarted) (CX-010).
  */
-async function readInningsProgress(
-  pool: M4PoolHandle,
-  cycleId: string,
-): Promise<{ readonly one: InningsProgress; readonly two: InningsProgress }> {
+function parseInningsProgressRows(
+  rows: readonly unknown[],
+): { readonly one: InningsProgress; readonly two: InningsProgress } {
   const empty: InningsProgress = { hasDeliveries: false, maxOverIndex: 0, wickets: 0, legalBalls: 0 };
-  const { rows } = await pool.query(
-    `SELECT innings, max(over_index) AS max_over,
-            count(*) FILTER (WHERE dismissal IS NOT NULL) AS wickets,
-            count(*) FILTER (WHERE legal_ball) AS legal_balls
-     FROM public.deliveries WHERE match_cycle_id = $1 GROUP BY innings`,
-    [cycleId],
-  );
   const one: InningsProgress = { ...empty };
   const two: InningsProgress = { ...empty };
   for (const row of rows) {
@@ -241,6 +225,20 @@ async function readInningsProgress(
     }
   }
   return { one, two };
+}
+
+async function readInningsProgress(
+  pool: M4PoolHandle,
+  cycleId: string,
+): Promise<{ readonly one: InningsProgress; readonly two: InningsProgress }> {
+  const { rows } = await pool.query(
+    `SELECT innings, max(over_index) AS max_over,
+            count(*) FILTER (WHERE dismissal IS NOT NULL) AS wickets,
+            count(*) FILTER (WHERE legal_ball) AS legal_balls
+     FROM public.deliveries WHERE match_cycle_id = $1 GROUP BY innings`,
+    [cycleId],
+  );
+  return parseInningsProgressRows(rows);
 }
 
 /** True when an innings has ended: ten wickets, thirty legal balls, or the
@@ -309,38 +307,23 @@ function voidOversForClosedInnings(
 }
 
 /**
- * The most recent cycle of a match: the active one when it exists, otherwise
- * the last completed one (the match has rolled over). The completed cycle's
- * `result` ends every open window.
+ * ID of the most recent cycle of a match: the active one when it exists,
+ * otherwise the last completed one (the match has rolled over).
  */
-async function readCycle(
+async function readLatestCycleId(
   pool: M4PoolHandle,
   matchId: string,
-): Promise<CyclePosition | null> {
-  const { rows: activeRows } = await pool.query(
-    `SELECT c.id AS cycle_id, c.cycle_num, c.result
+): Promise<string | null> {
+  const { rows } = await pool.query(
+    `SELECT c.id AS cycle_id
      FROM public.match_cycles c
-     WHERE c.match_id = $1 AND c.ended_at IS NULL
-     ORDER BY c.cycle_num DESC LIMIT 1`,
+     WHERE c.match_id = $1
+     ORDER BY (c.ended_at IS NULL) DESC, c.cycle_num DESC
+     LIMIT 1`,
     [matchId],
   );
-  let cycleRow = activeRows[0] as Record<string, unknown> | undefined;
-  if (cycleRow === undefined) {
-    const { rows } = await pool.query(
-      `SELECT c.id AS cycle_id, c.cycle_num, c.result
-       FROM public.match_cycles c
-       WHERE c.match_id = $1
-       ORDER BY c.cycle_num DESC LIMIT 1`,
-      [matchId],
-    );
-    cycleRow = rows[0] as Record<string, unknown> | undefined;
-  }
-  if (cycleRow === undefined) return null;
-  const cycleId = String(cycleRow.cycle_id);
-  const cycleNum = Number(cycleRow.cycle_num);
-  const result = (cycleRow.result ?? null) as Record<string, unknown> | null;
-  const progress = await readInningsProgress(pool, cycleId);
-  return { cycleId, cycleNum, result, progress };
+  const row = rows[0] as Record<string, unknown> | undefined;
+  return row === undefined ? null : String(row.cycle_id);
 }
 
 /* ------------------------------------------------------------------ *
@@ -386,6 +369,12 @@ export async function submitPrediction(
   const requested = fromApiInnings(apiInnings);
 
   const client = await pool.connect();
+  let released = false;
+  const release = (destroy = false): void => {
+    if (released) return;
+    released = true;
+    client.release(destroy);
+  };
   try {
     await client.query('BEGIN');
     // Blocking lock on the counter row commitBall updates first.
@@ -407,7 +396,7 @@ export async function submitPrediction(
     const activeRow = cycleRows[0] as Record<string, unknown> | undefined;
     if (activeRow === undefined) {
       await client.query('ROLLBACK');
-      client.release();
+      release();
       return { kind: 'rejected', code: 'NOT_ELIGIBLE', message: 'No active match cycle; predictions are unavailable' };
     }
     const cycleNum = Number(activeRow.cycle_num);
@@ -416,44 +405,60 @@ export async function submitPrediction(
 
     if (requested.cycleNum > cycleNum) {
       await client.query('ROLLBACK');
-      client.release();
+      release();
       // Next-cycle pre-opening window: DEFERRED (uncovered window).
       return { kind: 'rejected', code: 'NOT_ELIGIBLE', message: 'Predictions for the next match cycle are not yet open' };
     }
 
     // Scope retries to the requested cycle even after rollover.
     const { rows: existingRows } = await client.query(
-      `SELECT id, innings, over_number, bucket, locked_at, settled_at,
-              actual_runs, points_awarded
-       FROM public.predictions
-       WHERE fan_id = $1 AND innings = $3 AND over_number = $4 AND match_id = $5
-         AND match_cycle_id = (
-           SELECT id FROM public.match_cycles WHERE match_id = $5 AND cycle_num = $2
-         )`,
+      `SELECT p.id, p.innings, p.over_number, p.bucket, p.locked_at, p.settled_at,
+              p.actual_runs, p.points_awarded,
+              c.id AS match_cycle_id, c.result AS cycle_result, c.ended_at AS cycle_ended_at
+       FROM public.predictions p
+       JOIN public.match_cycles c ON c.id = p.match_cycle_id
+       WHERE p.fan_id = $1 AND p.innings = $3 AND p.over_number = $4 AND p.match_id = $5
+         AND c.match_id = $5 AND c.cycle_num = $2`,
       [fanId, requested.cycleNum, requested.localInnings, over, matchId],
     );
     if (existingRows.length > 0) {
-      const existing = mapStoredRow(existingRows[0] as Record<string, unknown>);
-      await client.query('ROLLBACK');
-      client.release();
-      if (existing.bucket === bucket) {
-        return { kind: 'existing', prediction: toApiRecord(existing, requested.cycleNum), message: 'Prediction already accepted' };
+      const existingRow = existingRows[0] as Record<string, unknown>;
+      const existing = mapStoredRow(existingRow);
+      let apiRecord = toApiRecord(existing, requested.cycleNum);
+      if (existing.status === 'accepted' && existingRow.match_cycle_id !== undefined) {
+        const existingProgress = await readInningsProgress(
+          client,
+          String(existingRow.match_cycle_id),
+        );
+        const existingClosed =
+          (existingRow.cycle_result !== null && existingRow.cycle_result !== undefined)
+          || (existingRow.cycle_ended_at !== null && existingRow.cycle_ended_at !== undefined);
+        const isVoid = voidOversForClosedInnings(existingProgress, existingClosed)
+          .get(existing.innings)?.has(existing.over) === true;
+        if (isVoid) {
+          apiRecord = { ...apiRecord, status: 'voided', pointsAwarded: null, actualRuns: null };
+        }
       }
-      return { kind: 'conflict', code: 'DUPLICATE_CONFLICT', prediction: toApiRecord(existing, requested.cycleNum), message: 'A different prediction was already accepted for this target' };
+      await client.query('ROLLBACK');
+      release();
+      if (existing.bucket === bucket) {
+        return { kind: 'existing', prediction: apiRecord, message: 'Prediction already accepted' };
+      }
+      return { kind: 'conflict', code: 'DUPLICATE_CONFLICT', prediction: apiRecord, message: 'A different prediction was already accepted for this target' };
     }
 
     // No existing row: eligibility. A request for a previous or future cycle
     // is out of scope for the active cycle (never silently retargeted).
     if (requested.cycleNum < cycleNum) {
       await client.query('ROLLBACK');
-      client.release();
+      release();
       return { kind: 'rejected', code: 'STALE_TARGET', message: 'The target innings belongs to a previous match cycle' };
     }
     const progress = await readInningsProgress(client, cycleId);
     const target = resolveEligibleTarget(progress, result !== null);
     if (target === null || target.localInnings !== requested.localInnings || target.over !== over) {
       await client.query('ROLLBACK');
-      client.release();
+      release();
       return {
         kind: 'rejected',
         code: 'NOT_ELIGIBLE',
@@ -476,7 +481,7 @@ export async function submitPrediction(
     if ((upsert.rowCount ?? 0) > 0) {
       const record = mapStoredRow(upsert.rows[0] as Record<string, unknown>);
       await client.query('COMMIT');
-      client.release();
+      release();
       return { kind: 'created', prediction: toApiRecord(record, cycleNum) };
     }
     // A concurrent insert won the race: re-read to decide existing/conflict.
@@ -491,19 +496,24 @@ export async function submitPrediction(
     const raced = racedRows[0] as Record<string, unknown> | undefined;
     if (raced === undefined) {
       await client.query('ROLLBACK');
-      client.release();
+      release();
       throw new Error('Prediction insert lost its conflict resolution');
     }
     await client.query('COMMIT');
-    client.release();
+    release();
     if (raced.bucket === bucket) {
       return { kind: 'existing', prediction: toApiRecord(mapStoredRow(raced), cycleNum), message: 'Prediction already accepted' };
     }
     return { kind: 'conflict', code: 'DUPLICATE_CONFLICT', prediction: toApiRecord(mapStoredRow(raced), cycleNum), message: 'A different prediction was already accepted for this target' };
   } catch (error) {
+    let broken = false;
     try {
       await client.query('ROLLBACK');
-      client.release();
+    } catch {
+      broken = true;
+    }
+    try {
+      release(broken);
     } catch {
       // The client was already released; the original error still stands.
     }
@@ -533,11 +543,55 @@ export async function getCurrentPredictionState(
   matchId: string,
   fanId: string | null,
 ): Promise<CurrentPredictionState> {
-  const cycle = await readCycle(pool, matchId);
-  if (cycle === null) {
+  // Read cycle, delivery progress, and the fan's predictions in a single CTE
+  // statement so PostgreSQL evaluates all three against one MVCC snapshot.
+  const { rows: snapshotRows } = await pool.query(
+    `WITH cycle AS (
+       SELECT c.id AS cycle_id, c.cycle_num, c.result
+       FROM public.match_cycles c
+       WHERE c.match_id = $1
+       ORDER BY (c.ended_at IS NULL) DESC, c.cycle_num DESC
+       LIMIT 1
+     ),
+     progress AS (
+       SELECT d.innings,
+              max(d.over_index) AS max_over,
+              count(*) FILTER (WHERE d.dismissal IS NOT NULL) AS wickets,
+              count(*) FILTER (WHERE d.legal_ball) AS legal_balls
+       FROM public.deliveries d
+       JOIN cycle c ON c.cycle_id = d.match_cycle_id
+       GROUP BY d.innings
+     ),
+     preds AS (
+       SELECT p.innings, p.over_number, p.bucket, p.locked_at, p.settled_at,
+              p.actual_runs, p.points_awarded
+       FROM public.predictions p
+       JOIN cycle c ON c.cycle_id = p.match_cycle_id
+       WHERE $2::uuid IS NOT NULL AND p.fan_id = $2::uuid AND p.match_id = $1
+       ORDER BY p.innings, p.over_number
+     )
+     SELECT c.cycle_id,
+            c.cycle_num,
+            c.result,
+            COALESCE(
+              (SELECT json_agg(row_to_json(progress) ORDER BY progress.innings) FROM progress),
+              '[]'::json
+            ) AS progress,
+            COALESCE(
+              (SELECT json_agg(row_to_json(preds) ORDER BY preds.innings, preds.over_number) FROM preds),
+              '[]'::json
+            ) AS predictions
+     FROM cycle c`,
+    [matchId, fanId],
+  );
+  const snapshot = snapshotRows[0] as Record<string, unknown> | undefined;
+  if (snapshot === undefined) {
     return { eligibleTarget: null, submissionsOpen: false, myPrediction: null, lockedPrediction: null, settled: [] };
   }
-  const { progress, result, cycleNum, cycleId } = cycle;
+  const cycleNum = Number(snapshot.cycle_num);
+  const result = (snapshot.result ?? null) as Record<string, unknown> | null;
+  const progressRows = Array.isArray(snapshot.progress) ? snapshot.progress : [];
+  const progress = parseInningsProgressRows(progressRows);
   const target = resolveEligibleTarget(progress, result !== null);
   const eligibleTarget = target
     ? { innings: toApiInnings(cycleNum, target.localInnings), over: target.over }
@@ -548,14 +602,7 @@ export async function getCurrentPredictionState(
     return { eligibleTarget, submissionsOpen, myPrediction: null, lockedPrediction: null, settled: [] };
   }
 
-  const { rows } = await pool.query(
-    `SELECT id, innings, over_number, bucket, locked_at, settled_at,
-            actual_runs, points_awarded
-     FROM public.predictions
-     WHERE fan_id = $1 AND match_cycle_id = $2 AND match_id = $3
-     ORDER BY innings, over_number`,
-    [fanId, cycleId, matchId],
-  );
+  const rows = Array.isArray(snapshot.predictions) ? snapshot.predictions : [];
   const voidedOvers = voidOversForClosedInnings(progress, result !== null);
   const surface = (stored: StoredRecord): PredictionRecord => {
     const isVoid = voidedOvers.get(stored.innings)?.has(stored.over) === true;
@@ -602,8 +649,8 @@ export async function getLeaderboard(
   pool: M4PoolHandle,
   matchId: string,
 ): Promise<LeaderboardRow[]> {
-  const cycle = await readCycle(pool, matchId);
-  if (cycle === null) return [];
+  const cycleId = await readLatestCycleId(pool, matchId);
+  if (cycleId === null) return [];
 
   // u.id is selected only as an internal, deterministic final tie-breaker
   // (after points DESC, name ASC); it is never included in the response
@@ -615,7 +662,7 @@ export async function getLeaderboard(
      WHERE p.match_cycle_id = $1 AND p.match_id = $2
      GROUP BY u.id, u.name
      ORDER BY points DESC, u.name ASC, u.id ASC`,
-    [cycle.cycleId, matchId],
+    [cycleId, matchId],
   );
 
   const ranked: LeaderboardRow[] = [];
@@ -666,42 +713,49 @@ export async function settlePredictionsForOver(
   localInnings: number,
   overNumber: number,
   actualRuns: number | null,
+  isFirstDeliveryOfOver = true,
 ): Promise<void> {
-  await client.query(
-    `UPDATE public.predictions
-     SET locked_at = clock_timestamp(), updated_at = clock_timestamp()
-     WHERE match_cycle_id = $1 AND innings = $2 AND over_number = $3
-       AND locked_at IS NULL AND settled_at IS NULL`,
-    [cycleId, localInnings, overNumber],
-  );
-  if (actualRuns === null) return;
-
-  const { rows } = await client.query(
-    `SELECT id, bucket FROM public.predictions
-     WHERE match_cycle_id = $1 AND innings = $2 AND over_number = $3
-       AND settled_at IS NULL`,
-    [cycleId, localInnings, overNumber],
-  );
-  for (const row of rows) {
-    const predictionRow = row as Record<string, unknown>;
-    const points = pointsForBucket(predictionRow.bucket as Bucket, actualRuns);
+  if (actualRuns === null) {
+    if (!isFirstDeliveryOfOver) return;
     await client.query(
       `UPDATE public.predictions
-       SET settled_at = clock_timestamp(), updated_at = clock_timestamp(),
-           actual_runs = $2, points_awarded = $3
-       WHERE id = $1 AND settled_at IS NULL`,
-      [String(predictionRow.id), actualRuns, points],
+       SET locked_at = clock_timestamp(), updated_at = clock_timestamp()
+       WHERE match_cycle_id = $1 AND innings = $2 AND over_number = $3
+         AND locked_at IS NULL AND settled_at IS NULL`,
+      [cycleId, localInnings, overNumber],
     );
+    return;
   }
+
+  // Compute all three bucket payouts through `pointsForBucket` (single source of
+  // truth while D08 remains open) and settle in one set-based UPDATE.
+  const points0To5 = pointsForBucket('0-5', actualRuns);
+  const points6To10 = pointsForBucket('6-10', actualRuns);
+  const points11Plus = pointsForBucket('11+', actualRuns);
+  await client.query(
+    `UPDATE public.predictions
+     SET locked_at = COALESCE(locked_at, clock_timestamp()),
+         settled_at = clock_timestamp(),
+         updated_at = clock_timestamp(),
+         actual_runs = $4,
+         points_awarded = CASE bucket
+           WHEN '0-5' THEN $5::integer
+           WHEN '6-10' THEN $6::integer
+           WHEN '11+' THEN $7::integer
+         END
+     WHERE match_cycle_id = $1 AND innings = $2 AND over_number = $3
+       AND settled_at IS NULL`,
+    [cycleId, localInnings, overNumber, actualRuns, points0To5, points6To10, points11Plus],
+  );
 }
 
 /**
  * Never-started overs of a closed innings are void: they are left UNSETTLED
  * in the database (the schema cannot store a settled-without-runs row) and
- * award no points; `getCurrentPredictionState` surfaces them as "voided".
- * This call is the named, observable decision boundary — it logs and writes
- * nothing. `maxStartedOverIndex0Based` is the innings' highest started over
- * (0-based; -1 when none).
+ * award no points; `getCurrentPredictionState` and `submitPrediction` surface
+ * them as "voided". Deliberately performs no writes.
+ * `maxStartedOverIndex0Based` is the innings' highest started over (0-based;
+ * -1 when none).
  */
 export async function voidUnreachedOversOfClosedInnings(
   client: M4SettlementClient,
@@ -709,45 +763,8 @@ export async function voidUnreachedOversOfClosedInnings(
   localInnings: number,
   maxStartedOverIndex0Based: number,
 ): Promise<void> {
-  const startedCount = Math.max(0, maxStartedOverIndex0Based + 1);
-  const voidedOvers: number[] = [];
-  for (let o = startedCount + 1; o <= SCHEDULED_OVERS; o += 1) voidedOvers.push(o);
-  if (voidedOvers.length === 0) return;
-  void client.query; // No schema column for "voided"; deliberately no writes.
-  console.log(
-    JSON.stringify({
-      kind: 'm4-void-unreached-overs',
-      cycleId,
-      localInnings,
-      voidedOvers,
-    }),
-  );
-}
-
-/* ------------------------------------------------------------------ *
- * Store plumbing
- * ------------------------------------------------------------------ */
-
-/**
- * A dedicated single-connection pool for submission transactions, sharing
- * the store's connection settings. The reader `Pool` is reused for reads.
- */
-export function createPredictionTxPool(
-  connectionString: string,
-  ssl: { rejectUnauthorized: boolean },
-): M4TxHandle {
-  const pool = new Pool({
-    connectionString,
-    ssl,
-    max: 1,
-    idleTimeoutMillis: 0,
-    connectionTimeoutMillis: 5000,
-    statement_timeout: 5000,
-    query_timeout: 8000,
-  });
-  pool.on('error', () => console.error('Prediction transaction pool connection lost'));
-  return {
-    query: (text, values) => pool.query(text, (values ?? []) as never[]),
-    connect: () => pool.connect() as Promise<M4TxClient>,
-  };
+  void client;
+  void cycleId;
+  void localInnings;
+  void maxStartedOverIndex0Based;
 }
