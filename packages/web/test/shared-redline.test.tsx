@@ -117,15 +117,20 @@ describe('LiveSurface shared Redline shell, ImpactDelivery, and Leaderboard', ()
 
     fireEvent.click(screen.getByRole('tab', { name: 'Predict' }));
     const predictions = screen.getByTestId('predictions-panel');
-    // M4 live panel wired to the real service (CX-017): with no snapshot
-    // loaded (offline transport in this test) there is no eligible target,
-    // so the panel shows the closed/loading state with no controls.
-    expect(predictions).toHaveTextContent('No upcoming over');
-    expect(predictions).toHaveTextContent('No more overs to predict.');
+    // Before a snapshot loads there is no authoritative target yet, so show the
+    // non-contradictory loading state without claiming overs are closed.
+    expect(predictions).toHaveTextContent('Next-over prediction');
+    expect(predictions).toHaveTextContent('Loading predictions…');
+    expect(predictions).not.toHaveTextContent('No upcoming over');
+    expect(predictions).not.toHaveTextContent('No more overs to predict.');
     expect(within(predictions).queryByTestId('prediction-status-badge')).not.toBeInTheDocument();
     expect(predictions).not.toHaveTextContent(/Innings|Target: Over/);
     expect(within(predictions).queryByRole('radio')).not.toBeInTheDocument();
     expect(within(predictions).queryByRole('button')).not.toBeInTheDocument();
+    // Once the initial snapshot fetch fails, Predict leaves loading and offers Retry.
+    expect(await within(predictions).findByText('Predictions unavailable')).toBeInTheDocument();
+    expect(predictions).toHaveTextContent('Predictions are currently offline.');
+    expect(within(predictions).getByRole('button', { name: 'Retry predictions' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }));
     expect(await screen.findByText('Standings unavailable')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry standings' })).toBeInTheDocument();

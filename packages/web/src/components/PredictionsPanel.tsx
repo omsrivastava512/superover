@@ -559,33 +559,51 @@ function LivePredictionPanel({
 
   const targetOver = target?.over ?? null;
   const targetInnings = target?.innings ?? null;
+  const targetKey = target === null ? null : `${target.innings}:${target.over}`;
   // Local innings 1/2 for display (API innings is continuous, e.g. 3 = cycle 2 innings 1).
   const displayInnings = targetInnings === null ? null : ((targetInnings - 1) % 2) + 1;
 
   const confirmed = live.confirmedPick;
   const activeRecord = confirmed ?? myPrediction;
   const activeBucket = activeRecord?.bucket ?? null;
+  const visibleRejection =
+    live.rejection !== null && (targetKey === null || live.rejection.targetKey === targetKey)
+      ? live.rejection
+      : null;
+  const isInitialLoading =
+    current === null && (live.predictionsStatus === 'idle' || live.predictionsStatus === 'loading');
+  const isMissingDataFailure =
+    current === null && (live.predictionsStatus === 'unavailable' || live.predictionsStatus === 'error');
+  const heading = targetOver !== null
+    ? `Runs in Over ${targetOver}`
+    : isInitialLoading
+      ? 'Next-over prediction'
+      : isMissingDataFailure
+        ? 'Predictions unavailable'
+        : 'No upcoming over';
 
   return (
     <div className="predict-view" data-testid="predictions-panel">
       <div className="predict-grid predict-grid--single">
-        <section className="pick" aria-label="Next-over prediction">
+        <section
+          className="pick"
+          aria-label="Next-over prediction"
+          aria-busy={live.predictionsStatus === 'loading' || undefined}
+        >
           <div className="pick__head">
-            <h3 className="pick__title">
-              {targetOver === null
-                ? 'No upcoming over'
-                : `Runs in Over ${targetOver}`}
-            </h3>
-            {targetOver !== null ? (
+            <h3 className="pick__title">{heading}</h3>
+            {targetOver !== null && live.predictionsStatus !== 'error' && live.predictionsStatus !== 'unavailable' ? (
               <span
                 className={`prediction-status ${
-                  open
-                    ? 'prediction-status--open'
-                    : 'prediction-status--locked'
+                  live.predictionsStatus === 'loading'
+                    ? 'prediction-status--submitting'
+                    : open
+                      ? 'prediction-status--open'
+                      : 'prediction-status--locked'
                 }`}
                 data-testid="prediction-status-badge"
               >
-                <span>{open ? 'Open' : 'Locked'}</span>
+                <span>{live.predictionsStatus === 'loading' ? 'Updating' : open ? 'Open' : 'Locked'}</span>
               </span>
             ) : null}
           </div>
@@ -595,7 +613,7 @@ function LivePredictionPanel({
             </p>
           ) : null}
 
-          {live.predictionsStatus === 'idle' || live.predictionsStatus === 'loading' ? (
+          {isInitialLoading ? (
             <p className="pick-feedback" data-testid="prediction-loading">
               Loading predictions…
             </p>
@@ -608,9 +626,20 @@ function LivePredictionPanel({
           ) : null}
 
           {live.predictionsStatus === 'error' ? (
-            <p className="pick-feedback pick-feedback--rejected" role="alert">
-              {live.predictionsMessage ?? 'Predictions are temporarily unavailable.'}
-            </p>
+            <>
+              <p className="pick-feedback pick-feedback--rejected" role="alert">
+                {live.predictionsMessage ?? 'Predictions are temporarily unavailable.'}
+              </p>
+              <div className="pick-actions">
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={live.refresh}
+                >
+                  Retry predictions
+                </button>
+              </div>
+            </>
           ) : null}
 
           {lockedPrediction !== null ? (
@@ -634,13 +663,13 @@ function LivePredictionPanel({
             </p>
           ) : null}
 
-          {live.rejection !== null ? (
+          {visibleRejection !== null ? (
             <p
               className="pick-feedback pick-feedback--rejected"
               role="alert"
               data-testid="prediction-rejected"
             >
-              {live.rejection.message}
+              {visibleRejection.message}
             </p>
           ) : null}
 
@@ -662,33 +691,38 @@ function LivePredictionPanel({
             </div>
           ) : null}
 
-          <div className="pick-actions">
-            {target === null || !open ? (
-              <span className="pick-actions__guest" data-testid="live-prediction-closed">
-                {target === null
-                  ? 'No more overs to predict.'
-                  : open === false
-                    ? 'Picks are closed for this over.'
-                    : null}
-              </span>
-            ) : !isSignedIn ? (
-              <button
-                type="button"
-                className="btn btn--action"
-                onClick={onRequestAuth}
-                data-testid="guest-prompt"
-              >
-                Sign in to submit prediction
-              </button>
-            ) : activeRecord === null ? (
-              <fieldset className="pred-buckets" data-testid="live-bucket-picker" disabled={live.submitting}>
-                <legend className="sr-only">Predict runs in Over {targetOver}</legend>
-                <div className="bucket-grid">
-                  {PREDICTION_BUCKETS.map((bucket) => (
-                    <label key={bucket.value} className="bucket">
+          {!isInitialLoading && !isMissingDataFailure ? (
+            <div className="pick-actions">
+              {target === null || !open ? (
+                <span className="pick-actions__guest" data-testid="live-prediction-closed">
+                  {target === null
+                    ? 'No more overs to predict.'
+                    : open === false
+                      ? 'Picks are closed for this over.'
+                      : null}
+                </span>
+              ) : !isSignedIn ? (
+                <button
+                  type="button"
+                  className="btn btn--action"
+                  onClick={onRequestAuth}
+                  data-testid="guest-prompt"
+                >
+                  Sign in to submit prediction
+                </button>
+              ) : activeRecord === null ? (
+                <fieldset
+                  className="pred-buckets"
+                  data-testid="live-bucket-picker"
+                  disabled={live.submitting || live.predictionsStatus !== 'ready'}
+                >
+                  <legend className="sr-only">Predict runs in Over {targetOver}</legend>
+                  <div className="bucket-grid">
+                    {PREDICTION_BUCKETS.map((bucket) => (
                       <button
+                        key={bucket.value}
                         type="button"
-                        className="bucket__input"
+                        className="bucket bucket--button"
                         onClick={() => {
                           void live.submit(
                             { innings: target.innings, over: target.over },
@@ -701,12 +735,12 @@ function LivePredictionPanel({
                           <b>{bucket.shortLabel}</b> <small>runs</small>
                         </span>
                       </button>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            ) : null}
-          </div>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : null}
+            </div>
+          ) : null}
         </section>
       </div>
     </div>

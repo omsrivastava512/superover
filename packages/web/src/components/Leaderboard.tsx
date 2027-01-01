@@ -153,7 +153,11 @@ export function Leaderboard({
     : [...leaderboardRows.filter((row) => row.rank <= 3), personalFan,
       ...leaderboardRows.filter((row) => row.rank > 3 && row !== personalFan)];
   return (
-    <section className="leaderboard" aria-label="Leaderboard">
+    <section
+      className="leaderboard"
+      aria-label="Leaderboard"
+      aria-busy={liveMode && leaderboardStatus === 'loading' ? true : undefined}
+    >
       {leaderboardStatus === 'error' || leaderboardStatus === 'unavailable' ? (
         <div className="standings-empty" role="alert">
           <strong>Standings unavailable</strong>
@@ -164,7 +168,7 @@ export function Leaderboard({
             </button>
           )}
         </div>
-      ) : liveMode && (leaderboardStatus === 'idle' || leaderboardStatus === 'loading' || liveRankings === null) ? (
+      ) : liveMode && (liveRankings == null || leaderboardStatus === 'idle') ? (
         <div className="standings-empty" aria-live="polite">Loading standings…</div>
       ) : leaderboardRows.length === 0 ? (
         <div

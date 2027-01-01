@@ -46,7 +46,7 @@ export interface M4LeaderboardEntry {
 /** Thrown for 503 `M4_UNAVAILABLE` responses (local JSON feed, no Postgres). */
 export class M4UnavailableError extends Error {
   readonly code = 'M4_UNAVAILABLE';
-  constructor(message: string) {
+  constructor(message: string, readonly retryable = false) {
     super(message);
     this.name = 'M4UnavailableError';
   }
@@ -176,16 +176,30 @@ function parseLeaderboard(raw: unknown): M4LeaderboardEntry[] | null {
   return rows;
 }
 
-async function readErrorText(response: Response): Promise<string> {
+async function readErrorBody(response: Response): Promise<{ message: string; code?: unknown }> {
   try {
     const body: unknown = await response.clone().json();
-    if (isRecord(body) && typeof body.message === 'string') {
-      return body.message;
+    if (isRecord(body)) {
+      if (typeof body.message === 'string' && body.message.trim().length > 0) {
+        return { message: body.message, code: body.code };
+      }
+      if (typeof body.error === 'string' && body.error.trim().length > 0) {
+        return { message: body.error, code: body.code };
+      }
     }
   } catch {
     // No JSON body or unreadable; fall through to the generic message.
   }
-  return `Request failed (${response.status}).`;
+  return { message: `Request failed (${response.status}).` };
+}
+
+async function readErrorText(response: Response): Promise<string> {
+  return (await readErrorBody(response)).message;
+}
+
+async function predictionUnavailable(response: Response): Promise<M4UnavailableError> {
+  const { message, code } = await readErrorBody(response);
+  return new M4UnavailableError(message, code !== 'M4_UNAVAILABLE');
 }
 
 export interface M4RequestOptions {
@@ -252,7 +266,7 @@ export async function submitLivePrediction(
     throw new M4AuthError();
   }
   if (response.status === 503) {
-    throw new M4UnavailableError(await readErrorText(response));
+    throw await predictionUnavailable(response);
   }
   if (response.status === 409 || response.status === 422) {
     throw new M4RejectionError(
@@ -287,7 +301,7 @@ export async function fetchLiveCurrentPrediction(
     throw new M4AuthError();
   }
   if (response.status === 503) {
-    throw new M4UnavailableError(await readErrorText(response));
+    throw await predictionUnavailable(response);
   }
   if (!response.ok) {
     throw new M4RequestError(await readErrorText(response));
@@ -308,13 +322,11 @@ export async function fetchLiveLeaderboard(
   options: M4RequestOptions,
 ): Promise<M4LeaderboardEntry[]> {
   const fetchFn = options.fetchImpl ?? fetch;
+  // Leaderboard is public and identical for guests and signed-in fans; omit
+  // Authorization so an expired token cannot fail standings or force logout.
   const response = await fetchFn(
     `${baseUrl(options)}${matchPath(options)}/leaderboard`,
-    { headers: buildHeaders(options) },
   );
-  if (response.status === 401) {
-    throw new M4AuthError();
-  }
   if (response.status === 503) {
     throw new M4UnavailableError(await readErrorText(response));
   }

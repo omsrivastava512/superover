@@ -198,14 +198,17 @@ export function useM4Live(options: M4LiveOptions): M4LiveData {
 
   // The existing connection controller replays committed balls on
   // reconnect; refetch authoritative state once the socket is back.
-  const previousConnectionRef = useRef(connectionStatus);
+  const reconnectingRef = useRef(false);
   useEffect(() => {
-    const previous = previousConnectionRef.current;
-    previousConnectionRef.current = connectionStatus;
-    if (connectionStatus === 'connected' && previous === 'reconnecting') {
+    if (!hasSnapshot) {
+      reconnectingRef.current = false;
+    } else if (connectionStatus === 'reconnecting') {
+      reconnectingRef.current = true;
+    } else if (connectionStatus === 'connected' && reconnectingRef.current) {
+      reconnectingRef.current = false;
       setRefreshGen((generation) => generation + 1);
     }
-  }, [connectionStatus]);
+  }, [connectionStatus, hasSnapshot]);
 
   // An account change (sign-in, sign-out, re-sign-in) must clear any state
   // loaded for the previous account: the new token's requests start fresh
@@ -239,11 +242,12 @@ export function useM4Live(options: M4LiveOptions): M4LiveData {
     const boundaryMoved = loadedBoundaryRef.current !== boundaryKey;
     loadedBoundaryRef.current = boundaryKey;
     if (boundaryMoved) {
+      // Keep the prior `current` and `leaderboard` visible while revalidating
+      // so over boundaries do not flash empty/closed copy or wipe standings.
       setState((previous) => ({
         ...previous,
         predictionsStatus: 'loading',
         predictionsMessage: null,
-        current: null,
         rejection: null,
         leaderboardStatus: 'loading',
         leaderboardMessage: null,
@@ -263,12 +267,18 @@ export function useM4Live(options: M4LiveOptions): M4LiveData {
           const targetStillOpen = current.submissionsOpen &&
             current.eligibleTarget?.innings === pick?.innings &&
             current.eligibleTarget?.over === pick?.over;
+          const currentTargetKey = current.eligibleTarget === null
+            ? null
+            : `${current.eligibleTarget.innings}:${current.eligibleTarget.over}`;
+          const rejectionStillCurrent = previous.rejection !== null &&
+            (currentTargetKey === null || previous.rejection.targetKey === currentTargetKey);
           return {
             ...previous,
             predictionsStatus: 'ready',
             predictionsMessage: null,
             current,
             confirmedPick: targetStillOpen ? pick : null,
+            rejection: rejectionStillCurrent ? previous.rejection : null,
           };
         });
       } catch (error) {
@@ -282,8 +292,10 @@ export function useM4Live(options: M4LiveOptions): M4LiveData {
         if (error instanceof M4UnavailableError) {
           setState((previous) => ({
             ...previous,
-            predictionsStatus: 'unavailable',
+            predictionsStatus: error.retryable ? 'error' : 'unavailable',
             predictionsMessage: error.message,
+            current: null,
+            confirmedPick: null,
           }));
           return;
         }
@@ -414,8 +426,10 @@ export function useM4Live(options: M4LiveOptions): M4LiveData {
           setState((previous) => ({
             ...previous,
             submitting: false,
-            predictionsStatus: 'unavailable',
+            predictionsStatus: error.retryable ? 'error' : 'unavailable',
             predictionsMessage: error.message,
+            current: null,
+            confirmedPick: null,
           }));
           return;
         }

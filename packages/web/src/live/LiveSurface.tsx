@@ -133,12 +133,22 @@ export function LiveSurface() {
 
   const layout = useMatchCentreLayout('feed', true);
 
+  const snapshotError = liveState.loadStatus === 'error' && !liveState.hasSnapshot;
+
   const predictionsPanelNode = (
     <PredictionsPanel
       isSignedIn={isSignedIn}
       fanName={fanName}
       onRequestAuth={handleOpenAuth}
-      live={m4Live}
+      live={snapshotError
+        ? {
+            ...m4Live,
+            predictionsStatus: 'error',
+            predictionsMessage: 'Predictions are currently offline.',
+            current: null,
+            refresh: handleRetry,
+          }
+        : m4Live}
       matchId={transportConfig.matchId}
       fanToken={fanToken}
     />
