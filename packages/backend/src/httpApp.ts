@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { once } from 'node:events';
-import { createAuthHandler, type AuthOptions } from './auth/index.js';
+import { answerMatch, readQuestion, selectFacts } from './ask.js';
+import { createAuthHandler, requireAuth, type AuthOptions } from './auth/index.js';
 import { readHistory } from './store.js';
 import type { HealthStatus, Store } from './types.js';
 
@@ -59,6 +60,7 @@ export function createHttpHandler(options: HttpHandlerOptions) {
   const handleAuth = createAuthHandler(options.auth);
   const matchesList = Array.from(options.validMatchIds, (id) => ({ id }));
   const matchesBody = JSON.stringify({ matches: matchesList });
+  const askRouteRe = /^\/api\/matches\/([^/]+)\/ask$/;
   const ballsRouteRe = /^\/api\/matches\/([^/]+)\/balls$/;
 
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -93,6 +95,38 @@ export function createHttpHandler(options: HttpHandlerOptions) {
 
     if (req.method === 'GET' && pathname === '/api/matches') {
       sendJson(res, 200, matchesBody);
+      return;
+    }
+
+    const askMatch = askRouteRe.exec(pathname);
+    if (req.method === 'POST' && askMatch !== null) {
+      res.setHeader('Cache-Control', 'no-store');
+      if (!await requireAuth(req, res)) return;
+      let matchId: string;
+      try {
+        matchId = decodeURIComponent(askMatch[1]!);
+      } catch {
+        sendJson(res, 400, '{"error":"Invalid match id"}');
+        return;
+      }
+      if (!options.validMatchIds.has(matchId)) {
+        sendJson(res, 404, '{"error":"Match not found"}');
+        return;
+      }
+      const question = await readQuestion(req).catch(() => null);
+      if (!question) {
+        res.setHeader('Connection', 'close');
+        sendJson(res, 400, '{"error":"Invalid question"}');
+        return;
+      }
+      try {
+        const selection = await selectFacts(question);
+        const answer = answerMatch(options.store, matchId, selection);
+        sendJson(res, 200, JSON.stringify({ answer }));
+      } catch {
+        res.setHeader('Retry-After', '30');
+        sendJson(res, 503, '{"error":"Ask unavailable"}');
+      }
       return;
     }
 
