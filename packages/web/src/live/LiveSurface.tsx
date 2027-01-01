@@ -147,6 +147,7 @@ export function LiveSurface() {
           isSignedIn={isSignedIn}
           fanName={fanName}
           onRequestAuth={handleOpenAuth}
+          hideSendNotices={true}
         />
       );
     }

@@ -388,3 +388,21 @@ it('orders a burst of five fans before the next live ball and deduplicates repla
     .toEqual(['1', '0', '1', '2', '3', '4', '2']);
   expect(list.lastElementChild).toHaveTextContent('0.1· NO-BALL + FOUR');
 });
+
+it('hides the send counter and rate-limit banner while still enforcing the limit', () => {
+  render(<ChatPanel isSignedIn={true} onRequestAuth={vi.fn()} now={() => 1_000} hideSendNotices />);
+  const input = screen.getByLabelText('Message');
+  const send = (text: string) => {
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  };
+
+  for (let i = 1; i <= 5; i++) send('Burst ' + i);
+  expect(screen.queryByText(/left in the current 10s window/)).toBeNull();
+
+  send('Sixth');
+  expect(screen.queryByText(/Rate limit reached/)).toBeNull();
+  expect(screen.queryByText('Sixth')).toBeNull();
+  expect(input).toHaveValue('Sixth');
+  expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+});
